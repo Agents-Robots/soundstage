@@ -270,6 +270,12 @@ class Occluders:
         self.counts = {"static": len(static), "moving": len(moving), "carried": len(carried)}
         self.walked = len(moving) - len(rows) - len(self.moving_objects)  # moving boxes found by the walk
 
+    def evaluated_objects(self) -> list:
+        """The objects ``update`` reads from the depsgraph: moving occluders and the instancers of
+        moving instances."""
+        return ([ob for _, ob in self.moving_objects] + list(self.rigid_parents)
+                + [bpy.data.objects[n] for n in self.moving_parents])
+
     def update(self, depsgraph, time_s: float = 0.0, listener: np.ndarray | None = None,
                speed_bu: float | None = None) -> None:
         """Moving occluders at the current frame, each moved back to where it was when the sound now

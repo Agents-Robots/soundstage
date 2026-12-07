@@ -10,6 +10,9 @@ from pathlib import Path
 import bpy
 
 PREFIX = "[soundstage]"
+HIDE_UNNEEDED = True
+"""Hide what the bake's sampling loop does not read (``hide_unneeded``; False: evaluate everything, tests)."""
+PHYSICS_MODIFIERS = {"CLOTH", "SOFT_BODY", "COLLISION", "FLUID", "DYNAMIC_PAINT", "PARTICLE_SYSTEM", "SURFACE"}
 
 
 def log(msg: str) -> None:
@@ -78,6 +81,41 @@ def listener_object(scene, name: str | None):
 def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, indent=2) + "\n")
+
+
+def hide_unneeded(scene, needed: list) -> list:
+    """Hide in the viewport, and so leave out of the depsgraph that ``frame_set`` evaluates, every
+    object of the scene that none of ``needed`` depends on: ``frame_set`` costs time per object even
+    when nothing moves (E15, #28). Dependencies are followed through every ID reference
+    (``bpy.data.user_map``: parents, constraints, drivers, modifiers, node trees, instanced
+    collections), except through the scene: a driver that reads a scene property (``render.fps``)
+    does not need the scene's objects, which the scene references. Cameras stay (markers switch between them), and so do objects that take part in
+    physics, which acts on other objects without a reference. Returns the hidden objects (``unhide``)."""
+    if not HIDE_UNNEEDED:
+        return []
+    uses: dict = {}
+    for used, users in bpy.data.user_map().items():
+        for user in users:
+            uses.setdefault(user, set()).add(used)
+    keep: set = set()
+    todo = [o for o in needed if o is not None]
+    todo += [o for o in scene.objects if o.type == "CAMERA" or o.rigid_body or o.rigid_body_constraint
+             or (o.field and o.field.type != "NONE") or any(m.type in PHYSICS_MODIFIERS for m in o.modifiers)]
+    while todo:
+        idb = todo.pop()
+        if idb not in keep:
+            keep.add(idb)
+            if not isinstance(idb, bpy.types.Scene):
+                todo.extend(uses.get(idb, ()))
+    hidden = [o for o in scene.objects if o not in keep and not o.hide_viewport]
+    for o in hidden:
+        o.hide_viewport = True
+    return hidden
+
+
+def unhide(hidden: list) -> None:
+    for o in hidden:
+        o.hide_viewport = False
 
 
 def collections_of(obj) -> list[str]:

@@ -237,7 +237,14 @@ def bake(args: argparse.Namespace) -> None:
             warnings.append(w)
 
     original_frame = scene.frame_current
-    log(f"baking frames {first}..{last} x{substeps} ({n} samples), {len(spatial)} spatial sources")
+    needed = [obj for em in objects for obj in (em.obj, em.instancer)]
+    needed.append(util.listener_object(scene, settings["listener"]))
+    if occluders is not None:
+        needed += occluders.evaluated_objects()
+    hidden = util.hide_unneeded(scene, needed)
+    log(f"baking frames {first}..{last} x{substeps} ({n} samples), {len(spatial)} spatial sources"
+        + (f"; {len(hidden)} of {len(scene.objects)} objects hidden while sampling (nothing baked depends on them)"
+           if hidden else ""))
     t_start, report_every = time.perf_counter(), max(1, n // 10)
     for k, f in enumerate(frames):
         if k and k % report_every == 0:
@@ -295,6 +302,7 @@ def bake(args: argparse.Namespace) -> None:
             vis_frames.append(float(f))
             vis.append(v)
             vis_seconds += time.perf_counter() - t_vis
+    util.unhide(hidden)
     scene.frame_set(original_frame)
     culled_share = direct_share = None
     if vis:

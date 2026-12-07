@@ -231,3 +231,73 @@ bpy.ops.wm.save_as_mainfile(filepath={str(tmp_path / 'zoom.blend')!r})
         left, right = edges[np.searchsorted(frames, frame)]
         assert (right - left) / 2 == pytest.approx(18.0 / lens, rel=1e-4)  # half width
         assert (right + left) / 2 == pytest.approx(2 * 0.1 * 18.0 / lens, rel=1e-4)  # shift in frame widths
+
+
+def test_hiding_what_the_bake_does_not_read_changes_nothing(tmp_path, sine, capsys):
+    # sources and the camera that move only through other objects (parent, constraint, driver,
+    # geometry nodes reading an object), a moving occluder, and static blocks nothing depends on:
+    # the bake hides the blocks while sampling and bakes exactly what it bakes with everything (#28)
+    blend = blender(CAMERA + f"""
+bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
+def empty(name, loc=(0, 0, 0)):
+    e = bpy.data.objects.new(name, None)
+    s.collection.objects.link(e)
+    e.location = loc
+    return e
+def keys(o, a, b):
+    for f, loc in ((1, a), (60, b)):
+        o.location = loc
+        o.keyframe_insert("location", frame=f)
+rig = empty("Rig"); keys(rig, (0, 0, 0), (0, 10, 0)); cam.parent = rig
+parent = empty("Parent"); keys(parent, (-5, 20, 0), (5, 20, 0))
+child = empty("Child", (0, 0, 2)); child.parent = parent; child["sfx"] = [{{"sample": {sine!r}}}]
+target = empty("Target"); keys(target, (3, 25, 0), (3, 25, 3))
+follower = empty("Follower"); follower.constraints.new("COPY_LOCATION").target = target
+follower["sfx"] = [{{"sample": {sine!r}}}]
+lead = empty("Lead"); keys(lead, (0, 0, 0), (4, 0, 0))
+driven = empty("Driven", (0, 30, 0)); driven["sfx"] = [{{"sample": {sine!r}}}]
+d = driven.driver_add("location", 0).driver
+d.type = "SCRIPTED"
+v = d.variables.new(); v.name = "x"; v.type = "TRANSFORMS"
+v.targets[0].id = lead; v.targets[0].transform_type = "LOC_X"
+fps = d.variables.new(); fps.name = "fps"; fps.type = "SINGLE_PROP"
+fps.targets[0].id_type = "SCENE"; fps.targets[0].id = s; fps.targets[0].data_path = "render.fps"
+d.expression = "2 * x * fps / 24"  # reads the scene, which references every object
+mover = empty("Mover"); keys(mover, (0, 0, 0), (6, 0, 0))
+asset = bpy.data.collections.new("CarAsset")
+car = bpy.data.objects.new("Car", None); asset.objects.link(car); car["sfx"] = [{{"sample": {sine!r}}}]
+mesh = bpy.data.meshes.new("pts"); mesh.from_pydata([(0, 40, 0), (5, 40, 0)], [], [])
+gn = bpy.data.objects.new("Scatter", mesh); s.collection.objects.link(gn)
+tree = bpy.data.node_groups.new("scatter", "GeometryNodeTree")
+tree.interface.new_socket("Geometry", in_out="INPUT", socket_type="NodeSocketGeometry")
+tree.interface.new_socket("Geometry", in_out="OUTPUT", socket_type="NodeSocketGeometry")
+N, L = tree.nodes, tree.links
+nin, nout = N.new("NodeGroupInput"), N.new("NodeGroupOutput")
+info = N.new("GeometryNodeObjectInfo"); info.inputs["Object"].default_value = mover
+move = N.new("GeometryNodeSetPosition")
+L.new(nin.outputs[0], move.inputs["Geometry"]); L.new(info.outputs["Location"], move.inputs["Offset"])
+ci = N.new("GeometryNodeCollectionInfo"); ci.inputs["Collection"].default_value = asset
+iop = N.new("GeometryNodeInstanceOnPoints")
+L.new(move.outputs[0], iop.inputs["Points"]); L.new(ci.outputs[0], iop.inputs["Instance"])
+L.new(iop.outputs[0], nout.inputs[0])
+gn.modifiers.new("GN", "NODES").node_group = tree
+bpy.ops.mesh.primitive_cube_add(size=4, location=(-20, 20, 0))
+bus = bpy.context.object; bus.name = "Bus"; keys(bus, (-20, 12, 0), (20, 12, 0))
+for i in range(40):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(-30 + 1.5 * i, 60, 0))
+bpy.ops.wm.save_as_mainfile(filepath={str(tmp_path / 'deps.blend')!r})
+""", tmp_path, "deps")
+    everything = tmp_path / "everything.py"
+    everything.write_text("from soundstage.blender import util; util.HIDE_UNNEEDED = False\n")
+    baked = []
+    for name, run in (("hidden", []), ("all", ["--run", str(everything)])):
+        assert main(["bake", str(blend), "--out", str(tmp_path / name), "--substeps", "2", "--pad", "0", *run]) == 0
+        baked.append(np.load(tmp_path / name / "scene.npz"))
+    hidden, everything = baked
+    assert sorted(hidden.files) == sorted(everything.files)
+    for key in hidden.files:
+        assert np.array_equal(hidden[key], everything[key], equal_nan=True), key
+    assert "40 of " in capsys.readouterr().out  # the static blocks, and nothing else
+    moves = np.ptp(everything["src_pos"], axis=0).max(axis=1)
+    assert (moves > 1.0).all() and np.ptp(everything["listener_matrix"][:, 1, 3]) > 5  # all of them move
+    assert everything["src_visibility"].min() < 1  # the bus passes in front of some

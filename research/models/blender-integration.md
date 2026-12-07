@@ -80,6 +80,18 @@ Found while building the bake; they matter for anything that walks a large scene
   do not leak). A bake that walks 52 000 instances at every visibility sample grew by 7 GB over a
   two-minute shot. Per-sample walks identify instances by instancer name and `persistent_id` only;
   `inst.object` is read once, when the sources and occluders are set up.
+- **`frame_set` costs time per object in the view layer, moving or not**: 0.7 ms with 1 000 objects,
+  35 ms with 16 000 ([E15](../experiments/E15-option-costs.md)), so a 60 s bake of a city spent
+  minutes evaluating static buildings. Objects with `hide_viewport` are left out of the depsgraph
+  that `frame_set` evaluates (38.8 → 0.9 ms with 16 000 objects). While it samples, the bake hides
+  every object that nothing it reads depends on: it keeps the sources, instancers, cameras, the
+  listener, the moving occluders and what they reference (`bpy.data.user_map`), and the objects that
+  take part in physics (cloth, collision, force fields and rigid bodies act without a reference); it
+  shows the others again afterwards (#28). References are not followed through the scene, which
+  references every object: in the test city 2561 vehicles have drivers that read
+  `scene.render.fps`. Blender still evaluates a hidden object that a visible one depends on (parent,
+  constraint target, driver target, an object read by geometry nodes): in the tests, hiding those
+  too changed nothing; following the references keeps the bake from relying on that.
 - **Instance structs are only valid during the iteration**: copy matrices and names out while
   iterating; touching an instance afterwards raises `ReferenceError`.
 - **Geometry-nodes instances come and go with the frame** (a point deleted, a count animated): the

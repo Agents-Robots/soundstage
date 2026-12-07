@@ -134,6 +134,12 @@ slower than `frame_set` (measured once on a workstation, not part of the script)
   bit-identical WAV files. The rest of the difference is per-voice setup over the whole shot.
 - Bake time is set by the occlusion rate (per source) and by the scene's object count (fixed, via
   `frame_set`), not by the number of occluders kept (`occluder_min_size`).
+  Since #28 the bake hides the objects nothing it reads depends on while it samples: the 800-building
+  city (4012 objects, 10 sources, 60 s) baked in 8.0 s instead of 85 s (two runs each, 2026-12-06),
+  with an identical `scene.npz`, for tags on objects and on geometry-nodes instances.
+  On the test city's drone shot (31 198 objects, 2196 sources, frames 1–150) 29 022 objects were
+  hidden and the sampling loop took 53 s instead of 134 s, again with an identical `scene.npz`; the
+  occluder setup before it (about 11 minutes there) is unchanged.
 - Culling at its default (−40 dB) saves 6–9 % of render time and 5–6 % of bake time in this city, and
   41 % of the render at −20 dB with 1000 sources. [E16](E16-culling.md) explains why the saving is small when
   the sources fill the area around the camera.
