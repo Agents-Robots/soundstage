@@ -98,32 +98,11 @@ def hit_flashes(hit: Vector, windows) -> None:
     layer.opacity([(0, 1.0)])
 
 
-def firework(name: str, centre: Vector, colour: str, frame: float) -> None:
-    """A rocket rising from a raft for 1.2 s, then a burst of sparks 60 m across that fades out."""
-    raft = Vector((centre.x, centre.y, -0.1))
-    base.box(f"{name}.raft", (6, 6, 0.6), raft, base.surface("wood", 0.8))
-    mat = base.glow(f"{name}.glow", colour, 0.0)
-    sock = base.emission_socket(mat)
-    base.key(sock, "default_value", frame - 0.01, 0.0, "CONSTANT")
-    base.key(sock, "default_value", frame, 18.0, "LINEAR")
-    base.key(sock, "default_value", frame + 45, 0.0, "CONSTANT")
-    rocket = base.sphere(f"{name}.rocket", 0.9, raft, base.glow(f"{name}.rocket_glow", "spark_gold", 40.0), segments=8,
-                         rings=4)
-    base.key(rocket, "location", frame - 36, raft, "LINEAR")
-    base.key(rocket, "location", frame, centre, "CONSTANT")
-    base.visible(rocket, [(frame - 36, frame - 1)])
-    rnd = random.Random(name)
-    for i in range(SPARKS):
-        z = 1 - 2 * (i + 0.5) / SPARKS  # spread on a sphere (Fibonacci)
-        a = i * math.pi * (3 - math.sqrt(5))
-        d = Vector((math.sqrt(1 - z * z) * math.cos(a), math.sqrt(1 - z * z) * math.sin(a), z))
-        spark = base.sphere(f"{name}.spark{i}", 1.6, centre, mat, segments=6, rings=4)
-        out = centre + d * 30 * rnd.uniform(0.85, 1.05)
-        base.key(spark, "location", frame, centre, "BEZIER")
-        base.key(spark, "location", frame + 15, out, "LINEAR")
-        base.key(spark, "location", frame + 45, out + Vector((0, 0, -12)), "CONSTANT")
-        base.visible(spark, [(frame, frame + 45)])
-    base.no_occlusion(rocket)
+def raft(name: str, centre: Vector) -> Vector:
+    """The raft under a burst, on the water; its rocket starts from it."""
+    launch = Vector((centre.x, centre.y, -0.1))
+    base.box(f"{name}.raft", (6, 6, 0.6), launch, base.surface("wood", 0.8))
+    return launch
 
 
 def lightning(source: Vector, windows) -> None:
@@ -167,7 +146,9 @@ def build(out: Path) -> Path:
     for i, colour in enumerate(("spark_gold", "spark_red", "spark_blue")):
         name = f"burst_{i + 1}"
         for k, wnd in w.items():
-            firework(f"delay.{k}.{name}", spots[name], colour, wnd.at(EVENTS[name][5][0]))
+            fw = f"delay.{k}.{name}"
+            models.firework(fw, spots[name], colour, wnd.at(EVENTS[name][5][0]), launch=raft(fw, spots[name]),
+                            sparks=SPARKS, spread_m=30.0, spark_m=1.6)
     lightning(spots["lightning"], w.values())
 
     # --- sounds: one entry per event and pass; a click probe on each --------------------------------
