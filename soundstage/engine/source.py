@@ -11,7 +11,9 @@ every parameter held at its value before the jump reads the old line and is cros
 ``[a, b)`` chunk by chunk, keep their state in between, and return the stereo contribution and the
 mono reverb send (None without a reverb or for beds without ``reverb_send_db``). A spatial renderer
 asked to continue after a gap (a chunk skipped by culling) restarts its delay line and filters with
-a warm-up; ``power`` estimates the output power per control point for culling.
+a warm-up; ``power`` estimates the output power per control point for culling. A one-shot renders
+only its span: from the first read that reaches its sound to ``TAIL_S`` after the last, when its
+filters have rung out; outside it the renderer returns silence without running the chain.
 
 ``make_renderers`` turns a source into one renderer, or one per trigger for one-shots whose
 triggers need their own reference delay (``sync_to_picture`` or a Doppler factor other than 1).
@@ -35,6 +37,10 @@ CROSSFADE_S = 0.010
 PRODUCE_BLOCK_S = 0.5
 WARMUP_S = 0.05
 FILTER_STEP = 16
+TAIL_S = 0.5
+"""Time left for a one-shot's emission filters to ring out after its last sample, and for its ear
+filters after the last read of that (a margin: in the tests the ringing is below 1e-14 of the peak
+when the reads end)."""
 """Control points between evaluations of the filter responses in ``SpatialRenderer.power``."""
 
 
@@ -113,7 +119,10 @@ class _Branch:
 
 class SpatialRenderer:
     def __init__(self, ctx: RenderContext, source: Source, params: dict, path: Path, sample: np.ndarray,
-                 voice: str = ""):
+                 voice: str = "", shared: dict | None = None):
+        """``shared``: what the voices of one source have in common (the occlusion filter's fit, the
+        air absorption along the path, the prefiltered sample), computed by the first of them."""
+        shared = {} if shared is None else shared
         scene, s, grid = ctx.scene, ctx.scene.settings, ctx.grid
         self.source, self.params, self.path, self.voice = source, params, path, voice
         self.grid, self.rate, self.interp = grid, ctx.rate, ctx.interp
@@ -138,9 +147,11 @@ class SpatialRenderer:
         g = g * path.audible
         occ_gain, occ_cutoff = None, None
         if p["occlusion"] and path.visibility is not None:
-            occ_gain, occ_cutoff = filters.occlusion_filter(path.visibility, scene.visibility_bands,
-                                                            s["occlusion_gain_db"], s["occlusion_cutoff_hz"],
-                                                            grid.step / grid.rate)
+            if "occlusion" not in shared:
+                shared["occlusion"] = filters.occlusion_filter(path.visibility, scene.visibility_bands,
+                                                               s["occlusion_gain_db"], s["occlusion_cutoff_hz"],
+                                                               grid.step / grid.rate)
+            occ_gain, occ_cutoff = shared["occlusion"]
             g = g * occ_gain
         self.visibility = path.visibility
         gl, gr = ctx.panner.gains(path)
@@ -164,7 +175,9 @@ class SpatialRenderer:
         air = filters.AirAbsorption(s["air_temperature_c"], s["air_humidity_pct"], self.fe,
                                     scale=s["air_absorption"] * p["air_absorption"])
         # at the received frequency: the corners follow the Doppler shift (playback rate)
-        self.air_params = air.received(air.params(path.distance), self.delays.rate)
+        if "air" not in shared:
+            shared["air"] = air.params(path.distance)
+        self.air_params = air.received(shared["air"], self.delays.rate)
         self.air_bypass = air.bypass(path.distance)
         self.rear_cutoff_hz = s["rear_cutoff_hz"] if ctx.panner.rear_cue else None
         self.segments = np.concatenate([[0], np.asarray(path.jumps, dtype=np.int64), [grid.count]])
@@ -183,7 +196,11 @@ class SpatialRenderer:
                                         else self._emission_index(f, scene))
         end = self._emission_index(p["end_frame"], scene) if p["end_frame"] is not None else None
         prefilter = ctx.interp.prefilter() if ctx.interp.prefilter else None
-        self.dry = signals.DryGenerator(sample, p, self.fe, start, end, source.id, prefilter)
+        if "dry" in shared:  # voices differ only in their trigger
+            self.dry = shared["dry"].triggered_at(start)
+        else:
+            self.dry = shared["dry"] = signals.DryGenerator(sample, p, self.fe, start, end, source.id, prefilter)
+        self.span = self._span(start) if p["mode"] == "once" else None
 
         # delay line of a segment: keep every emission sample a later read in the segment may need
         need = (grid.times - np.maximum(self.delays.left, self.delays.right)) * self.fe
@@ -210,6 +227,28 @@ class SpatialRenderer:
         for _ in range(6):  # reception time t with t - tau(t) = t_emit
             t = t_emit + geo.delay_at(track, t)
         return geo.delay_at(track, t)
+
+    def _span(self, start) -> tuple[int, int]:
+        """Output samples [first, last) outside which a one-shot is silent: before the first control
+        step whose reads can reach its first emission sample, and from ``TAIL_S`` after the last one
+        whose reads can reach its filtered tail (reads go back in emission time after a cut)."""
+        g, d = self.grid, self.delays
+        starts = start if isinstance(start, list) else [start]
+        e0 = min(starts) - self.dry.lead
+        e1 = max(starts) - self.dry.lead + len(self.dry.sample) + TAIL_S * self.fe
+        # between control points a read moves at most RATE_MAX emission samples per emission sample
+        reach = self.interp.halfwidth + 1 + propagation.RATE_MAX * g.step * self.interp.oversample
+        hi = (g.times - np.minimum(np.minimum(d.left, d.right), d.centre)) * self.fe + reach
+        lo = (g.times - np.maximum(np.maximum(d.left, d.right), d.centre)) * self.fe - reach
+        end = int(g.samples[-1]) + g.step
+        reached = np.flatnonzero(hi >= e0)
+        if not len(reached):
+            return end, end
+        first = int(g.samples[max(reached[0] - 1, 0)])
+        back = np.flatnonzero(lo <= e1)
+        if not len(back):
+            return first, first
+        return first, min(int(g.samples[min(back[-1] + 1, g.count - 1)]) + int(TAIL_S * self.rate), end)
 
     def _emission_stages(self, j0: int, j1: int) -> list:
         """Emission stages (fresh state) for control points [j0, j1)."""
@@ -300,6 +339,8 @@ class SpatialRenderer:
             self.render(s, a)
 
     def render(self, a: int, b: int) -> tuple[np.ndarray, np.ndarray | None]:
+        if self.span is not None and (b <= self.span[0] or a >= self.span[1]):
+            return np.zeros((b - a, 2)), (np.zeros(b - a) if self.send is not None else None)
         if a != self.next and (self.next is not None or a - self.grid.start > int(WARMUP_S * self.rate)):
             self._restart(a)
         elif self.next is None:  # the grid starts a few steps early: a jump there is already past
@@ -380,4 +421,5 @@ def make_renderers(ctx: RenderContext, source: Source, sample: np.ndarray) -> li
         return [BedRenderer(ctx, source, sample)]
     path = ctx.geometry.path(source.track)
     k = ctx.scene.settings["doppler_factor"] * source.params["doppler"]
-    return [SpatialRenderer(ctx, source, params, path, sample, voice) for params, voice in _voices(source, k)]
+    shared: dict = {}
+    return [SpatialRenderer(ctx, source, params, path, sample, voice, shared) for params, voice in _voices(source, k)]

@@ -128,6 +128,10 @@ slower than `frame_set` (measured once on a workstation, not part of the script)
   output cost almost nothing.
   Since #27 `stems` without `report` skips the group metrics (1.7 s per group bus of a 60 s shot);
   the numbers above were measured before.
+  Since #26 the voices of a one-shot run only over their own spans and share their source's
+  setup: on `base_100` without culling, `doppler_factor=0` took 266 s of CPU time against 310 s
+  before and 227 s at the default (two runs each, a busy 24-core machine; 2026-12-06), with
+  bit-identical WAV files. The rest of the difference is per-voice setup over the whole shot.
 - Bake time is set by the occlusion rate (per source) and by the scene's object count (fixed, via
   `frame_set`), not by the number of occluders kept (`occluder_min_size`).
 - Culling at its default (−40 dB) saves 6–9 % of render time and 5–6 % of bake time in this city, and

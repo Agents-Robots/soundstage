@@ -19,8 +19,10 @@ The dry signal of a source: what it emits, in emission time, before any propagat
   early, the FIR's half length) or circularly to the loop cycle (exactly periodic).
 - **Voices**: a one-shot with several triggers is rendered as one voice per trigger when each needs
   its own reference delay (`sync_to_picture`, or a Doppler factor ≠ 1); see
-  [Doppler and delay](doppler-and-delay.md). Each voice covers the whole shot, but
-  [culling](culling.md) skips the chunks in which it is silent.
+  [Doppler and delay](doppler-and-delay.md). Each voice runs its chain only over its own span,
+  from its trigger to the end of its sample plus the delays and 0.5 s of filter ringing, and shares
+  the source's occlusion filter, air absorption and prepared sample with the other voices (#26);
+  [culling](culling.md) also skips chunks in which a voice is too quiet to matter.
 
 ## Choices
 

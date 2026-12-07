@@ -6,11 +6,11 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from soundstage.engine import mix, render
+from soundstage.engine import mix, render, source
 from soundstage.engine.report import metrics
 from soundstage.engine.scene import load_scene
 
-from conftest import RATE, peak_index, rms_db
+from conftest import RATE, listener_at, peak_index, rms_db
 
 PLAIN = {"panner": "amplitude", "air_absorption": 0.0}  # distance gain and pan only
 
@@ -129,3 +129,31 @@ def test_non_finite_samples_are_silenced_and_reported(make_scene, wav):
     assert any("non-finite" in w for w in res.warnings)
     assert metrics(res.audio, RATE)["peak_dbfs"] is not None
     assert metrics(np.full((RATE, 2), np.nan), RATE)["peak_dbfs"] is None  # JSON has no NaN
+
+
+@pytest.mark.parametrize("doppler", [1.0, 0.0])
+def test_one_shots_render_only_their_span(make_scene, wav, monkeypatch, doppler):
+    # a moving one-shot with three triggers, a camera cut to a farther camera and occlusion: rendered
+    # only over each voice's span it gives the output of rendering every voice everywhere, up to the
+    # rounding of read positions in a delay line restarted at another index (1e-17 here)
+    burst = wav("burst.wav", np.random.default_rng(3).standard_normal(RATE // 4) * 0.2)
+    frames = np.arange(1, 602, dtype=float)
+    pos = np.stack([-60 + 0.2 * frames, np.full_like(frames, 30.0), np.zeros_like(frames)], axis=1)[:, None, :]
+    cam = np.zeros((len(frames), 3))
+    cam[frames >= 300, 1] = -150.0
+    vis = (np.arange(1, 602, 10.0), np.linspace(1.0, 0.2, 61)[:, None, None] * np.ones((1, 1, 3)))
+    scene = make_scene([{"sample": burst, "mode": "once", "frame": [40, 290, 520], "doppler": doppler}], pos,
+                       frame_end=600, listener=listener_at(cam), cuts=[300], visibility=vis,
+                       settings={"reverb": "room", "cull_db": None})  # culling would skip silent chunks too
+    monkeypatch.setattr(render, "CHUNK_BLOCKS", 50)  # 50 ms chunks: the span's edges are not rounded to 4 s
+    rendered = []
+    main = source.SpatialRenderer._main
+    monkeypatch.setattr(source.SpatialRenderer, "_main", lambda r, a, b: rendered.append(b - a) or main(r, a, b))
+    spans = render.render(scene)
+    in_spans = sum(rendered)
+    monkeypatch.setattr(source.SpatialRenderer, "_span", lambda r, start: (-(1 << 62), 1 << 62))
+    rendered.clear()
+    everywhere = render.render(scene)
+    assert np.abs(spans.audio - everywhere.audio).max() <= 1e-12 * np.abs(everywhere.audio).max()
+    if doppler != 1.0:  # one voice per trigger, each rendered around its trigger only
+        assert in_spans < sum(rendered) / 2

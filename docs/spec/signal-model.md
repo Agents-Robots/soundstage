@@ -159,6 +159,12 @@ rate and the report warns (near- or super-sonic motion, FR-51).
 
 **Voices.** A one-shot with several trigger frames is rendered as one voice per trigger when
 `sync_to_picture` is set or `k ≠ 1`, so each trigger has its own `τ₀`; otherwise as one voice.
+The voices of a source share its occlusion filter, air absorption along the path and prepared
+sample. A one-shot (each voice) runs its chain only over its span: from the first control step whose
+reads can reach its first sample to 0.5 s after the last one whose reads can reach its last sample
+plus 0.5 s of filter ringing; outside it, it contributes silence. A renderer that starts late rebuilds
+its delay line with a warm-up (as after culling), which changes the output only in the rounding of
+the read positions (1e-17 of the peak in the tests).
 
 **Delays at audio rate.** `τ_read,e` is interpolated from the control rate with a cubic
 (Catmull-Rom) curve; the read position in the delay line is `(t − τ_read,e(t)) · f_e`.

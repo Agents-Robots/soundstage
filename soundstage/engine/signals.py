@@ -16,6 +16,7 @@ Spec: docs/spec/signal-model.md#dry-timeline.
 
 from __future__ import annotations
 
+import copy
 import hashlib
 import os
 from functools import lru_cache
@@ -194,6 +195,12 @@ class DryGenerator:
             else:
                 self.phase = int(round(params["loop_phase"] * rate)) % period
         self._energy_blocks(plain)
+
+    def triggered_at(self, start) -> DryGenerator:
+        """The same signal from other triggers, sharing the prepared sample (the voices of a one-shot)."""
+        other = copy.copy(self)
+        other.start = start
+        return other
 
     def window(self, n0: int, n1: int) -> np.ndarray:
         """Samples [n0, n1)."""
