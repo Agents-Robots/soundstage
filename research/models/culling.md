@@ -70,7 +70,8 @@ to sources whose contribution is at least 60 dB below their group at the default
 | What is skipped | voices (one per trigger when a one-shot needs per-trigger references) | Per source would keep every voice of a multi-trigger one-shot for the whole shot, which was the 2.5× cost of `doppler_factor` ≠ 1 in E15 |
 | Transitions | 10 ms raised-cosine fades rendered inside the skipped chunk; a resumed voice rebuilds its delay line and clears its filters 50 ms earlier | Fading inside the rendered chunk would change it (a one-shot's attack right at the chunk start); without warm-up the filter states would start from zero. With both, rendered chunks equal the full render to 1e-9 |
 | Level of detail | skip | Rendering quiet sources cheaply instead of skipping them keeps the texture of a crowd at a fraction of the cost: the far field ([level of detail](level-of-detail.md)) does this for everything beyond the `detail_voices` loudest of a group; culling still skips what is negligible |
-| Filters in the estimate | included, through the sample's band spectrum | Leaving them out overestimates every source, but not by the same amount: the occlusion low-pass takes most of the energy of a bright impact, air absorption little of a rumble. In E16's first run without them, the estimated group totals were 2.2 dB above the rendered stems (median, 4.5 dB in the worst blocks), and one stem's worst 0.4 s exceeded a −30 dB budget by 1.8 dB. With them, totals are 0.8 dB above the stems in the median block, and the worst stem window exceeds the budget by at most 1.1 dB (see Limits). The prefilter of the standard interpolator had the same effect for bright samples (3 dB on white noise) until the energy was measured before it |
+| Filters in the estimate | included, through the sample's band spectrum | Leaving them out overestimates every source, but not by the same amount: the occlusion low-pass takes most of the energy of a bright impact, air absorption little of a rumble. In E16's first run without them, the estimated group totals were 2.2 dB above the rendered stems (median, 4.5 dB in the worst blocks), and one stem's worst 0.4 s exceeded a −30 dB budget by 1.8 dB. With them, totals are 0.8 dB above the stems in the median block, and the worst stem window exceeded the budget by at most 1.1 dB, until the group totals stopped
+using the widened estimate (#33, see Limits). The prefilter of the standard interpolator had the same effect for bright samples (3 dB on white noise) until the energy was measured before it |
 | Masking model | broadband energy | A psychoacoustic masking model per band (as in perceptual audio rendering, Tsingos et al. 2004) culls more where spectra differ, but needs per-band estimates of every source; the energy budget is simpler and conservative where spectra are similar |
 | Default | −40 dB, on | Off by default would leave large shots slow unless the user knows the setting; at −40 dB the measured error of the whole shot is −44 dB or lower and no 0.4 s of any stem exceeds −39 dB (E16), far under audibility in a mix. `null` gives the full render for reference |
 
@@ -80,11 +81,12 @@ to sources whose contribution is at least 60 dB below their group at the default
   under a loud low rumble is skipped by the same rule as a quiet rumble, though it may remain
   audible. Give such a source its own group, or lower `cull_db`.
 - **The estimate uses the sample's average spectrum and ignores the Doppler shift** in the filter
-  responses. The one-control-point widening keeps it about 0.8 dB above the rendered energy (median
-  block in E16), but up to 2 dB above for close sources whose level changes fast. In blocks
-  dominated by such sources the group total is overestimated more than the quiet skipped part, so a
-  stem's worst 0.4 s can exceed the budget by about 1 dB (1.1 dB in E16); the master stayed within
-  0.1 dB.
+  responses. Widened by one control point it is about 0.8 dB above the rendered energy (median block
+  in E16), but up to 2 dB above for close sources whose level changes fast. The widened estimate is
+  used only for what may be skipped; the group totals are summed without the widening, since with
+  it they were overestimated more than the quiet skipped part where close sources dominate, and a
+  stem's worst 0.4 s exceeded the budget by up to 1.1 dB. Without it, the worst stem window stays
+  within the budget (E16 follow-up, #33).
 - **Far sources are not negligible when they fill an area.** With the inverse-distance law, every
   octave of distance carries a similar share of the power (E16), so an energy budget drops few of
   them and render time still grows with the total number of sources. The far field
@@ -93,6 +95,9 @@ to sources whose contribution is at least 60 dB below their group at the default
   rule on the estimates from the baked positions, and near voices are not culled: they are the
   loudest of their group, and their exact estimate would need every near renderer built for the
   whole shot.
+  Those estimates leave out the filters and spread a one-shot's energy over its active window: in
+  E16's spread scene with 300 sources, the impacts stem's worst 0.4 s exceeded a −40 dB budget by
+  11 dB with the far field on (#51).
 - **Memory is not reduced** unless sources are skipped before setup: about 27 MB per source for a
   60 s shot, so 5000 sources did not fit in 110 GB in E16, with or without culling.
 - **A render with a stricter budget than the bake** uses interpolated visibility for sources the

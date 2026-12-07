@@ -154,7 +154,35 @@ baked without it by −88 dB over the whole shot (worst stem window −52.6 dB).
 - It does not reduce memory, which stays at about 27 MB per source for a 60 s shot; 5000 sources
   did not fit in 110 GB. Shots with thousands of sources need clustering of distant sources and
   less memory per source, not culling.
-- The budget holds for the master and, within 1.1 dB, for every stem in its worst 0.4 s.
+- The budget holds for the master and, within 1.1 dB, for every stem in its worst 0.4 s; since
+  #33 (below), within the budget for every stem too.
+
+## Follow-up: group totals without the widening (#33)
+
+The rule now compares the skipped voices' estimate widened by one control point (an upper bound)
+with group totals summed from the estimate without it. Rendered again on 2026-12-06 with the far
+field off (`--set detail_voices=null`, as when E16 ran), against the render without culling of the
+same scene; worst stem, worst 0.4 s, before and after the change:
+
+| scene | −20 dB | −30 dB | −40 dB |
+|---|---|---|---|
+| spread, 300 | −19.1 → −20.2 | −28.9 → −30.6 | −39.4 → −40.5 |
+| dense, 300 | → −20.4 | → −30.8 | → −40.8 |
+
+The master's worst 0.4 s moved from −20.2, −30.5, −41.3 to −21.1, −31.4, −42.5 dB (spread). The
+renders keep slightly more: 52 % of voice time instead of 50 % at −20 dB (spread, 300).
+
+```bash
+.venv/bin/soundstage render out/e16/scenes/spread_off_300/scene.json -o REF/mix.wav --stems \
+    --set cull_db=null --set detail_voices=null
+.venv/bin/soundstage render out/e16/scenes/spread_off_300/scene.json -o RUN/mix.wav --stems \
+    --set cull_db=-20 --set detail_voices=null
+.venv/bin/python research/experiments/scripts/e16_culling.py compare REF RUN
+```
+
+With the far field on (the default since FR-56, after this experiment), the same scene at −40 dB
+has a worst stem window of −28.9 dB (impacts): far voices are gated on the estimates from the baked
+positions, which this change does not touch (#51).
 
 ## Reproduce
 

@@ -473,7 +473,9 @@ chunks, and a voice skips a chunk when every block of it allows that.
    (`BOUND_MARGIN_DB`) are not set up at all.
 2. After setup, per voice (one-shots with one renderer per trigger count per trigger): the gains on
    the control grid, the share of the sample's power each path's filters pass, and the dry signal's
-   mean square around the emission time, per control point and widened by one control point:
+   mean square around the emission time, per control point. The energy compared with the budget is
+   that estimate widened by one control point (the largest of each point and its neighbours); the
+   group totals are summed from the estimate itself:
 
    ```
    P = (g_L² F_L + g_R² F_R + g_send² F_send) · ms_dry(t − τ)

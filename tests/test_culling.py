@@ -102,6 +102,21 @@ def test_one_shot_voices_skip_their_silent_chunks(make_scene, click):
     assert np.max(np.abs(on.audio - off.audio)) < 1e-9
 
 
+def test_group_totals_are_not_widened():
+    # a loud voice whose power alternates between control points (a fast-changing level) and a quiet
+    # steady one 21.2 dB below its mean: within a -20 dB budget of the loud voice's power, not of its
+    # widened power, which is twice as much (#33)
+    from soundstage.engine import cull
+    from soundstage.engine.control import ControlGrid
+
+    grid = ControlGrid.covering(0, RATE, RATE, margin=0)
+    loud = np.tile([1.0, 0.0], grid.count // 2 + 1)[:grid.count]
+    quiet = np.full(grid.count, 0.0075)
+    spans = cull.blocks([(0, RATE)], RATE)
+    keep = cull.plan([loud, quiet], ["g", "g"], [False, True], grid, spans, 1, -20.0)
+    assert keep[1, 0]
+
+
 def test_culling_off_reports_nothing(make_scene, noise):
     result = render.render(make_scene([{"sample": noise}], [[0, 5, 0]], settings=OFF))
     assert result.culling is None and "culled_s" not in result.sources[0]

@@ -153,10 +153,21 @@ def per_chunk(skip: np.ndarray, spans: list[tuple[int, int, int]], n_chunks: int
     return np.stack([skip[:, chunk_of == ci].all(axis=1) for ci in range(n_chunks)], axis=1)
 
 
+def widened(power: np.ndarray) -> np.ndarray:
+    """The largest power of each control point and its neighbours (ITD, interpolator support)."""
+    if len(power) <= 2:
+        return power
+    return np.maximum(power, np.maximum(np.concatenate([power[1:], power[-1:]]), np.concatenate([power[:1], power[:-1]])))
+
+
 def plan(power: list[np.ndarray], groups: list[str], spatial: list[bool], grid: ControlGrid,
          spans: list[tuple[int, int, int]], n_chunks: int, budget_db: float) -> np.ndarray:
     """Which voices render in which chunk, (voices, chunks) bool: a voice is skipped in a chunk when
-    the rule allows it in every decision block of the chunk."""
-    energy = block_energy(power, grid, spans)
-    skip = skip_mask(energy, groups, budget_db, cullable=np.asarray(spatial, dtype=bool))
+    the rule allows it in every decision block of the chunk. What may be skipped is compared with
+    the power widened by one control point (an upper bound), the group totals are summed from the
+    power itself: widening raises fast-changing levels (close sources) most, so widened totals would
+    make the ratio about 1 dB too favourable where close sources dominate a group (#33, E16)."""
+    energy = block_energy([widened(p) for p in power], grid, spans)
+    skip = skip_mask(energy, groups, budget_db, cullable=np.asarray(spatial, dtype=bool),
+                     totals=block_energy(power, grid, spans))
     return ~per_chunk(skip, spans, n_chunks)

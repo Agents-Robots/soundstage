@@ -13,6 +13,7 @@ costs.
     python e16_culling.py run bake|render [--only dense|spread] [--sizes N ...] [--reverse]
     python e16_culling.py analyse [--figures DIR]
     python e16_culling.py list bake|render
+    python e16_culling.py compare REF_DIR DIR ...   # errors of renders (mix.wav, stems) against a reference
 
 Runs the real command lines as subprocesses (timing and memory as in E15); one ``run`` per idle
 machine. ``run render`` needs E15's ``base`` scenes and this experiment's bakes.
@@ -408,6 +409,13 @@ def figures(rows: list[dict], where: Path) -> None:
     print(f"figures: {where / 'e16_render_time.png'}, {where / 'e16_error.png'}")
 
 
+def cmd_compare(a: argparse.Namespace) -> None:
+    for d in a.dirs:
+        r = errors(Path(a.ref), Path(d))
+        print(f"{Path(d).name}: master {r['error_db']} dB, worst 0.4 s {r['error_window_db']} dB; worst stem "
+              f"{r.get('stem_error_db')} dB, worst 0.4 s {r.get('stem_error_window_db')} dB")
+
+
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -420,8 +428,11 @@ def main() -> None:
     an.add_argument("--figures")
     ls = sub.add_parser("list")
     ls.add_argument("stage", choices=["bake", "render"])
+    cp = sub.add_parser("compare")
+    cp.add_argument("ref")
+    cp.add_argument("dirs", nargs="+")
     a = p.parse_args()
-    {"run": cmd_run, "analyse": cmd_analyse, "list": cmd_list}[a.cmd](a)
+    {"run": cmd_run, "analyse": cmd_analyse, "list": cmd_list, "compare": cmd_compare}[a.cmd](a)
 
 
 if __name__ == "__main__":

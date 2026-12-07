@@ -298,8 +298,8 @@ class SpatialRenderer:
         """Estimated output power per control point (both ears and the reverb send), for culling:
         the gains times the share of the sample's power each path's filters pass (its band
         spectrum, shifted by the pitch, weighted by their responses every ``FILTER_STEP`` control
-        points) times the dry signal's mean square around the emission time; widened by one control
-        point (ITD, interpolator support)."""
+        points) times the dry signal's mean square around the emission time. ``cull.plan`` widens
+        it by one control point where it decides what to skip."""
         te = (self.grid.times - self.delays.centre) * self.fe
         width = np.maximum(np.abs(np.gradient(te)), 1.0) if len(te) > 1 else np.ones(len(te))
         a = np.floor(te - width / 2).astype(np.int64)
@@ -321,10 +321,7 @@ class SpatialRenderer:
         g2 = self.gain_l ** 2 * passed(self.ear_l) + self.gain_r ** 2 * passed(self.ear_r)
         if self.send is not None:
             g2 = g2 + self.send ** 2 * passed(self.send_stages)
-        p = g2 * self.dry.energy(a, b) / (b - a)
-        if len(p) > 2:
-            p = np.maximum(p, np.maximum(np.concatenate([p[1:], p[-1:]]), np.concatenate([p[:1], p[:-1]])))
-        return p
+        return g2 * self.dry.energy(a, b) / (b - a)
 
     def _restart(self, a: int) -> None:
         """Continue at output sample ``a`` after a gap (culling): a new delay line and cleared filter
