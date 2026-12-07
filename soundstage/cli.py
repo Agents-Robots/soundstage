@@ -239,7 +239,7 @@ def cmd_render(a: argparse.Namespace) -> int:
     result.warnings[:0] = [f"--set {k}: a bake setting, it has no effect on a render (bake again)"
                            for k in overrides if k in schema.BAKE_SETTINGS]
     processing = mix.finish(result.audio, result.stems, result.rate, normalize=a.normalize, limit=a.limit)
-    rep = report.build_report(scene, result, out, overrides)
+    rep = report.build_report(scene, result, out, overrides, groups=a.report)  # the groups only for the file
     rep["processing"] = processing
     try:
         mix.write_wav(out, result.audio, result.rate, pcm24=a.pcm24)

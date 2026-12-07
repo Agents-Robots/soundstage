@@ -126,6 +126,8 @@ slower than `frame_set` (measured once on a workstation, not part of the script)
   with many triggers (2.5× in this mix). After that come `stems` / `report`, which cost about 1.5 s
   per group in total, and the reverb. Panning, pan law, ITD, air absorption, normalization and PCM
   output cost almost nothing.
+  Since #27 `stems` without `report` skips the group metrics (1.7 s per group bus of a 60 s shot);
+  the numbers above were measured before.
 - Bake time is set by the occlusion rate (per source) and by the scene's object count (fixed, via
   `frame_set`), not by the number of occluders kept (`occluder_min_size`).
 - Culling at its default (−40 dB) saves 6–9 % of render time and 5–6 % of bake time in this city, and

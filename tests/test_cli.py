@@ -34,6 +34,22 @@ def test_stem_names_are_safe_file_names(make_scene, sine, tmp_path):
     assert (tmp_path / "m_stem_engines_left_side.wav").exists()
 
 
+def test_group_metrics_only_for_the_report(make_scene, sine, tmp_path, monkeypatch):
+    from soundstage.engine import report
+    measured = []
+    metrics = report.metrics
+    monkeypatch.setattr(report, "metrics", lambda audio, rate: measured.append(audio.shape) or metrics(audio, rate))
+    scene = make_scene([{"sample": sine, "group": "a"}, {"sample": sine, "group": "b"}], [[0, 10, 0], [5, 10, 0]])
+    out = tmp_path / "m.wav"
+    assert main(["render", str(scene.path), "-o", str(out), "--stems"]) == 0
+    assert len(measured) == 1  # the master, for the summary
+    assert (tmp_path / "m_stem_a.wav").exists() and (tmp_path / "m_stem_b.wav").exists()
+    measured.clear()
+    assert main(["render", str(scene.path), "-o", str(out), "--stems", "--report"]) == 0
+    assert len(measured) == 3
+    assert set(json.loads(out.with_suffix(".report.json").read_text())["groups"]) == {"a", "b"}
+
+
 def test_bake_settings_overridden_at_render_time_are_warned(make_scene, sine, tmp_path):
     scene = make_scene([{"sample": sine}], [[0, 10, 0]])
     out = tmp_path / "m.wav"

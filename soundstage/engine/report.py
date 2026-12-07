@@ -68,7 +68,10 @@ def metrics(audio: np.ndarray, rate: int) -> dict:
             "loudness_range_lu": loudness_range(audio, rate) if peak > 0 else None}
 
 
-def build_report(scene: Scene, result: RenderResult, output: Path, settings_overrides: dict) -> dict:
+def build_report(scene: Scene, result: RenderResult, output: Path, settings_overrides: dict,
+                 groups: bool = True) -> dict:
+    """The render report. ``groups=False`` leaves out the per-group metrics (true peak, loudness and
+    range of every group bus, about 1.5 s per group), for a render that writes stems but no report."""
     return {
         "scene": str(scene.path.resolve()),
         "output": str(output.resolve()),
@@ -80,7 +83,7 @@ def build_report(scene: Scene, result: RenderResult, output: Path, settings_over
         "overrides": settings_overrides,
         "master": metrics(result.audio, result.rate),
         "reverb": result.reverb,
-        "groups": {g: metrics(a, result.rate) for g, a in result.stems.items()},
+        "groups": {g: metrics(a, result.rate) for g, a in result.stems.items()} if groups else {},
         "sources": [{k: v for k, v in s.items() if not k.startswith("_")} for s in result.sources],
         "cuts": [float(c) for c in scene.cuts],
         "warnings": result.warnings,
