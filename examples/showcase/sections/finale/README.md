@@ -142,7 +142,7 @@ values are computed from the baked positions and visibility. Measured values fro
 | Bell in `onboard` | 1 kHz sine at the second crossing's bell | 1087.4 Hz at 41.3 s, 912.6 Hz at 48.6 s, ± 0.5 %; through 1000 Hz at 45.51 s ± 0.03; 2.8 to 3.1 semitones | 1087.4, 912.6 Hz; 45.51 s; 3.04 |
 | A sine on the train | 1 kHz sine under the locomotive | 1000.0 Hz ± 0.5 in the cab | 999.99 to 1000.02 Hz |
 | Zoom in `square` | pink noise on the accordion (direct sound), 200 to 400 Hz | left over right from the screen pan law and the head shadow (`kit/hearing.py`): 1.84 dB at 24 mm, 5.52 dB at 70 mm, ± 0.7 dB | 1.86, 5.58 dB |
-| Scooter behind the camera | pink noise, against a render with the rear cue off | at 54.01 s (rho 0.98), third octaves: −2.07 dB at 1 kHz, −8.08 dB at 12 kHz (the rear low-pass at the engine's oversampled rate), ± 0.7 dB | −2.07, −8.08 dB |
+| Scooter behind the camera | pink noise, against a render with the rear cue off | at 54.01 s (rho 0.98), third octaves: −2.08 dB at 1 kHz, −9.20 dB at 12 kHz (the rear low-pass at the engine's oversampled rate), ± 0.7 dB | −2.08, −9.20 dB |
 | Firework bursts | click on the flash frames | onsets at distance / c: 0.79 s (270 m) to 1.11 s (380 m), ± 1 ms; baked visibility at least 0.99 | all within 1 ms; 1.000 |
 | Stems | | the eight groups of R8 | all eight |
 | Loudness and peak | | −18 LUFS ± 2, at most −1 dBTP; first and last 0.2 s of the pass below −60 dBFS | −19.4 LUFS, −1.0 dBTP; silent |

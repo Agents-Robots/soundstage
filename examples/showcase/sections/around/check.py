@@ -144,9 +144,8 @@ def run(c: Check) -> None:
         else:
             c.expect("amplitude: the same, no head shadow", f"{tilt:+.2f} dB", "0 ± 0.2", abs(tilt) <= 0.2)
 
-    # front and behind (mirror positions, 15 and 165 degrees: the same pan and head shadow). `hybrid`
-    # keeps the rear low-pass at its highest cutoff (20 kHz, rear_gain_db=0): it cannot be switched off,
-    # and behind it takes about 1 dB off 12 kHz
+    # front and behind (mirror positions, 15 and 165 degrees: the same pan and head shadow); `hybrid`
+    # without the rear cue (no low-pass, rear_gain_db=0) treats them alike
     fe = rate * interpolator_for("standard").oversample
     centres = [250, 500, 1000, 2000, 4000, 6000, 8000, 12000]
     for k in ("amplitude", "hybrid"):
@@ -159,13 +158,11 @@ def run(c: Check) -> None:
         rho = rear_factor(at_angle(165) - DELAY_S) if k == "hybrid" else 0.0
         want = np.array([band_response(x_back, rate, fc, rho, 0.0, REAR_OFF["rear_cutoff_hz"], fe) for fc in centres])
         worst = float(np.max(np.abs(diff[1] - diff[0] - want)))
-        c.expect(f"{k}: behind (165 degrees) against in front (15), 1/3 octaves 250 Hz to 12 kHz"
-                 + (", less the 20 kHz rear low-pass" if k == "hybrid" else ""), f"max {worst:.3f} dB",
+        c.expect(f"{k}: behind (165 degrees) against in front (15), 1/3 octaves 250 Hz to 12 kHz", f"max {worst:.3f} dB",
                  "within 0.2 dB", worst <= 0.2)
 
     # the rear cue: rear minus hybrid, the same input in both renders; expected over each third octave,
-    # weighted by the spectrum there (the cue's slope is steep at 12 kHz), less the hybrid render's own
-    # 20 kHz low-pass
+    # weighted by the spectrum there (the cue's slope is steep at 12 kHz)
     t = at_angle(180)
     rho = rear_factor(t - DELAY_S)
     rear, hyb = window(probe["rear"], rate, t, 0.3), window(probe["hybrid"], rate, t, 0.3)

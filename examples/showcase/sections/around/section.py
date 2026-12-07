@@ -6,7 +6,7 @@ import math
 
 from kit.story import FPS, Pass, Section, TitlePage
 
-REAR_OFF = {"rear_gain_db": 0.0, "rear_cutoff_hz": 20000.0}
+REAR_OFF = {"rear_gain_db": 0.0, "rear_cutoff_hz": None}
 AMPLITUDE = {"panner": "amplitude", **REAR_OFF}
 HYBRID = {"panner": "hybrid", **REAR_OFF}
 """Level difference only, and time difference and head shadow without the rear cue: the lap rendered
@@ -75,10 +75,12 @@ def itd_ms(t: float, scale: float = ITD_SCALE) -> float:
     return 1000 * scale * HEAD_RADIUS / C * (th + math.sin(th))
 
 
-def rear_db(f: float, rho: float, gain_db: float = REAR_DEFAULTS[0], cutoff_hz: float = REAR_DEFAULTS[1],
+def rear_db(f: float, rho: float, gain_db: float = REAR_DEFAULTS[0], cutoff_hz: float | None = REAR_DEFAULTS[1],
             rate: int = 48000) -> float:
     """The rear cue's effect at f: the dry signal mixed with a one-pole low-pass (TPT, prewarped at the
-    cutoff) by rho, and the rear gain scaled by rho."""
+    cutoff) by rho, and the rear gain scaled by rho. No low-pass when ``cutoff_hz`` is None."""
+    if cutoff_hz is None:
+        return gain_db * rho
     g = math.tan(math.pi * cutoff_hz / rate)
     z = cmath.exp(1j * 2 * math.pi * f / rate)
     s = (z - 1) / (z + 1)  # bilinear transform; the TPT one-pole is H(s) = g / (s + g)

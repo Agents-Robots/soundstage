@@ -32,6 +32,7 @@ grows with `ρ`. It is applied on the emission side (mono), the gain with the ot
 |---|---|---|
 | Filter | Dry/low-pass mix by `ρ` | A low-pass whose cutoff moves from 20 kHz at the side to 6 kHz behind (the original spec): a one-pole at 20 kHz still takes about 1–2 dB off 15 kHz for **every** source in front, and adds phase delay (found when a click's peak moved by a sample). The mix is exactly transparent at `ρ = 0` and bypassed when a source is never behind. |
 | Strength | 6 kHz, −2 dB (kept after listening, #15) | Stronger cues make sources behind sound muffled rather than "behind". |
+| Off | `rear_cutoff_hz = null` and `rear_gain_db = 0` (#45) | The highest cutoff, 20 kHz, still takes 1.1 dB off 12 kHz straight behind (at the 96 kHz emission rate); a comparison of `hybrid` with and without the rear cue needs front and back identical. |
 | Input | `ρ` from the camera-space z of the retarded direction | Azimuth beyond ±90°: discontinuous where the source crosses the lateral axis. |
 
 ## Verification
@@ -39,6 +40,8 @@ grows with `ρ`. It is applied on the emission side (mono), the gain with the ot
 `tests/test_filters.py::test_rear_cue_low_passes_and_attenuates_a_source_behind`: a noise source
 straight behind against the same source in front: −2.0 ± 0.2 dB at 200 Hz, −5.0 ± 0.6 dB at 6 kHz
 (the gain plus the low-pass's −3 dB at its cutoff).
+`test_rear_cue_off_leaves_front_and_back_identical`: with the cue off, the source behind renders
+the same as the one in front.
 
 ## References
 

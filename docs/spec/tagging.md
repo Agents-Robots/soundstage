@@ -71,7 +71,7 @@ A dict on the scene. Missing keys take the default. Command-line `--set key=valu
 | `ild_limit_db` | 12.0 | Largest level difference between the channels from `hybrid`'s pan law, reached at ±90°; sources in the frame keep their pan. Without it a source at the side is in one ear only, which is uncomfortable on headphones. null = no limit (as `amplitude`). |
 | `head_shadow` | 0.5 | Strength of the head-shadow filter in `hybrid` (0 = off, 1 = full spherical-head model). |
 | `head_radius` | 0.0875 m | Listener head radius. |
-| `rear_cutoff_hz` | 6000 | Low-pass cutoff for a source directly behind the camera. |
+| `rear_cutoff_hz` | 6000 | Low-pass cutoff for a source directly behind the camera (`hybrid`). null = no low-pass; with `rear_gain_db = 0` as well, front and back sound the same. |
 | `rear_gain_db` | −2.0 | Extra gain for a source directly behind the camera. |
 | `master_gain_db` | 0.0 | Gain on the master sum. |
 | `substeps` | 4 | Sub-frames per frame (bake). |

@@ -323,6 +323,9 @@ g_rear = 10 ^ (rear_gain_db · ρ / 20)
 The low-pass mixed with the dry signal is a first-order high-frequency shelf whose depth grows with
 `ρ`: transparent in front and at the side, the plain low-pass straight behind. (A low-pass whose
 cutoff moves to 20 kHz at the side would still take 1–2 dB off 15 kHz for every source.)
+`rear_cutoff_hz = null` leaves the low-pass out (even at 20 kHz it takes about 1 dB off 12 kHz
+straight behind); with `rear_gain_db = 0` as well, the rear cue is off and `hybrid` keeps only
+its time difference and head shadow.
 
 ## Occlusion
 

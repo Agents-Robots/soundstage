@@ -103,6 +103,14 @@ def test_rear_cue_low_passes_and_attenuates_a_source_behind(make_scene, wav):
     assert h[1] == pytest.approx(-2.0 - 3.0, abs=0.6)  # one-pole at rear_cutoff_hz: -3 dB there
 
 
+def test_rear_cue_off_leaves_front_and_back_identical(make_scene, wav):
+    noise = wav("noise.wav", np.random.default_rng(6).standard_normal(RATE * 2) * 0.1)
+    s = {"air_absorption": 0.0, "doppler_factor": 0.0, "rear_gain_db": 0.0, "rear_cutoff_hz": None}
+    front, back = (render.render(make_scene([{"sample": noise, "loop_phase": 0.0}], [p], settings=s)).audio
+                   for p in ([3, 10, 0], [3, -10, 0]))
+    assert np.max(np.abs(front - back)) < 1e-6 * np.max(np.abs(front))
+
+
 def test_cone_law():
     angles = np.radians([0, 45, 67.5, 90, 150])
     g = filters.cone_gain(np.cos(angles), 90.0, 180.0, -12.0)

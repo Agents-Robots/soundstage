@@ -50,7 +50,7 @@ the probe ride 1 m above the ground, 0.6 m below the camera.
 
 Only the effect is shown (sections/README.md). The checks also render the lap with level difference
 only (`panner=amplitude`) and with time difference and head shadow but no rear cue (`hybrid`,
-`rear_gain_db=0`), as references; neither is shown.
+`rear_cutoff_hz=null`, `rear_gain_db=0`), as references; neither is shown.
 
 ## Sounds
 
@@ -68,10 +68,8 @@ shadow adds up to about 7 dB at high frequencies. Without the limit the scooter 
 at the sides, 40–55 dB down in the other, which was uncomfortable on headphones (#46). `amplitude`
 keeps the plain pan law and is still one-sided there.
 
-The rear cue cannot be switched off completely in `hybrid`: its low-pass has its highest cutoff at
-20 kHz (`rear_cutoff_hz`), and at the engine's 96 kHz emission rate that still takes 0.1 dB off
-4 kHz, 0.5 dB off 8 kHz and 1.1 dB off 12 kHz straight behind. `rear_gain_db=0` removes its level
-step. The known answers count that low-pass in.
+The `hybrid` reference without the rear cue sets `rear_cutoff_hz=null` (no low-pass) and
+`rear_gain_db=0`, so front and back are treated alike (#45).
 
 ## Picture aids
 
@@ -112,14 +110,14 @@ cue off).
 | `hybrid`, right (3 s) and left (9 s): lag | 15.4 samples (0.321 ms; the scooter is 0.6 m below the camera), ± 1; right channel first at 3 s, left first at 9 s |
 | `hybrid`, right (3 s) and left (9 s): far ear against near ear, 125 Hz octave | 12.1 dB down (`ild_limit_db` = 12, the head shadow adds 0.1 dB there), ± 0.5 dB |
 | `hybrid`: far ear against near ear at 2 s (60°), 4 kHz octave minus 250 Hz octave | negative (head shadow), absent in `amplitude` (0 ± 0.2 dB) |
-| `amplitude` and `hybrid`: behind (165°) against in front (15°), the same pan | equal third-octave spectra within 0.2 dB, in `hybrid` after the 20 kHz rear low-pass |
-| `rear` minus `hybrid`, behind (6 s) | −2.1 dB at 1 kHz, −4.7 dB at 6 kHz, −8.1 dB at 12 kHz (third octaves), ± 0.7 dB |
+| `amplitude` and `hybrid`: behind (165°) against in front (15°), the same pan | equal third-octave spectra within 0.2 dB |
+| `rear` minus `hybrid`, behind (6 s) | −2.1 dB at 1 kHz, −5.0 dB at 6 kHz, −9.2 dB at 12 kHz (third octaves), ± 0.7 dB |
 | `rear` minus `hybrid`, in front and at the sides | 0 ± 0.1 dB |
 
 The head shadow is measured at 60° rather than 90°: at 90° the far channel of `amplitude` is
 46 dB down and no longer a clean copy of the near one, so its spectrum says nothing. The rear-cue
 values follow from the one-pole low-pass at 6 kHz and the −2 dB step, run at 96 kHz, weighted over
-each third octave, less the `hybrid` render's own 20 kHz low-pass.
+each third octave.
 
 ## Limits
 

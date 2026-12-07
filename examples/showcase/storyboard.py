@@ -19,7 +19,7 @@ MASTER_GAIN_DB = 0.0
 """One gain for every pass render; no normalization or limiter, which would even out the level
 differences the passes show."""
 
-REAR_OFF = {"rear_gain_db": 0.0, "rear_cutoff_hz": 20000.0}
+REAR_OFF = {"rear_gain_db": 0.0, "rear_cutoff_hz": None}
 
 
 @dataclass(frozen=True)
