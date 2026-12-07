@@ -1,12 +1,12 @@
 """Storyboard of ``around`` (README.md): a scooter circling the camera at 12 m, one lap heard with the
 full ear model (time difference, head shadow, rear cue)."""
 
-import cmath
 import math
 
+from kit import hearing
+from kit.hearing import REAR_OFF
 from kit.story import FPS, Pass, Section, TitlePage
 
-REAR_OFF = {"rear_gain_db": 0.0, "rear_cutoff_hz": None}
 AMPLITUDE = {"panner": "amplitude", **REAR_OFF}
 HYBRID = {"panner": "hybrid", **REAR_OFF}
 """Level difference only, and time difference and head shadow without the rear cue: the lap rendered
@@ -27,7 +27,6 @@ SECTION = Section(
     gain_db=-4.5,
 )
 
-C = 343.0
 CAMERA = (0.0, 0.0, 1.6)
 """The camera in the middle of the island, looking along +Y."""
 LENS = 24.0
@@ -39,11 +38,6 @@ FADE_IN_S = 0.2
 FADE_OUT_S = 0.4
 MARGIN_S = 0.25
 """The faded end arrives this long before its pass ends (S3; C5 asks for 0.2 s of silence at the end)."""
-HEAD_RADIUS = 0.0875
-ITD_SCALE = 0.5
-R_MIN = 0.25
-"""Near-field softening of the engine's direction (docs/spec/signal-model.md)."""
-REAR_DEFAULTS = (-2.0, 6000.0)
 ILD_LIMIT_DB = 12.0
 """``hybrid``'s largest pan level difference between the ears, reached at the sides (#46)."""
 
@@ -59,33 +53,17 @@ def position(t: float) -> tuple[float, float, float]:
 
 
 def lateral(t: float) -> float:
-    """The engine's lateral sine (positive to the right) as seen from the camera."""
-    x, y, z = (p - c for p, c in zip(position(t), CAMERA))
-    return x / math.sqrt(x * x + y * y + z * z + R_MIN ** 2)
+    """The engine's lateral sine (positive to the right) as seen from the camera (yaw 0: along +Y)."""
+    return hearing.lateral(position(t), CAMERA, 0.0, 0.0, LENS, reference="camera")
 
 
 def rear_factor(t: float) -> float:
-    x, y, z = (p - c for p, c in zip(position(t), CAMERA))
-    return max(0.0, -y / math.sqrt(x * x + y * y + z * z + R_MIN ** 2))
+    return hearing.rear_factor(position(t), CAMERA, 0.0, 0.0)
 
 
-def itd_ms(t: float, scale: float = ITD_SCALE) -> float:
-    """Arrival-time difference (ms), Woodworth: positive when the right ear hears first."""
-    th = math.asin(lateral(t))
-    return 1000 * scale * HEAD_RADIUS / C * (th + math.sin(th))
-
-
-def rear_db(f: float, rho: float, gain_db: float = REAR_DEFAULTS[0], cutoff_hz: float | None = REAR_DEFAULTS[1],
-            rate: int = 48000) -> float:
-    """The rear cue's effect at f: the dry signal mixed with a one-pole low-pass (TPT, prewarped at the
-    cutoff) by rho, and the rear gain scaled by rho. No low-pass when ``cutoff_hz`` is None."""
-    if cutoff_hz is None:
-        return gain_db * rho
-    g = math.tan(math.pi * cutoff_hz / rate)
-    z = cmath.exp(1j * 2 * math.pi * f / rate)
-    s = (z - 1) / (z + 1)  # bilinear transform; the TPT one-pole is H(s) = g / (s + g)
-    lp = g / (s + g)
-    return 20 * math.log10(abs(1 + rho * (lp - 1))) + gain_db * rho
+def itd_ms(t: float, scale: float = hearing.ITD_SCALE) -> float:
+    """Arrival-time difference (ms), positive when the right ear hears first."""
+    return hearing.itd_ms(lateral(t), scale)
 
 
 def frames_per_lap() -> int:

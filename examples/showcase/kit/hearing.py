@@ -13,6 +13,7 @@ import math
 C = 343.0
 HEAD_RADIUS = 0.0875
 HEAD_SHADOW = 0.5
+ITD_SCALE = 0.5
 R_MIN = 0.25
 """Near-field softening of the direction."""
 SCREEN_EDGE_DEG = 16.5
@@ -33,6 +34,11 @@ def camera_space(p, cam, yaw_deg: float, pitch_deg: float) -> tuple[float, float
     return dot(d, right), dot(d, up), -dot(d, fwd)
 
 
+def law_ratio(lam: float) -> float:
+    """(g_R - g_L) / (g_R + g_L) of the sine law for the lateral sine ``lam``."""
+    return math.tan(lam * math.pi / 4)
+
+
 def law_inverse(ratio: float) -> float:
     """The lateral sine whose sine-law ratio (g_R - g_L) / (g_R + g_L) is ``ratio``."""
     return math.atan(ratio) * 4 / math.pi
@@ -47,6 +53,13 @@ def lateral(p, cam, yaw_deg: float, pitch_deg: float, focal_mm: float, reference
     u = (x / -z) / (18.0 / focal_mm)
     k = math.tan(math.radians(SCREEN_EDGE_DEG)) / math.tan(math.radians(SPEAKER_DEG))
     return law_inverse(u * k) * math.hypot(x, z) / r_e
+
+
+def itd_ms(lam: float, scale: float = ITD_SCALE) -> float:
+    """Arrival-time difference (ms) for the lateral sine ``lam``, Woodworth: positive when the right
+    ear hears first."""
+    th = math.asin(lam)
+    return 1000 * scale * HEAD_RADIUS / C * (th + math.sin(th))
 
 
 def head_shadow_db(f: float, cos_theta: float) -> float:

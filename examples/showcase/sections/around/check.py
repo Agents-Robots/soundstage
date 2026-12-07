@@ -19,18 +19,8 @@ sys.path[:0] = [str(HERE.parents[3]), str(HERE.parents[1]), str(HERE)]
 import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 from kit.checks import C, Check  # noqa: E402
-from section import (  # noqa: E402
-    AMPLITUDE,
-    HYBRID,
-    ILD_LIMIT_DB,
-    LAP_S,
-    RADIUS,
-    REAR_DEFAULTS,
-    REAR_OFF,
-    itd_ms,
-    rear_db,
-    rear_factor,
-)
+from kit.hearing import REAR_DEFAULTS, REAR_OFF, rear_db  # noqa: E402
+from section import AMPLITUDE, HYBRID, ILD_LIMIT_DB, LAP_S, RADIUS, itd_ms, rear_factor  # noqa: E402
 
 from soundstage.engine.propagation import interpolator_for  # noqa: E402
 

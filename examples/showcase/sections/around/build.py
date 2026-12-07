@@ -15,6 +15,7 @@ sys.path[:0] = [str(HERE.parents[3]), str(HERE.parents[1]), str(HERE)]
 
 import bpy  # noqa: E402
 from kit.blender import base, models, overlay  # noqa: E402
+from kit.hearing import C  # noqa: E402
 from section import (  # noqa: E402
     CAMERA,
     EMITTER_Z,
@@ -24,7 +25,6 @@ from section import (  # noqa: E402
     MARGIN_S,
     RADIUS,
     SECTION,
-    C,
     angle,
     itd_ms,
     position,
