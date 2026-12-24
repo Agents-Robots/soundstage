@@ -183,20 +183,21 @@ def join_pictures(parts: list[Part], size: tuple[int, int], out: Path, tmp: Path
             for k, f in enumerate(range(1, p.last + 1)):
                 current = files.get(f, current)
                 if f >= p.first:
-                    (seq / f"{k - p.first + 2:05d}.png").symlink_to(current)
+                    (seq / f"{k - p.first + 2:05d}.png").symlink_to(current.resolve())
             args += ["-framerate", str(story.FPS), "-start_number", "1", "-i", str(seq / "%05d.png")]
             trim = ""
         else:
             args += ["-i", str(p.picture)]
             trim = f"trim=start_frame={p.first - 1}:end_frame={p.last},setpts=PTS-STARTPTS,"
-        chain = f"[{i}:v]{trim}scale={size[0]}:{size[1]},fps={story.FPS}"
+        chain = f"[{i}:v]{trim}scale={size[0]}:{size[1]}:out_color_matrix=bt709:out_range=tv,format=yuv420p,fps={story.FPS}"
         if p.trimmed or (i == 0 and p.clip):  # a cut that opens on a clip fades in from black
             chain += f",fade=t=in:s=0:n={story.FADE_FRAMES}"
         chains.append(chain + f"[v{i}]")
     graph = ";".join(chains) + ";" + "".join(f"[v{i}]" for i in range(len(parts))) + \
         f"concat=n={len(parts)}:v=1:a=0[v]"
     subprocess.run(["ffmpeg", "-y", "-loglevel", "error", *args, "-filter_complex", graph, "-map", "[v]",
-                    "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", str(out)], check=True)
+                    "-c:v", "libx264", "-crf", "18", "-pix_fmt", "yuv420p", "-colorspace", "bt709",
+                    "-color_primaries", "bt709", "-color_trc", "bt709", str(out)], check=True)
 
 
 def main() -> None:
