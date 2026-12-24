@@ -157,3 +157,16 @@ def test_one_shots_render_only_their_span(make_scene, wav, monkeypatch, doppler)
     assert np.abs(spans.audio - everywhere.audio).max() <= 1e-12 * np.abs(everywhere.audio).max()
     if doppler != 1.0:  # one voice per trigger, each rendered around its trigger only
         assert in_spans < sum(rendered) / 2
+
+
+def test_one_shot_after_a_cut_in_the_warm_up(make_scene, click):
+    # a frame range that starts at a camera cut, with a reverb: the cut lies in the warm-up of a
+    # one-shot that starts later, which must not keep the air absorption of the camera before the cut
+    cam = np.zeros((121, 3))
+    cam[:30, 1] = -400.0
+    scene = make_scene([{"sample": click, "mode": "once", "frame": 45, "group": "fx"}], [[0, 10, 0]], frame_end=120,
+                       listener=listener_at(cam), cuts=[31], settings={"reverb": "room"})
+    dry = make_scene([{"sample": click, "mode": "once", "frame": 45, "group": "fx"}], [[0, 10, 0]], frame_end=120)
+    direct = render.render(scene, (31, 120), stems=True).stems["fx"]
+    alone = render.render(dry, (31, 120)).audio
+    assert np.abs(direct - alone).max() <= 1e-6 * np.abs(alone).max()

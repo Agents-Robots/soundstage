@@ -333,7 +333,7 @@ class SpatialRenderer:
         self.branches = []
         self.next = s
         if s < a:
-            self.render(s, a)
+            self._run(s, a)
 
     def render(self, a: int, b: int) -> tuple[np.ndarray, np.ndarray | None]:
         if self.span is not None and (b <= self.span[0] or a >= self.span[1]):
@@ -344,6 +344,11 @@ class SpatialRenderer:
             past = [j for n, j in self.jump_starts.items() if n < a]
             if past:
                 self._open(max(past) + 1)
+        return self._run(a, b)
+
+    def _run(self, a: int, b: int) -> tuple[np.ndarray, np.ndarray | None]:
+        """Samples [a, b) through the chain, going on from its state. Also the warm-up of a restart, in
+        silence before a one-shot's span too: a jump in it changes the segment that is read."""
         out = np.empty((b - a, 2))
         send_out = np.empty(b - a) if self.send is not None else None
         cuts = sorted(n for n in self.jump_starts if a < n < b)
