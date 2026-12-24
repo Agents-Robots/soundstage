@@ -117,7 +117,8 @@ sound once at each strip's start. The id is `"<object name>:speaker"`.
 The speaker's −Z axis is its forward axis, as in Blender. Not used: `volume_min`, `volume_max` (a
 warning says so). Anything else (loop instead of once, group, reverb send, occlusion mode) goes in a
 custom property `sfx_speaker` on the speaker object: a dict of tag keys that overrides the mapping,
-e.g. `{"mode": "loop", "group": "engines"}`. A loop starts at the first strip.
+or the same as JSON text (type String in Blender's custom property dialog), e.g.
+`{"mode": "loop", "group": "engines"}`. A loop starts at the first strip.
 
 ## Tags inside instances
 

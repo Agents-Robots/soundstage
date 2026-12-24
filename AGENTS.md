@@ -26,6 +26,7 @@ machine-specific paths, tools and the user's surrounding Blender workflow.
 | Specifications (exact formats, formulas, defaults) | `docs/spec/*.md` |
 | Architecture and module responsibilities | `docs/architecture.md` |
 | How to use it (people and agents) | `docs/usage.md` |
+| Worked example: one shot of the race film, with measured numbers | `docs/race-film.md` (its script is `examples/race_sounds.py`; the film's scene lies outside this repo) |
 | Phases and acceptance criteria | `docs/roadmap.md` (scope only, no progress tracking) |
 | Releasing to PyPI and GitHub releases | `RELEASE.md` (procedure, setup, recovery) |
 | Decisions that are hard to reverse | `docs/adr/NNNN-title.md` (see [ADR README](docs/adr/README.md)) |

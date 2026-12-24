@@ -122,9 +122,13 @@ layer:
    move strips in the NLA editor for more triggers.
 3. Volume, Pitch, Distance (reference, maximum, attenuation) and Cone (inner/outer angle, outer
    volume) carry over; the distance model comes from Scene → Audio. Mute a speaker to leave it out.
-4. For what a speaker cannot say, add a custom property `sfx_speaker` to the speaker object with a
-   dict of tag keys, e.g. `{"mode": "loop", "group": "engines", "reverb_send_db": -6}` (a loop starts
-   at the first strip).
+4. For what a speaker cannot say, add a custom property `sfx_speaker` (type String) to the speaker
+   object with tag keys as JSON, e.g. `{"mode": "loop", "group": "engines", "reverb_send_db": -6}`. A
+   loop starts at the first strip; for a distant or fast source add the sound well before the shot,
+   so that it has arrived when the picture begins.
+
+[How a race film got its sound](race-film.md) does this for a racer that passes a camera, and
+continues with the script for all six.
 
 Speakers and tags can be mixed in one scene; `tag.set_scene_settings(read_speakers=False)` (in the
 scene or in a `--run` script) makes the bake ignore the speakers. The mapping in detail:

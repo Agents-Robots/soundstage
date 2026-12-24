@@ -51,7 +51,7 @@ Blender's own Speaker objects are the sources, and the scene's active camera is 
 2. Object Data → Sound: open a sound file (mono for spatial sound). The speaker plays the file
    once at each of its NLA sound strips.
 3. Volume, Pitch, Distance and Cone of the speaker carry over. For a loop, such as an engine, add
-   a custom property `sfx_speaker` to the speaker: `{"mode": "loop", "group": "engines"}`.
+   a custom property `sfx_speaker` (type String) to the speaker: `{"mode": "loop", "group": "engines"}`.
 4. Animate as usual. If timeline markers switch between cameras, the sound cuts with the picture.
 5. Bake and render, then put the WAV on the editor's timeline at the first frame:
 
@@ -60,7 +60,8 @@ soundstage bake shot.blend --out audio/bake                 # camera, speakers, 
 soundstage render audio/bake/scene.json -o audio/shot.wav --report --plot --set reverb=city_streets
 ```
 
-Details: [usage, speakers](docs/usage.md#2b-or-place-speaker-objects-by-hand).
+Details: [usage, speakers](docs/usage.md#2b-or-place-speaker-objects-by-hand); a worked example:
+[how a race film got its sound](docs/race-film.md).
 
 ### 2. In the script that builds the scene
 
@@ -230,6 +231,7 @@ this was within 17 % of the measured time.
 ## Documentation
 
 - [Usage](docs/usage.md): speakers and tags, baking, rendering, importing into Resolve
+- [How a race film got its sound](docs/race-film.md): one shot from the first speaker to the mix, with the film's numbers
 - [Scene-builder guide](docs/scene-builder-guide.md): sound in scripts that build scenes
 - [Agent guide](docs/agent-guide.md): add sound to an existing animation, step by step
 - [Requirements](docs/requirements.md) and [roadmap](docs/roadmap.md)
