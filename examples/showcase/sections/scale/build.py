@@ -239,12 +239,12 @@ def build(out: Path) -> Path:
 
     # --- overlays ----------------------------------------------------------------------------------
     w = S.windows
-    overlay.title_page(cams["same"], S, S.title_window, len(S.passes))
+    overlay.title_page(cams["same"], S, S.title_window)
     overlay.fade_black(cams["same"], "scale.in", (1, 9), None, (1, 9))
-    for j, p in enumerate(S.passes):
+    for p in S.passes:
         cam = cams[p.key]
         overlay.section_tag(cam, f"scale.{p.key}", S.title, [(w[p.key].first, w[p.key].last)])
-        overlay.lower_third(cam, f"scale.{p.key}", p, j, len(S.passes), w[p.key])
+        overlay.lower_third(cam, f"scale.{p.key}", p, w[p.key])
     for k in QUEUE_PASSES:
         queue_marks(cams[k], k)
     overlay.readout(cams["motorway"], "scale.count", [(f"{2 * n} sources", (w["motorway"].first, w["motorway"].last))],

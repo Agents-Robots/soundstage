@@ -260,12 +260,12 @@ def build(out: Path) -> Path:
     # --- overlays ----------------------------------------------------------------------------------
     w = S.windows
     first = cams[BIKE_PASSES[0]]
-    overlay.title_page(first, S, S.title_window, len(S.passes))
+    overlay.title_page(first, S, S.title_window)
     overlay.fade_black(first, "occlusion.in", (1, 9), None, (1, 9))
-    for j, p in enumerate(S.passes):
+    for p in S.passes:
         cam = cams[p.key]
         overlay.section_tag(cam, cam.name, S.title, [(w[p.key].first, w[p.key].last)])
-        overlay.lower_third(cam, f"occlusion.{p.key}", p, j, len(S.passes), w[p.key])
+        overlay.lower_third(cam, f"occlusion.{p.key}", p, w[p.key])
         (bike_map if p.key in BIKE_PASSES else busker_map)(cam, p.key)
     last = w["busker"].last
     overlay.fade_black(cams["busker"], "occlusion.out", None, (last - 8, last), (last - 8, last))

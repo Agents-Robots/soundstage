@@ -130,11 +130,11 @@ def build(out: Path) -> Path:
     # --- overlays ----------------------------------------------------------------------------------
     w = S.windows
     all_passes = (w["lap"].first, w["lap"].last)
-    overlay.title_page(cam, S, S.title_window, len(S.passes))
+    overlay.title_page(cam, S, S.title_window)
     overlay.fade_black(cam, "around.in", (1, 9), None, (1, 9))
     overlay.section_tag(cam, "around.cam", S.title, [all_passes])
-    for j, p in enumerate(S.passes):
-        overlay.lower_third(cam, f"around.{p.key}", p, j, len(S.passes), w[p.key])
+    for p in S.passes:
+        overlay.lower_third(cam, f"around.{p.key}", p, w[p.key])
     first = w["lap"].first
     track = []
     for f in range(all_passes[0], all_passes[1] + 1):

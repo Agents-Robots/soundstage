@@ -270,12 +270,12 @@ def build(out: Path) -> Path:
     # --- overlays ----------------------------------------------------------------------------------
     w = S.windows
     first = cams["outdoors"]
-    overlay.title_page(first, S, S.title_window, len(S.passes))
+    overlay.title_page(first, S, S.title_window)
     overlay.fade_black(first, "reverb.in", (1, 9), None, (1, 9))
-    for j, p in enumerate(S.passes):
+    for p in S.passes:
         cam = cams["church" if p.key == "walk" else p.key]
         overlay.section_tag(cam, f"{cam.name}.{p.key}", S.title, [(w[p.key].first, w[p.key].last)])
-        overlay.lower_third(cam, f"reverb.{p.key}", p, j, len(S.passes), w[p.key])
+        overlay.lower_third(cam, f"reverb.{p.key}", p, w[p.key])
     rings()
     walk_instruments(cams["church"])
     last = w["walk"].last

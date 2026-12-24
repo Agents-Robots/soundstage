@@ -26,13 +26,13 @@ def build(out: Path) -> Path:
     scene.render.film_transparent = True
     scene.render.image_settings.color_mode = "RGBA"
     cam = base.camera("production.cam", (0, 0, 10), lens=35.0, rotation=(0, 0, 0))
-    overlay.title_page(cam, S, S.title_window, len(S.passes))
+    overlay.title_page(cam, S, S.title_window)
     overlay.fade_black(cam, "production.in", (1, 9), None, (1, 9))
-    for j, p in enumerate(S.passes):
+    for p in S.passes:
         w = S.window(p.key)
         end = round(w.at(TEXT_S))
         for layer in (overlay.section_tag(cam, f"production.{p.key}", S.title, [(w.first, end)]),
-                      overlay.lower_third(cam, f"production.{p.key}", p, j, len(S.passes), Window(w.first, end))):
+                      overlay.lower_third(cam, f"production.{p.key}", p, Window(w.first, end))):
             layer.opacity([(w.first, 1.0), (end - TEXT_FADE, 1.0), (end, 0.0)])
         body, a, b = CALLOUTS[p.key]
         overlay.callout(cam, f"production.{p.key}", body, (round(w.at(a)), round(w.at(b))))

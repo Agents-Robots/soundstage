@@ -20,20 +20,17 @@ import bpy  # noqa: E402
 from kit.blender import base, models, overlay  # noqa: E402
 from mathutils import Vector  # noqa: E402
 from section import (  # noqa: E402
-    ALSO,
     BED_DB,
     BED_S,
     BURSTS,
     INSTALL,
     RISE_S,
     SECTION,
-    SEPARATOR,
     STATEMENT,
     STEPS,
     TAGLINE,
     WHERE,
     burst_at,
-    credits,
 )
 
 from soundstage.blender import tag  # noqa: E402
@@ -50,26 +47,14 @@ NIGHT = [(0.5, "#0b0d14"), (0.52, "#1d2236"), (0.6, "#121731"), (1.0, "#070a18")
 def check_code() -> None:
     """R4: the commands parse with the CLI's parser; the tag call validates."""
     py = base.REPO / ".venv" / "bin" / "python"
-    for _, line in STEPS[1:]:
+    for _, line in STEPS[2:]:
         args = shlex.split(line)
         assert args[0] == "soundstage", line
         subprocess.run([str(py), "-c", "import sys; from soundstage.cli import build_parser; "
                         "build_parser().parse_args(sys.argv[1:])", *args[1:]], check=True, cwd=base.REPO)
     car = bpy.data.objects.new("car", None)
-    eval(STEPS[0][1], {"tag": tag, "car": car})  # raises if the call is invalid
+    eval(STEPS[1][1], {"tag": tag, "car": car})  # raises if the call is invalid
     bpy.data.objects.remove(car)
-
-
-def item_lines(items: tuple[str, ...], cap: float, width: float) -> list[str]:
-    """A list joined by SEPARATOR on one line, or on two balanced lines broken between items."""
-    whole = SEPARATOR.join(items)
-    if overlay.text_width(whole, cap) <= width:
-        return [whole]
-    splits = [(SEPARATOR.join(items[:i]), SEPARATOR.join(items[i:])) for i in range(1, len(items))]
-    fits = [s for s in splits if max(overlay.text_width(t, cap) for t in s) <= width]
-    if not fits:
-        raise overlay.TextTooWide(f"{whole!r} does not fit on two lines")
-    return list(min(fits, key=lambda s: max(overlay.text_width(t, cap) for t in s)))
 
 
 def night_sky() -> None:
@@ -138,20 +123,16 @@ def card(cam) -> None:
     text("tagline", TAGLINE, 0.032, 0.25, "text")
     label_w = max(overlay.text_width(name, 0.026, bold=True) for name, _ in STEPS) + 0.025
     for i, (name, line) in enumerate(STEPS):
-        y = 0.33 + 0.055 * i
+        y = 0.36 + 0.06 * i
         text(f"step{i}", name, 0.026, y, "accent", bold=True)
-        text(f"code{i}", line, 0.022, y, "code", x=LEFT + label_w, kind="mono")
+        if i == 0:
+            text(f"code{i}", line, 0.026, y, "text", x=LEFT + label_w)
+        else:
+            text(f"code{i}", line, 0.022, y, "code", x=LEFT + label_w, kind="mono")
     for i, line in enumerate(overlay.wrap(STATEMENT, 0.026, RIGHT - LEFT)):
-        text(f"statement{i}", line, 0.026, 0.53 + 0.046 * i, "text", bold=True)
-    text("get", "Get it", 0.03, 0.665, "accent", bold=True)
-    get_w = overlay.text_width("Get it", 0.03, bold=True) + 0.02
-    text("where", WHERE, 0.03, 0.665, "text", x=LEFT + get_w, bold=True)
-    text("install", INSTALL, 0.02, 0.715, "code", kind="mono")
-    for i, line in enumerate(item_lines(ALSO, 0.02, RIGHT - LEFT)):
-        text(f"also{i}", line, 0.02, 0.775 + 0.036 * i, "muted")
-    body = credits(*((HERE.parents[1] / "sounds" / f).read_text() for f in ("sources.toml", "animations.toml")))
-    for i, line in enumerate(overlay.wrap(body, 0.02, RIGHT - LEFT, lines=3)):
-        text(f"credits{i}", line, 0.02, 0.86 + 0.034 * i, "muted")
+        text(f"statement{i}", line, 0.026, 0.65 + 0.046 * i, "text", bold=True)
+    text("install", INSTALL, 0.036, 0.81, "code", kind="mono")
+    text("where", WHERE, 0.026, 0.875, "text")
     w = S.window("card")
     overlay.show(objs, [(w.first, w.last)])
 

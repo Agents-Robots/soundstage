@@ -312,14 +312,14 @@ def build(out: Path) -> Path:
     shots = [(1, cam_road)] + [(w[k].first, cams[k]) for k in ("race", "plane", "train")]
 
     # --- overlays ----------------------------------------------------------------------------------
-    overlay.title_page(cam_road, S, S.title_window, len(S.passes))
+    overlay.title_page(cam_road, S, S.title_window)
     overlay.fade_black(cam_road, "doppler.in", (1, 9), None, (1, 9))
     for cam in (cam_road, cam_track, cam_air, cam_cab):
         mine = [k for k in w if cams[k] is cam]
         overlay.section_tag(cam, cam.name, S.title, [(w[k].first, w[k].last) for k in mine])
-    for j, p in enumerate(S.passes):
+    for p in S.passes:
         cam, win = cams[p.key], w[p.key]
-        overlay.lower_third(cam, f"doppler.{p.key}", p, j, len(S.passes), win)
+        overlay.lower_third(cam, f"doppler.{p.key}", p, win)
         needle = heard_semitones(p.key)
         ends = (needle[0][1], needle[-1][1])
         overlay.gauge(cam, f"doppler.{p.key}", list(GAUGE_MARKS), needle, (win.first, win.last), unit="semitones",

@@ -162,11 +162,11 @@ def build(out: Path) -> Path:
     # --- overlays ----------------------------------------------------------------------------------
     w = S.windows
     all_passes = (w["camera"].first, w["screen"].last)
-    overlay.title_page(cam, S, S.title_window, len(S.passes))
+    overlay.title_page(cam, S, S.title_window)
     overlay.fade_black(cam, "screen.in", (1, 9), None, (1, 9))
     overlay.section_tag(cam, "screen.cam", S.title, [all_passes])
-    for j, p in enumerate(S.passes):
-        overlay.lower_third(cam, f"screen.{p.key}", p, j, len(S.passes), w[p.key])
+    for p in S.passes:
+        overlay.lower_third(cam, f"screen.{p.key}", p, w[p.key])
         marks = []
         for i, t in enumerate(hit_times()):
             side = hitter(i)

@@ -166,12 +166,12 @@ def build(out: Path) -> Path:
     tele = base.camera("delay.cam300", CAMERA, target=(hit.x - 0.4, hit.y, DECK_Z + 0.9 - 1.2), lens=300.0)
     wide = base.camera("delay.cam28", CAMERA, lens=28.0, rotation=base.aim(None, yaw_deg=-12.0, pitch_deg=7.0))
     shots = [(1, tele)]
-    overlay.title_page(tele, S, S.title_window, len(S.passes))
+    overlay.title_page(tele, S, S.title_window)
     overlay.fade_black(tele, "delay.in", (1, 9), None, (1, 9))
     marks = [(343.0, "1 s"), (686.0, "2 s"), (1029.0, "3 s")]
     ticks = [d for d, *_ in EVENTS.values()]
     labels = [(171.5, "hammer"), (600.0, "fireworks"), (1029.0, "lightning")]
-    for j, p in enumerate(S.passes):
+    for p in S.passes:
         wnd = w[p.key]
         cut = round(wnd.at(CUT_S))
         shots += [(wnd.first, tele), (cut, wide)]
@@ -179,7 +179,7 @@ def build(out: Path) -> Path:
                                   (wide, (cut, wnd.last), ["burst_1", "burst_2", "burst_3", "lightning"])):
             name = f"delay.{p.key}.{cam.name.split('.')[-1]}"
             overlay.section_tag(cam, name, S.title, [span])
-            overlay.lower_third(cam, name, p, j, len(S.passes), base.story.Window(*span))
+            overlay.lower_third(cam, name, p, base.story.Window(*span))
             trips = []
             for e in events:
                 d = EVENTS[e][0]

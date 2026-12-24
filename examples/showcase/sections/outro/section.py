@@ -16,17 +16,15 @@ SECTION = Section(
 )
 TAGLINE = "Offline spatial sound for Blender animations"
 STEPS = (
-    ("tag", 'tag.add_sound(car, "engine.wav")'),
+    ("speaker", "Put a Speaker object on the car, choose its sound"),
+    ("or script", 'tag.add_sound(car, "engine.wav")'),
     ("bake", "soundstage bake scene.blend --out bake/"),
     ("render", "soundstage render bake/scene.json -o mix.wav"),
 )
+"""Two ways to give an object a sound, then the two commands; the first is done by hand, the others are code."""
 STATEMENT = "Every sound in this video was rendered by SoundStage from the Blender scenes shown."
 WHERE = REPO_URL.removeprefix("https://")
-INSTALL = f"pip install git+{REPO_URL}"
-ALSO = ("Stems per group", "loudness normalization", "true-peak limiter", "solo and mute",
-        "reverb presets and impulse responses")
-SEPARATOR = " · "
-NO_RECORDINGS = "All sounds synthesized"
+INSTALL = "pip install soundstage"
 
 C = 343.0
 BURSTS = (
@@ -53,17 +51,3 @@ def burst_at(distance: float, azimuth_deg: float, height: float) -> tuple[float,
 def heard_s(i: int) -> float:
     t, d, az, h, *_ = BURSTS[i]
     return t + math.dist((0.0, 0.0, 1.6), burst_at(d, az, h)) / C
-
-
-def credits(*tomls: str) -> str:
-    """The credits line from the text of sounds/sources.toml and sounds/animations.toml: the recordings'
-    authors in order of first appearance (R3)."""
-    import tomllib
-    authors = []
-    for text in tomls:
-        for r in tomllib.loads(text).get("recording", []):
-            if r["author"] not in authors:
-                authors.append(r["author"])
-    if not authors:
-        return NO_RECORDINGS
-    return "Recorded sounds: " + ", ".join(authors) + "; all other sounds synthesized"

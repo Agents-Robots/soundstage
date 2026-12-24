@@ -343,10 +343,10 @@ def build(out: Path) -> Path:
     print(f"city: {n_buildings} buildings, {len(vehicles)} vehicles, {len(roads())} roads with traffic; probe on "
           f"{pick['variant']} at {pick['speed'] * 3.6:.0f} km/h")
 
-    overlay.title_page(cam, S, S.title_window, len(S.passes), card=0.97)  # over the lit city
+    overlay.title_page(cam, S, S.title_window, card=0.97)  # over the lit city
     overlay.fade_black(cam, "city.in", (1, 9), None, (1, 9))
     overlay.section_tag(cam, "city.night", S.title, [(w.first, w.last)])
-    overlay.lower_third(cam, "city.night", S.passes[0], 0, 1, w)
+    overlay.lower_third(cam, "city.night", S.passes[0], w)
     overlay.readout(cam, "city.count", [(f"{CARS:,} cars".replace(",", " "), (w.first, w.last))], cap=0.035)
     overlay.callout(cam, "city.time", f"Sound rendered in under {RENDER_CLAIM_MIN} minutes on one 16-core CPU",
                     (round(frame_of(20.0)), round(frame_of(28.5))), top=0.13)

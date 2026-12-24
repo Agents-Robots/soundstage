@@ -60,7 +60,7 @@ race = "/path/to/the/race/animation/project"
 metropolis = "/path/to/the/city/animation/project"
 ```
 
-Recordings in the race's engines (credited on the end card, `sounds/animations.toml`): "F-16
+Recordings in the race's engines (listed in `sounds/animations.toml`): "F-16
 startup idle" by ikbenraar (Freesound 322178) and "F-15 flyover" by klangfabrik (Freesound 324370),
 both CC0, pitched and processed by the animation. The city's sounds, its music too, are all
 synthesized.

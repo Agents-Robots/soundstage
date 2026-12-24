@@ -216,12 +216,12 @@ def build(out: Path) -> Path:
 
     # --- overlays ----------------------------------------------------------------------------------
     w = S.windows
-    overlay.title_page(cams["a"], S, S.title_window, len(S.passes))
+    overlay.title_page(cams["a"], S, S.title_window)
     overlay.fade_black(cams["a"], "cuts.in", (1, 9), None, (1, 9))
     for name, cam in cams.items():
         overlay.section_tag(cam, f"cuts.{name}", S.title, [(w["one_mic"].first, S.frame_end)])
-        for j, p in enumerate(S.passes):
-            overlay.lower_third(cam, f"cuts.{name}.{p.key}", p, j, len(S.passes), w[p.key])
+        for p in S.passes:
+            overlay.lower_third(cam, f"cuts.{name}.{p.key}", p, w[p.key])
     instruments(cams)
     last = w["per_camera"].last
     overlay.fade_black(cams[SHOTS[-1]], "cuts.out", None, (last - 8, last), (last - 8, last))

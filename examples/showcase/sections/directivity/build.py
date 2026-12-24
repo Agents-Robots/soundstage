@@ -143,11 +143,11 @@ def build(out: Path) -> Path:
     # --- overlays ----------------------------------------------------------------------------------
     w = S.windows
     all_passes = (w["omni"].first, w["cones"].last)
-    overlay.title_page(cam, S, S.title_window, len(S.passes))
+    overlay.title_page(cam, S, S.title_window)
     overlay.fade_black(cam, "directivity.in", (1, 9), None, (1, 9))
     overlay.section_tag(cam, "directivity.cam", S.title, [all_passes])
-    for j, p in enumerate(S.passes):
-        overlay.lower_third(cam, f"directivity.{p.key}", p, j, len(S.passes), w[p.key])
+    for p in S.passes:
+        overlay.lower_third(cam, f"directivity.{p.key}", p, w[p.key])
     track = []
     for win in w.values():
         for f in range(win.first, win.last + 1):

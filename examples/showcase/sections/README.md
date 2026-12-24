@@ -115,8 +115,7 @@ Outputs, all gitignored: `out/showcase/<key>/` with `<key>.blend`, `section.json
   text, made bold by thickening the outline; DejaVu Sans Mono for code); no font file is in the
   repo.
 - **P4 Three overlay colours**: text (near white), accent (amber: sounding, arriving), muted
-  (grey: scales, axes, the dots of other passes). Overlays are objects parented to the camera,
-  rendered with the scene,
+  (grey: scales, axes). Overlays are objects parented to the camera, rendered with the scene,
   so the farm output is the final picture.
 
 ## Title page
@@ -140,8 +139,7 @@ section's own opening view, which makes each title page look different without e
   The claim (what is true and will be heard) and the code chip (the one call or setting that
   controls the feature) stay in the storyboard and the section's README: on screen they could not
   be read in 3 s.
-- Bottom right, at 90 %: a headphones mark where the section needs headphones (`around`), and
-  one dot per pass.
+- Bottom right, at 90 %: a headphones mark where the section needs headphones (`around`).
 - In frames 79 to 90 the card and the text dissolve and reveal the scene; pass 1 starts on
   frame 91.
 - No section numbers (C6). The kicker carries the project name, so a clip shown alone is
@@ -166,8 +164,7 @@ scene setting renders it for itself (`Check.probe(..., extra=...)`).
 
 - **Section tag**, top left: the section title on a small chip.
 - **Lower third**, 84 % to 96 % of the height: the pass label in plain words (cap height 3.2 %),
-  below it the setting in monospace (2.2 %), and on the right one dot per pass with the current one
-  filled.
+  below it the setting in monospace (2.2 %). Nothing counts the passes: the cuts leave some out.
 - **Instruments**, top right or above the lower third, only where the picture alone cannot show
   what happens: an inset map seen from above (camera, view cone, sources, occluders), a wavefront
   travelling at 343 m/s, a gauge with marks at the expected values (pitch in semitones, level in

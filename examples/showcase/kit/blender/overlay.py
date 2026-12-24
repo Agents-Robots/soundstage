@@ -315,22 +315,6 @@ def show(objs, windows) -> None:
 
 # --- elements ------------------------------------------------------------------------------------
 
-def dots(parent, name: str, layer: Layer, n: int, current: int, baseline: float, right: float = 0.95,
-         objs: list | None = None) -> float:
-    """One dot per pass, the current one filled (-1: none), right-aligned at ``right``; returns the
-    left edge of the row."""
-    r, gap = 0.0085, 0.0315 * HUD_H / HUD_W  # radius in heights, spacing in widths
-    cy = baseline - r
-    x_last = right - r * HUD_H / HUD_W
-    for i in range(n):
-        x = x_last - (n - 1 - i) * gap
-        on = i == current
-        d = disc(parent, f"{name}.dot{i}", x, cy, r, layer.mat("accent" if on else "muted"), hole=0.0 if on else 0.0055)
-        if objs is not None:
-            objs.append(d)
-    return x_last - (n - 1) * gap - r * HUD_H / HUD_W
-
-
 def headphones(parent, name: str, layer: Layer, x_right: float, baseline: float, objs: list) -> float:
     """A headphones mark ending at ``x_right``; returns its left edge."""
     h = 0.03
@@ -356,7 +340,7 @@ def headphones(parent, name: str, layer: Layer, x_right: float, baseline: float,
     return x_right - w
 
 
-def title_page(cam, section, window, n_passes: int, card: float = 0.78) -> Layer:
+def title_page(cam, section, window, card: float = 0.78) -> Layer:
     """The title page over the opening view (sections/README.md, "Title page"): the title and one line
     of what to listen for, both read in its 3 s; the claim and the code line are the README's. Fading
     from black is separate (``fade_black``); this dissolves in its last 12 frames. ``card`` is the
@@ -380,9 +364,8 @@ def title_page(cam, section, window, n_passes: int, card: float = 0.78) -> Layer
     for i, line in enumerate(lines):
         objs.append(text(hud, f"{section.key}.title.listen{i}", line, cap, left + (lw if i == 0 else 0), 0.66 + 0.06 * i,
                          layer.mat("text"))[0])
-    dots_left = dots(hud, f"{section.key}.title", layer, n_passes, -1, 0.90, right, objs)
     if tp.headphones:
-        headphones(hud, f"{section.key}.title.phones", layer, dots_left - 0.02, 0.90, objs)
+        headphones(hud, f"{section.key}.title.phones", layer, right, 0.90, objs)
     show(objs, [(window.first, window.last)])
     layer.opacity([(window.last - 11, 1.0), (window.last + 1, 0.0)])
     return layer
@@ -400,14 +383,12 @@ def section_tag(cam, name: str, title: str, windows) -> Layer:
     return layer
 
 
-def lower_third(cam, name: str, p, index: int, n: int, window) -> Layer:
-    """Label, setting and pass dots (sections/README.md, "Passes, labels and instruments")."""
+def lower_third(cam, name: str, p, window) -> Layer:
+    """Label and setting (sections/README.md, "Passes, labels and instruments")."""
     hud = base.hud_of(cam)
     layer = Layer(f"{name}.lower")
     objs = [rect(hud, f"{name}.lower.scrim", -0.05, 0.70, 1.05, 1.05, layer.scrim("bg", 0.9, 0.70, 1.0), z=0.0)]
-    dots_left = dots(hud, f"{name}.lower", layer, n, index, 0.95, 0.95, objs)
-    x = 0.05
-    room = dots_left - 0.02 - x
+    x, room = 0.05, 0.90
     objs.append(text(hud, f"{name}.lower.label", p.label, 0.032, x, 0.90, layer.mat("text"), bold=True, max_width=room)[0])
     if p.setting:
         objs.append(text(hud, f"{name}.lower.setting", p.setting, 0.022, x, 0.95, layer.mat("code"), kind="mono",

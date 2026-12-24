@@ -225,13 +225,13 @@ def build(out: Path) -> Path:
 
     # --- overlays ----------------------------------------------------------------------------------
     tw = S.title_window
-    overlay.title_page(cam, S, tw, len(S.passes))
+    overlay.title_page(cam, S, tw)
     overlay.fade_black(cam, "sources.in", (1, 9), None, (1, 9))
-    for i, p in enumerate(S.passes):
+    for p in S.passes:
         pw_ = w[p.key]
         c = pcam if p.key == "pitch" else cam
         overlay.section_tag(c, f"sources.{p.key}", S.title, [(pw_.first, pw_.last)])
-        overlay.lower_third(c, f"sources.{p.key}", p, i, len(S.passes), pw_)
+        overlay.lower_third(c, f"sources.{p.key}", p, pw_)
         overlay.code_panel(c, f"sources.{p.key}", code[p.key], (pw_.first, pw_.last))
     last = w["stems"].last
     overlay.fade_black(cam, "sources.out", None, (last - 8, last), (last - 8, last))

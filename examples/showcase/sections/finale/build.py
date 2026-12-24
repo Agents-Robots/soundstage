@@ -343,7 +343,7 @@ def build(out: Path) -> Path:
 
     cams = cameras(onboard)
     title = S.title_window
-    overlay.title_page(cams["overview"], S, title, len(S.passes))
+    overlay.title_page(cams["overview"], S, title)
     overlay.fade_black(cams["overview"], "finale.in", (1, 9), None, (1, 9))
     last = S.frame_end
     overlay.fade_black(cams["fireworks"], "finale.out", None, (last - FADE_OUT_FRAMES, last),

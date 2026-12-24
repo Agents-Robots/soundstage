@@ -123,15 +123,15 @@ def build(out: Path) -> Path:
             on[i][k] = (a, a + SHOT_FRAMES - 1)
 
     # --- overlays ----------------------------------------------------------------------------------
-    overlay.title_page(cams[0], S, S.title_window, len(S.passes))
+    overlay.title_page(cams[0], S, S.title_window)
     overlay.fade_black(cams[0], "distance.in", (1, 9), None, (1, 9))
     bands = [f"{f // 1000}k" if f >= 1000 else str(f) for f in BANDS_HZ]
     for i, (cam, d) in enumerate(zip(cams, DISTANCES)):
         name = f"distance.cam{i + 1}"
         overlay.section_tag(cam, name, S.title, list(on[i].values()))
         overlay.readout(cam, name, [(f"{d:g} m", win) for win in on[i].values()])
-        for j, p in enumerate(S.passes):
-            overlay.lower_third(cam, f"{name}.{p.key}", p, j, len(S.passes), base.story.Window(*on[i][p.key]))
+        for p in S.passes:
+            overlay.lower_third(cam, f"{name}.{p.key}", p, base.story.Window(*on[i][p.key]))
         for k in ("inverse", "air"):
             a, b = on[i][k]
             overlay.gauge(cam, f"{name}.{k}", [0, -6, -12, -18, -24], [(a, level_db(d))], (a, b))
