@@ -89,23 +89,29 @@ def padding_warnings(spatial: list[dict], frames, listener_matrix, src_pos, spee
                      fps: float, pad_seconds: float) -> list[str]:
     """One warning if sound heard from ``frame_start`` on was emitted earlier than the padding covers.
 
-    Per source, the sound heard at each baked sample was emitted its travel time earlier (from the
-    position at the sample: close enough for a warning). The padding has to reach back to the
-    earliest such emission before ``frame_start`` that falls while the source is active (from its
-    ``frame``, the first trigger of a one-shot, to its ``end_frame``); a source that starts at or
-    after ``frame_start`` needs none. Distances to the cameras of other shots do not count.
+    Sound heard before the first baked sample's sound has arrived was emitted before the baked range:
+    how long before follows from the source's velocity at that sample (a source approaching at half
+    the speed of sound was twice as far away as the held position says; faster than three quarters of it
+    counts as that, where the playback rate is clamped). The padding has to reach back to the earliest
+    such emission that falls while the source is active (from its ``frame``, the first
+    trigger of a one-shot, to its ``end_frame``); a source that starts at or after ``frame_start``
+    needs none. Distances to the cameras of other shots do not count.
     """
-    if not spatial:
+    if not spatial or len(frames) < 2:
         return []
     heard = frames >= frame_start
-    tau = np.linalg.norm(src_pos[heard] - listener_matrix[heard][:, None, :3, 3], axis=2) / speed_of_sound
-    emitted = frames[heard][:, None] - tau * fps
+    rel = src_pos[0] - listener_matrix[heard][:, None, :3, 3]
+    dist = np.maximum(np.linalg.norm(rel, axis=2), 1e-9)
+    velocity = (src_pos[1] - src_pos[0]) * fps / (frames[1] - frames[0])
+    radial = np.einsum("hsi,si->hs", rel, velocity) / dist
+    late = (frames[0] - frames[heard][:, None]) / fps + dist / speed_of_sound  # arrival of the first sample's sound
+    emitted = frames[0] - late * fps / np.maximum(1.0 + radial / speed_of_sound, 0.25)
     starts, ends = [], []
     for s in spatial:
         f = s.get("frame")
         starts.append(-np.inf if f is None else min(f) if isinstance(f, list) else float(f))
         ends.append(np.inf if s.get("end_frame") is None or s["mode"] != "loop" else float(s["end_frame"]))
-    early = (emitted < frame_start) & (emitted >= np.array(starts)) & (emitted <= np.array(ends))
+    early = (late > 0) & (emitted >= np.array(starts)) & (emitted <= np.array(ends))
     need = np.where(early, (frame_start - emitted) / fps, 0.0).max(axis=0)
     over = np.nonzero(need > pad_seconds)[0]
     if not len(over):

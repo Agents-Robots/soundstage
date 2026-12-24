@@ -398,7 +398,7 @@ class SpatialRenderer:
             "rate": d.rate[sel] if sel.any() else d.rate[inside],
             "delay": d.centre[inside],
             "clamped": d.clamped,
-            "before_bake": int(np.sum(path.before_bake & (g.samples >= first))) if path.before_bake is not None else 0,
+            "before_bake": float(path.before_bake[g.samples >= first].max(initial=0.0)) if path.before_bake is not None else 0.0,
             "jumps": len(path.jumps),
             "track": track,
         }

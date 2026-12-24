@@ -83,6 +83,17 @@ def test_loop_running_before_the_shot_is_heard_from_the_first_sample(make_scene,
     assert rms_db(out[: RATE // 10]) == pytest.approx(rms_db(out[RATE: RATE + RATE // 10]), abs=0.2)
 
 
+@pytest.mark.parametrize("v, pad", [(150.0, 1.8), (-150.0, 0.7), (330.0, 4.0)])
+def test_padding_advice_covers_the_travel_time_of_a_moving_source(make_scene, sine, v, pad):
+    """343 m away at the first baked sample, approaching at ``v``: heard then is what was emitted
+    343 / (343 - v) s before (1.78 s at 150 m/s, 0.70 s when receding; near-sonic: rate clamped at 4)."""
+    frames = np.arange(1, 62, dtype=float)
+    pos = np.stack([np.zeros_like(frames), 343 - v * (frames - 1) / 30, np.zeros_like(frames)], axis=1)
+    result = render.render(make_scene([{"sample": sine}], pos[:, None, :], settings=PLAIN))
+    warning = next(w for w in result.warnings if "before the baked range" in w)
+    assert f"--pad {pad:g} " in warning
+
+
 def test_threads_do_not_change_the_output_and_chunks_only_round(make_scene, sine, monkeypatch):
     scene = _flyby(make_scene, sine, settings={"panner": "hybrid", "air_absorption": 1.0})
     reference = render.render(scene, workers=1).audio

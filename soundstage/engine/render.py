@@ -419,7 +419,7 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
         for v in far.voices:
             if v.stats:
                 infos[v.source].append({"distance": np.array(v.stats["distance"]), "rate": np.array(v.stats["rate"]),
-                                        "delay": np.array(v.stats["delay"]), "clamped": 0, "before_bake": 0})
+                                        "delay": np.array(v.stats["delay"]), "clamped": 0, "before_bake": 0.0})
         far_chunks = int(np.sum(~near[far_ids])) if far_ids else 0
         lod = {"detail_voices": detail, "far_sources": len(far_ids), "far_voices": len(far.voices),
                "far_share": round(far_chunks / max(len(active) * n_chunks, 1), 4), "near_runs": run_stats["runs"],
@@ -486,7 +486,7 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
                 warnings.append(f"{src.id}: playback rate clamped to [{propagation.RATE_MIN:g}, "
                                 f"{propagation.RATE_MAX:g}] for {clamped * step / rate:.2f} s "
                                 "(near- or supersonic motion)")
-            early = max(x["before_bake"] for x in info) * step / rate
+            early = max(x["before_bake"] for x in info)
             if early:
                 before_bake.append((early, src.id))
         if src.spatial:
@@ -512,9 +512,10 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
         warnings.append(f"non-finite samples came from {', '.join(non_finite)}")
     if before_bake:
         worst, worst_id = max(before_bake)
+        pad = worst - float(scene.seconds(scene.frames[0]))
         warnings.append(f"{len(before_bake)} source(s) need positions from before the baked range (up to "
                         f"{worst:.2f} s, {worst_id}); positions are held there. Re-bake with --pad "
-                        f"{math.ceil(worst * 10) / 10:g} for exact delays and Doppler at the start")
+                        f"{math.ceil(pad * 10) / 10:g} for exact delays and Doppler at the start")
     culling = None
     if cull_db is not None:
         n_voices = sum(len(k) for k in keep) + len(skipped) if keep is not None else 0

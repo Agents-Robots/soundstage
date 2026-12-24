@@ -212,7 +212,7 @@ class Path:
     audible: np.ndarray  # False where the retarded time has no solution (after a teleport away)
     visibility: np.ndarray | None = None  # (n, bands) open share per band from the bake (None: not baked)
     jumps: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))  # control indices starting a jump
-    before_bake: np.ndarray | None = None  # per control point: emission time precedes the baked range
+    before_bake: np.ndarray | None = None  # per control point: seconds from emission to the baked range (0: inside it)
 
 
 class SceneGeometry:
@@ -311,8 +311,24 @@ class SceneGeometry:
             audible=ok,
             visibility=self.visibility(track),
             jumps=np.nonzero(changed)[0] + 1,
-            before_bake=self.t - tau < self.times[0] - 1e-9,
+            before_bake=self.before_bake(track, tau),
         )
+
+    def before_bake(self, track: int, tau: np.ndarray) -> np.ndarray:
+        """How long before the baked range the sound heard was emitted (s, 0 where it was not), for a
+        source that came with the velocity of the first baked sample: ``tau`` holds it there, and an
+        approaching source was farther away. Nearly sonic approaches count as three quarters of the
+        speed of sound (playback rate 4, where the rate is clamped)."""
+        early = self.times[0] - (self.t - tau)
+        out = np.zeros(len(early))
+        i = np.nonzero(early > 1e-9)[0]
+        if len(i):
+            pos, _ = self.tracks(track)
+            t0 = np.full(len(i), self.times[0])
+            rel = pos(t0) - self.p[i]
+            radial = np.einsum("ni,ni->n", rel, pos(t0, nu=1)) / np.maximum(np.linalg.norm(rel, axis=1), 1e-12)
+            out[i] = early[i] / np.maximum(1.0 + radial / self.c, 0.25)
+        return out
 
     def visibility(self, track: int) -> np.ndarray | None:
         sc = self.scene

@@ -276,3 +276,45 @@ bpy.ops.wm.save_as_mainfile(filepath={str(tmp_path / "sets.blend")!r})
     warnings = [w for w in json.loads((out / "scene.json").read_text())["warnings"] if w.startswith("padding")]
     assert len(warnings) == 1
     assert "1 source(s)" in warnings[0] and "up to 3.20 s, near" in warnings[0] and "--pad 3.2 " in warnings[0]
+
+
+def test_padding_advice_is_enough_for_an_approaching_source(flyby, tmp_path):
+    """Bake and render name the same padding, and with it neither warns: 700 m away at the first frame
+    and approaching at 150 m/s, the sound heard there was emitted 700 / (343 - 150) = 3.63 s before,
+    not the 2.04 s that the distance at that frame says."""
+    build = tmp_path / "racer.py"
+    build.write_text(f"""
+import sys
+sys.path.insert(0, {str(REPO)!r})
+import bpy
+from soundstage.blender import tag
+bpy.ops.wm.read_factory_settings(use_empty=True)
+sys.path.insert(0, {str(REPO / "examples")!r})
+from flyby import keyframes
+s = bpy.context.scene
+s.frame_start, s.frame_end = 1, 60
+s.render.fps = 30
+cam = bpy.data.objects.new("Cam", bpy.data.cameras.new("Cam"))
+racer = bpy.data.objects.new("Racer", None)
+for o in (cam, racer):
+    s.collection.objects.link(o)
+s.camera = cam
+keyframes(racer, "location", [(f, (0, 700 - 150 * (f - 1) / 30, 0)) for f in (-299, 61)])
+tag.add_sound(racer, {str(REPO / "samples" / "engine_hum.wav")!r}, id="racer")
+bpy.ops.wm.save_as_mainfile(filepath={str(tmp_path / "racer.blend")!r})
+""")
+    subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(build)],
+                   check=True, capture_output=True)
+
+    def warnings(pad: str) -> tuple[list[str], list[str]]:
+        out = tmp_path / f"bake_{pad}"
+        assert main(["bake", str(tmp_path / "racer.blend"), "--out", str(out), "--pad", pad, "--substeps", "1"]) == 0
+        assert main(["render", str(out / "scene.json"), "-o", str(out / "mix.wav"), "--report"]) == 0
+        baked = json.loads((out / "scene.json").read_text())["warnings"]
+        rendered = json.loads((out / "mix.report.json").read_text())["warnings"]
+        return [w for w in baked if w.startswith("padding")], [w for w in rendered if "before the baked range" in w]
+
+    baked, rendered = warnings("0.5")
+    assert "up to 3.63 s, racer" in baked[0] and "--pad 3.7 " in baked[0]
+    assert "--pad 3.7 " in rendered[0]
+    assert warnings("3.7") == ([], [])
