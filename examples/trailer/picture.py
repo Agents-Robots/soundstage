@@ -206,7 +206,9 @@ def lit(base: np.ndarray, key: str, frame: float, amount: float, reach: np.ndarr
     return rgba(light.onto(base)), s
 
 
-def wave(shot: cut.Shot, i: int) -> Image.Image:
+def arriving(shot: cut.Shot, i: int) -> tuple[Image.Image, float, np.ndarray]:
+    """The opening's picture without its counters, how far (m) the sound has come, and how far each
+    source's has come past the camera."""
     f, b = shot.first + i, bake(shot.key)
     base = dimmed(films.picture(shot, f), 1.0) * ease((i + 1) / 14)
     t0 = cut.WAVE_FRAME
@@ -214,6 +216,11 @@ def wave(shot: cut.Shot, i: int) -> Image.Image:
     gone = films.C * max(f - t0, 0) / b.fps
     reach = gone - np.linalg.norm(start - b.matrix[b.index(f), :3, 3], axis=1)
     im, _ = lit(base, shot.key, f, 1.0, reach if f > t0 else np.full(len(start), -1.0))
+    return im, gone, reach
+
+
+def wave(shot: cut.Shot, i: int) -> Image.Image:
+    im, gone, reach = arriving(shot, i)
     a = ease((i - 24) / 16)
     for x, s in ((70, "343 m/s"), (212, f"{gone:,.0f} m"), (352, f"{int((reach > 0).sum()):,} sources have reached you")):
         text(im, (x + 2, H / K - 50), s, 27, a, AMBER)

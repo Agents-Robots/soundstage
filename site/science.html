@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The science of SoundStage</title>
+<meta name="description" content="Every effect in SoundStage is a published acoustic model, and each is measured in the rendered sound against an answer known from geometry, a standard or a preset.">
+<link rel="canonical" href="https://agents-robots.github.io/soundstage/science.html">
+<meta property="og:type" content="website">
+<meta property="og:title" content="The science of SoundStage">
+<meta property="og:description" content="Every effect in SoundStage is a published acoustic model, and each is measured in the rendered sound against an answer known from geometry, a standard or a preset.">
+<meta property="og:url" content="https://agents-robots.github.io/soundstage/science.html">
+<meta property="og:image" content="https://agents-robots.github.io/soundstage/img/og.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#0d1118">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230d1118'/%3E%3Ccircle cx='10' cy='16' r='3.2' fill='%23f5a524'/%3E%3Cpath d='M16 9a9.5 9.5 0 0 1 0 14M21 5.5a15 15 0 0 1 0 21' fill='none' stroke='%23f3f0ea' stroke-width='2.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<link rel="preload" href="inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script src="site.js" defer></script>
+</head>
+<body id="top" class="page">
+<a class="skip" href="#main">Skip to the content</a>
+
+<header class="top">
+  <a class="word" href="index.html">SoundStage</a>
+  <nav aria-label="Sections">
+    <a href="index.html#use">How to use it</a>
+    <a href="index.html#hear">What it does</a>
+    <a href="index.html#films">Films</a>
+    <a href="science.html">Science</a>
+    <a href="index.html#start">Get started</a>
+    <a class="nav-repo" href="https://github.com/Agents-Robots/soundstage">GitHub</a>
+  </nav>
+</header>
+
+<main id="main">
+
+<section class="science">
+  <div class="wrap">
+    <h1>Built on published acoustics, checked on the rendered sound.</h1>
+    <p class="intro">You need none of this to use SoundStage. It is the reason the result can be
+      trusted: every effect is a model from the acoustics and audio literature, and each one is
+      measured in the audio the engine renders, against an answer known from geometry, a standard or
+      a preset.</p>
+
+    <div class="lead-chart open">
+      <figure class="chart">
+        <img loading="lazy" src="img/sci-spectrogram.webp" width="1440" height="900" alt="Spectrogram, frequency from 0 to 1400 hertz over nine seconds. About fifteen bright horizontal lines, the harmonics of a propeller, run level, bend downwards between 4 and 7 seconds and run level again at a lower frequency. Three dashed curves lie on three of them.">
+      </figure>
+      <div>
+        <h2>Frequency over time: a plane flies past</h2>
+        <p>Each bright line is one harmonic of a propeller, in the sound rendered for a plane that
+          passes the camera at 216&nbsp;km/h, 80&nbsp;m away. On the approach every harmonic is heard
+          20&nbsp;% higher than the plane emits it, on the way out 14&nbsp;% lower, and the bend in
+          between is the moment it passes.</p>
+        <p>The dashed curves are not measured. They are computed from the plane's baked path and
+          the speed of sound alone, and the rendered harmonics lie on them.</p>
+        <p class="fine">Doppler as a time-varying delay: J. O. Smith, S. Serafin, J. Abel, D. Berners,
+          &ldquo;Doppler Simulation and the Leslie&rdquo;, DAFx 2002.</p>
+      </div>
+    </div>
+
+    <div class="grid charts">
+      <article class="card">
+        <img loading="lazy" src="img/sci-doppler.webp" width="1440" height="900" alt="Line chart: the frequency of a 1 kilohertz tone over seven seconds around the moment of passing, for a race car at 252 km/h (from 1256 down to 831 hertz), a propeller plane at 216 km/h (1203 to 860), a moving train at 108 km/h (1087 to 913) and an ambulance at 72 km/h (1062 to 945). A dashed line from the geometry lies on each curve.">
+        <h2>Pitch follows the motion</h2>
+        <p>A 1&nbsp;kHz test tone rides on four vehicles. Its frequency in the render (coloured)
+          stays within 0.11&nbsp;% of the frequency computed from the positions (dashed): a fast,
+          close pass snaps, a distant one glides.</p>
+        <p class="model">Smith, Serafin, Abel and Berners 2002</p>
+      </article>
+      <article class="card">
+        <img loading="lazy" src="img/sci-air.webp" width="1440" height="900" alt="Line chart: loss in the air in decibels over frequency from 250 hertz to 16 kilohertz, for 43, 86, 172, 343 and 686 metres. The loss grows with frequency and distance; at 686 metres it is 21 decibels at 4 kilohertz. Each curve of the engine's filter lies on a dashed curve from ISO 9613-1.">
+        <h2>Air takes the treble</h2>
+        <p>ISO&nbsp;9613-1 gives the loss per metre of air for every frequency, temperature and
+          humidity. The engine's filter (blue) follows the standard (dashed) within 1.3&nbsp;dB, down
+          to a loss of 50&nbsp;dB, at every distance of the concert scene.</p>
+        <p class="model">ISO 9613-1:1993, at 20&nbsp;&deg;C and 50&nbsp;% humidity</p>
+      </article>
+      <article class="card">
+        <img loading="lazy" src="img/sci-occlusion.webp" width="1440" height="900" alt="Two spectrograms of a motorbike over nine seconds, up to 8 kilohertz. With occlusion off the sound is even. With occlusion on, four dark spans mark the moments the bike is behind a house: the high frequencies almost vanish there, the low ones remain.">
+        <h2>A house in the way</h2>
+        <p>The same motorbike, with occlusion off and on. Behind each house the treble goes first
+          and the low notes bend around the corner: 12&nbsp;dB less at 250&nbsp;Hz, 21&nbsp;dB less
+          at 4&nbsp;kHz, as the open share of the sound path predicts.</p>
+        <p class="model">Tsingos and Gascuel 1997; Kapralos, Jenkin and Milios 2007</p>
+      </article>
+      <article class="card">
+        <img loading="lazy" src="img/sci-reverb.webp" width="1440" height="900" alt="Line chart: the decay of the reverberation after a click in three rooms, in decibels over five seconds. Living room: 0.47 seconds measured, 0.50 set. Gymnasium: 3.13 measured, 3.14 set. Chapel: 4.64 measured, 4.62 set. Each curve is a straight line on the dashed line of its preset.">
+        <h2>Rooms decay as set</h2>
+        <p>A click in three rooms, and the energy of the reverb that is still to come. Each room
+          falls by 60&nbsp;dB in the time its preset names: a living room in half a second, a chapel
+          in 4.6&nbsp;seconds.</p>
+        <p class="model">Moorer 1979; V&auml;lim&auml;ki et al. 2017; EFX presets of OpenAL Soft</p>
+      </article>
+    </div>
+
+    <div class="stats science-stats">
+      <div><b>22</b><span>model pages: formulas, choices, alternatives and limits</span></div>
+      <div><b>20</b><span>experiments, each with a script that reproduces its numbers</span></div>
+      <div><b>475</b><span>checks on the rendered sound of the feature video</span></div>
+      <div><b>235</b><span>automated tests, 34 of them through Blender</span></div>
+    </div>
+
+    <h2 class="sub">Measured against the known answer</h2>
+    <p class="intro">Ears disagree. So each scene of the feature video carries a test sound whose right
+      answer is known beforehand, and the rendered file is measured against it.</p>
+    <div class="table">
+      <table class="answers">
+        <thead><tr><th scope="col">What is measured in the render</th><th scope="col">Known answer</th><th scope="col">Measured</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">A hammer blow 171.5&nbsp;m away arrives after its frame<small>distance / 343&nbsp;m/s</small></th><td>500.00&nbsp;ms</td><td>500.09&nbsp;ms</td></tr>
+          <tr><th scope="row">Level at 686&nbsp;m against 43&nbsp;m, four doublings<small>inverse distance law</small></th><td>&minus;24.08&nbsp;dB</td><td>&minus;24.15&nbsp;dB</td></tr>
+          <tr><th scope="row">Loss in the air at 686&nbsp;m, octave around 8&nbsp;kHz<small>ISO 9613-1</small></th><td>&minus;48.8&nbsp;dB</td><td>&minus;48.6&nbsp;dB</td></tr>
+          <tr><th scope="row">A 1&nbsp;kHz tone on an ambulance at 72&nbsp;km/h, approaching<small>geometry</small></th><td>1061.6&nbsp;Hz</td><td>1061.6&nbsp;Hz</td></tr>
+          <tr><th scope="row">The same tone, leaving<small>geometry</small></th><td>945.3&nbsp;Hz</td><td>945.2&nbsp;Hz</td></tr>
+          <tr><th scope="row">A motorbike behind a house, at 1&nbsp;kHz<small>open share of the Fresnel zone</small></th><td>&minus;13.6&nbsp;dB</td><td>&minus;13.6&nbsp;dB</td></tr>
+          <tr><th scope="row">Reverb decay of the chapel<small>the preset's decay time</small></th><td>4.62&nbsp;s</td><td>4.64&nbsp;s</td></tr>
+          <tr><th scope="row">Reverb against direct sound, walking from 3.5&nbsp;m to 16&nbsp;m<small>the send's distance law</small></th><td>&minus;12.80&nbsp;dB</td><td>&minus;12.80&nbsp;dB</td></tr>
+          <tr><th scope="row">Lead of the near ear, source at the side<small>Woodworth's formula</small></th><td>0.321&nbsp;ms</td><td>0.318&nbsp;ms</td></tr>
+          <tr><th scope="row">A source behind the camera, at 6&nbsp;kHz<small>rear cue</small></th><td>&minus;4.72&nbsp;dB</td><td>&minus;4.71&nbsp;dB</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fine">From the checks of the feature video
+      (<a href="https://github.com/Agents-Robots/soundstage/tree/main/examples/showcase">examples/showcase</a>);
+      the charts above are drawn from the same renders by
+      <a href="https://github.com/Agents-Robots/soundstage/blob/main/tools/make_site_figures.py">one script</a>.
+      The loudness meter reads within 0.06&nbsp;LU of the EBU test values and of ffmpeg's EBU&nbsp;R&nbsp;128 meter.</p>
+
+    <h2 class="sub">Where the models come from</h2>
+    <dl class="refs">
+      <div><dt>Motion and delay</dt>
+        <dd>J. O. Smith, S. Serafin, J. Abel, D. Berners, &ldquo;Doppler Simulation and the Leslie&rdquo;, DAFx 2002</dd>
+        <dd>O. Niemitalo, &ldquo;Polynomial Interpolators for High-Quality Resampling of Oversampled Audio&rdquo;, 2001</dd>
+        <dd>J. O. Smith, &ldquo;Digital Audio Resampling&rdquo;, after Smith and Gossett, ICASSP 1984</dd></div>
+      <div><dt>Distance and air</dt>
+        <dd>ISO 9613-1:1993, &ldquo;Attenuation of sound during propagation outdoors, part 1: Calculation of the absorption of sound by the atmosphere&rdquo;</dd>
+        <dd>OpenAL 1.1 Specification and Reference, 2005</dd></div>
+      <div><dt>Direction and the head</dt>
+        <dd>V. Pulkki, &ldquo;Virtual Sound Source Positioning Using Vector Base Amplitude Panning&rdquo;, J. Audio Eng. Soc. 45(6), 1997</dd>
+        <dd>C. P. Brown, R. O. Duda, &ldquo;A Structural Model for Binaural Sound Synthesis&rdquo;, IEEE Trans. Speech and Audio Processing 6(5), 1998</dd>
+        <dd>R. S. Woodworth, <i>Experimental Psychology</i>, 1938</dd></div>
+      <div><dt>Occlusion</dt>
+        <dd>N. Tsingos, J.-D. Gascuel, &ldquo;Soundtracks for Computer Animation: Sound Rendering in Dynamic Environments with Occlusions&rdquo;, Graphics Interface 1997</dd>
+        <dd>B. Kapralos, M. Jenkin, E. Milios, &ldquo;Diffraction Modeling for Interactive Virtual Acoustical Environments&rdquo;, GRAPP 2007</dd></div>
+      <div><dt>Reverb</dt>
+        <dd>J. A. Moorer, &ldquo;About This Reverberation Business&rdquo;, Computer Music Journal 3(2), 1979</dd>
+        <dd>V. V&auml;lim&auml;ki, B. Holm-Rasmussen, B. Alary, H.-M. Lehtonen, &ldquo;Late Reverberation Synthesis Using Filtered Velvet Noise&rdquo;, Applied Sciences 7(5), 2017</dd>
+        <dd>R. Albrecht, T. Lokki, &ldquo;Adjusting the perceived distance of virtual speech sources by modifying binaural room impulse responses&rdquo;, ICAD 2013</dd></div>
+      <div><dt>Filters, loops and loudness</dt>
+        <dd>V. Zavalishin, &ldquo;The Art of VA Filter Design&rdquo;, 2020</dd>
+        <dd>M. Fink, M. Holters, U. Z&ouml;lzer, &ldquo;Signal-Matched Power-Complementary Cross-Fading and Dry-Wet Mixing&rdquo;, DAFx 2016</dd>
+        <dd>ITU-R BS.1770-4, 2015; EBU R&nbsp;128 with Tech 3341 and 3342</dd></div>
+    </dl>
+    <p class="fine">Every model has a page with its formulas, the alternatives that were considered
+      and its limits: <a href="https://github.com/Agents-Robots/soundstage/tree/main/research">research</a>.
+      All sources, with open copies where they exist:
+      <a href="https://github.com/Agents-Robots/soundstage/blob/main/research/papers/README.md">papers and standards</a>.</p>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap foot">
+    <p><span class="word">SoundStage</span> is free software under the
+      <a href="https://github.com/Agents-Robots/soundstage/blob/main/LICENSE">GPL, version 3 or later</a>.</p>
+    <p><a href="https://github.com/Agents-Robots/soundstage">Source</a>
+      <a href="https://pypi.org/project/soundstage/">PyPI</a>
+      <a href="https://github.com/Agents-Robots/soundstage/issues">Issues</a>
+      <a href="https://github.com/Agents-Robots/soundstage/blob/main/CONTRIBUTING.md">Contributing</a></p>
+  </div>
+</footer>
+</body>
+</html>

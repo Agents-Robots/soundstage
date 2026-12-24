@@ -109,6 +109,25 @@ hand: `gh workflow run pages.yml -R Agents-Robots/soundstage --ref main`). It is
 version; its install line says `pip install soundstage` without a number, so it needs no change
 for a release.
 
+Its videos (`site/video/*.mp4`, about 55 MB) are not in git. The workflow downloads them from the
+assets of the GitHub release `site-media`, which is only a store for these files, and stops if the
+pages name a video that is not there. After changing a video:
+
+```bash
+.venv/bin/python tools/make_site_clips.py --only flyby       # writes site/video/flyby.mp4
+gh release upload site-media site/video/flyby.mp4 --clobber -R Agents-Robots/soundstage
+gh workflow run pages.yml -R Agents-Robots/soundstage --ref main
+```
+
+Upload a new video before the push that uses it. The release was made with
+
+```bash
+gh release create site-media site/video/*.mp4 --prerelease --latest=false -R Agents-Robots/soundstage \
+  --title "Website media" --notes "Videos of the project website; not a version of SoundStage."
+```
+
+so that it is never shown as the latest version. Its tag does not start with `v`, so it publishes nothing.
+
 If the deploy job fails with *No artifacts named "github-pages"* right after a successful upload,
 GitHub had not registered the artifact yet. *Re-run failed jobs* does not help (it then finds two
 artifacts of that name); start a fresh run with the command above.

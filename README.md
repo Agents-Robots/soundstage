@@ -4,10 +4,10 @@ Spatial sound for Blender animations, computed from the scene and rendered offli
 
 **Website: [agents-robots.github.io/soundstage](https://agents-robots.github.io/soundstage/)**
 
-![The view from a roof deck down a canyon of towers at dusk; speaker symbols mark a neon sign, crowds, music, signs, a fan and the flying cars, with their distances](site/img/hero-city-labelled.webp)
+![A city of towers at night seen from a drone; hundreds of light dots mark the flying cars, amber dots the other sounds, two of them labelled: a party 358 m away, heard 1.0 s later, and a holo sign 965 m away, heard 2.8 s later](site/img/sources.webp)
 
-*One frame of a drone shot with 2200 sound sources. Each light dot is a flying car that is heard
-directly; the speaker symbols mark some of the other sources and their distance from the camera.*
+*One frame of a drone shot with 2200 sound sources, drawn in at the places the engine hears them
+from: the light dots are flying cars, the amber ones music, crowds and signs.*
 
 You put sounds on objects in a Blender scene: an engine hum on a ship, a door slam at frame 240,
 a beacon beeping every two seconds. SoundStage follows the camera through the animation and
@@ -82,8 +82,8 @@ Details: [scene-builder guide](docs/scene-builder-guide.md), [all tag keys](docs
 
 ### 3. With a coding agent
 
-The [agent guide](docs/agent-guide.md) is a step-by-step procedure for coding agents such as
-Claude Code: scan the shot for its cameras and for what moves (`soundstage scan`), write the
+The [agent guide](docs/agent-guide.md) is a step-by-step procedure for coding agents:
+scan the shot for its cameras and for what moves (`soundstage scan`), write the
 tagging file, bake, render. An agent cannot listen, so every render comes with a report (loudness,
 true peak, each source's distance, delay and pitch range) and a plot of every source over the
 frames. The final check is by ear.
@@ -133,7 +133,7 @@ curves are computed from the plane's baked path and the speed of sound alone.*
 | Loudness | ITU-R BS.1770-4, EBU R 128 | Integrated loudness within 0.06 LU of the EBU test values and of ffmpeg's meter ([E14](research/experiments/E14-loudness-and-limiter.md)) |
 
 The numbers are checks of the feature video ([examples/showcase](examples/showcase/)); the
-[website](https://agents-robots.github.io/soundstage/#science) shows more charts. Each of the 22
+[website](https://agents-robots.github.io/soundstage/science.html) shows more charts. Each of the 22
 models has a page with its formulas, alternatives and limits, 20 experiments reproduce the
 measurements behind the defaults, and the sources are listed with open copies where they exist:
 [research](research/README.md), [papers and standards](research/papers/README.md).
