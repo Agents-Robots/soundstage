@@ -30,7 +30,13 @@ flowchart LR
 - **True peak** (BS.1770-4 Annex 2): 4× oversampling with a defined interpolation filter (32 taps per
   phase, Kaiser β 8, flat to 20 kHz), the maximum of the absolute values.
 - **Normalization**: one gain to a target (−23 LUFS EBU R128 broadcast, −24 LKFS ATSC A/85, about −14
-  LUFS for streaming platforms, −27 LKFS for a cinematic mix).
+  LUFS for streaming platforms, −27 LKFS for a cinematic mix). The gain is not simply target minus
+  measured loudness: BS.1770's relative gate moves with the signal, its absolute gate at −70 LUFS does
+  not. Raising a quiet mix lets in quiet blocks that were gated out; the ungated mean falls, the relative gate
+  with it, and the mix reads lower than asked (a fly-by raised by 24 dB: −20.68 instead of −20 LUFS). The
+  loudness is therefore measured again with the gain applied and corrected until it holds. This converges:
+  a higher gain only ever lets in quieter blocks, so every correction goes the same way as the first, and
+  there are finitely many blocks.
 - **Limiter**: offline, so it can look ahead freely. The gain each sample needs, `min(1, ceiling /
   true peak)`, is spread back over the look-ahead (sliding minimum over ±5 ms, then a 5 ms moving
   average, so the gain is already down when the peak arrives, without a step), and recovers with an
@@ -45,14 +51,15 @@ flowchart LR
 | Stem split | By `group`, plus the reverb return | Per source: dozens of files for a city shot. Dry/wet per group: doubles the files; the reverb stem serves the usual need (rebalance the space). |
 | Loudness meter | pyloudnorm (already a dependency) | Own implementation: pyloudnorm is the reference and matches ffmpeg's `ebur128` within 0.06 LU ([E14](../experiments/E14-loudness-and-limiter.md)). |
 | Limiter type | Offline look-ahead with a gain curve, true peak at 8× | A real-time compressor/limiter design (attack/release detectors, Giannoulis et al.): needed only for real time. `pedalboard.Limiter`: sample peak only, and its gain cannot be applied to the stems. Clipping: distortion. |
-| Normalize, then limit | That order, one pass | Iterating to hit the loudness target after limiting (ffmpeg `loudnorm` style): heavy limiting would then push the mix harder; the report states the final loudness, and mastering stays in Resolve. |
+| Normalize, then limit | That order; the gain is settled before the limiter and not corrected after it | Iterating to hit the loudness target after limiting (ffmpeg `loudnorm` style): heavy limiting would then push the mix harder; the report states the final loudness, and mastering stays in Resolve. |
 | Debug plot | Six rows per source on a frame axis, up to the 12 loudest sources | Per-source files: more to look at. Spectrograms: on request in experiments. |
 
 ## Verification
 
 - `tests/test_phase3.py`: stems sum to the master within 1e-6 (float32 stems); `--normalize -8
   --limit -1` gives −8 ± 0.5 LUFS and a true peak at most −0.95 dBTP, and the limited stem equals the
-  limited master; report LUFS equals pyloudnorm within 0.01; true peak of an fs/4 sine at 45° phase
+  limited master; decaying noise at −45 LUFS, which one correction leaves 0.4 LU short, is normalized to
+  −16 ± 0.01 LUFS; report LUFS equals pyloudnorm within 0.01; true peak of an fs/4 sine at 45° phase
   −6.02 ± 0.1 dBTP (sample peak −9.03); loudness range on the EBU Tech 3342 cases 10, 5 and 20 LU
   within 0.1.
 - [E14](../experiments/E14-loudness-and-limiter.md): EBU Tech 3341 and 3342 signals and a rendered mix

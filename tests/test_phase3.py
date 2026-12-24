@@ -3,6 +3,7 @@
 import json
 
 import numpy as np
+import pyloudnorm
 import pytest
 import soundfile as sf
 from scipy.signal import csd, welch
@@ -176,12 +177,24 @@ def test_normalize_and_limit(make_scene, wav, tmp_path):
     assert rep["processing"]["limiter_max_reduction_db"] > 0 and "loudness_range_lu" in rep["master"]
 
 
+def test_normalize_holds_when_the_gain_lets_quiet_blocks_through_the_gate():
+    # noise that decays from -45 to -93 dB: part of it lies under the meter's fixed gate of -70 LUFS until
+    # it is raised, so that target minus loudness alone ends 0.4 LU short
+    t = np.arange(12 * RATE) / RATE
+    x = np.random.default_rng(1).standard_normal((len(t), 2)) * 10 ** ((-45 - 4 * t) / 20)[:, None]
+    lufs = pyloudnorm.Meter(RATE).integrated_loudness
+    assert lufs(x * 10 ** ((-16 - lufs(x)) / 20)) < -16.3
+    raised = x * mix.normalize_gain(x, RATE, -16)
+    assert lufs(raised) == pytest.approx(-16, abs=0.01)
+    assert lufs(raised * mix.normalize_gain(raised, RATE, -45)) == pytest.approx(-45, abs=0.01)
+    assert mix.normalize_gain(np.zeros((RATE, 2)), RATE, -16) == 1.0
+
+
 def test_report_lufs_and_true_peak_match_references(make_scene, sine, tmp_path):
     out = tmp_path / "mix.wav"
     assert main(["render", str(make_scene([{"sample": sine}], [[2, 5, 0]], frame_end=150).path), "-o", str(out),
                  "--report"]) == 0
     audio, _ = sf.read(out)
-    import pyloudnorm
     rep = json.loads(out.with_suffix(".report.json").read_text())["master"]
     assert rep["lufs_integrated"] == pytest.approx(pyloudnorm.Meter(RATE).integrated_loudness(audio), abs=0.01)
     # true peak between samples: a sine at fs/4 with 45 degrees phase has its sample peaks 3.01 dB

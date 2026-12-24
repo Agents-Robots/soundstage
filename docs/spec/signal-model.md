@@ -436,7 +436,8 @@ start of the render (or of a `--frames` sub-range) has its reverberation from th
 - Off by default (final mixing happens in Resolve), in this order when requested
   ([model](../../research/models/mixing-and-loudness.md)):
   1. `--normalize LUFS`: one gain that brings the integrated loudness (BS.1770, pyloudnorm) to the
-     target.
+     target within 0.005 LU. It is measured again with the gain applied and corrected until it holds, since
+     the meter's gate at −70 LUFS lets in more of a mix that is raised.
   2. `--limit DBTP`: offline true-peak limiter. Needed gain per sample `min(1, ceiling / tp)` from the
      8× oversampled true peak; sliding minimum over ±5 ms (look-ahead), then a moving average over
      5 ms, then release `level += (g − level)(1 − e^(−1/(0.08 s · fs)))` where the gain rises

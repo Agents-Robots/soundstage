@@ -31,13 +31,28 @@ from scipy.signal import firwin, resample_poly
 
 OVERSAMPLE = 4  # true-peak meter (BS.1770-4)
 LIMITER_OVERSAMPLE = 8  # the limiter's own check: 4x meters may read up to 0.5 dB low near 20 kHz
+NORMALIZE_TOLERANCE_LU = 0.005
+NORMALIZE_PASSES = 10
 SFC_SET_ADD_PEAK_CHUNK = 0x1050  # libsndfile command (sndfile.h)
 
 
 def normalize_gain(audio: np.ndarray, rate: int, target_lufs: float) -> float:
-    """Linear gain that brings the integrated loudness to ``target_lufs`` (1.0 for silence)."""
-    lufs = pyloudnorm.Meter(rate).integrated_loudness(audio)
-    return 1.0 if not np.isfinite(lufs) else float(10.0 ** ((target_lufs - lufs) / 20.0))
+    """Linear gain that brings the integrated loudness to ``target_lufs`` (1.0 for silence).
+
+    The meter's absolute gate (-70 LUFS) does not move with the gain: raising a quiet mix brings blocks
+    into the measurement that were left out before, and the result reads lower than the difference
+    promised. So the loudness is measured again with the gain applied until it holds; every correction
+    has the sign of the first one, two to four passes are usual."""
+    meter = pyloudnorm.Meter(rate)
+    gain = 1.0
+    for _ in range(NORMALIZE_PASSES):
+        lufs = meter.integrated_loudness(audio * gain)
+        if not np.isfinite(lufs):
+            return 1.0
+        if abs(target_lufs - lufs) < NORMALIZE_TOLERANCE_LU:
+            break
+        gain *= float(10.0 ** ((target_lufs - lufs) / 20.0))
+    return gain
 
 
 @functools.cache
