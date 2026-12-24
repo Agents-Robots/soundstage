@@ -136,12 +136,13 @@ def _rows(rnd: random.Random, lit: float, coll, side_street: bool = False) -> No
     row(PLAZA[1], STREET[1], south)
     row(sx0, sx1, lambda h, x: setattr(h, "location", (x, sy1, 0)))
 
+    # the side rows' fronts stand 1 cm back: the corner houses of the north rows end in the same plane
     def west(h, y):
-        h.location = (sx0, y, 0)
+        h.location = (sx0 - 0.01, y, 0)
         h.rotation_euler = (0, 0, math.pi / 2)
 
     def east(h, y):
-        h.location = (sx1, y, 0)
+        h.location = (sx1 + 0.01, y, 0)
         h.rotation_euler = (0, 0, -math.pi / 2)
 
     row(sy0 + 2, sy1, west)

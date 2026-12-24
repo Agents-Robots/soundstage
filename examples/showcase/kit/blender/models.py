@@ -740,7 +740,7 @@ def living_room(name: str):
     box(f"{name}.table", (0.6, 1.0, 0.4), (-0.9, 3.2, 0.2), surface("wood", 0.6), root)
     box(f"{name}.shelf", (2.0, 0.35, 1.9), (0.6, 4.42, 0.95), surface("wood_dark", 0.7), root)
     for i in range(4):
-        box(f"{name}.books{i}", (1.8, 0.25, 0.3), (0.6, 4.37, 0.35 + 0.45 * i), surface(("car_red", "shirt", "field",
+        box(f"{name}.books{i}", (1.8, 0.25, 0.3), (0.6, 4.36, 0.35 + 0.45 * i), surface(("car_red", "shirt", "field",
             "white")[i], 0.8), root)
     box(f"{name}.window", (0.05, 1.4, 1.2), (2.18, 2.6, 1.45), surface("sky_window", 0.3, "sky_window", 1.5), root)
     cylinder(f"{name}.lamp_pole", 0.02, 1.6, (-1.9, 4.2, 0.8), surface("metal"), parent=root)
