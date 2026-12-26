@@ -119,6 +119,7 @@ changing the meaning of a key does, together with this spec.
       "cone_inner_deg": 360.0,
       "cone_outer_deg": 360.0,
       "cone_outer_gain_db": -12.0,
+      "cone_size_m": null,
       "doppler": 1.0,
       "air_absorption": 1.0,
       "sync_to_picture": false,

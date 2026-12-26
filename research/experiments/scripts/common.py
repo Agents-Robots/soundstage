@@ -50,12 +50,14 @@ def listener_at(positions: np.ndarray) -> np.ndarray:
 
 
 def scene(sources: list[dict], positions, *, frame_end: int = 60, fps: int = 30, listener=None, cuts=(),
-          settings: dict | None = None, directory: Path | None = None, visibility=None, frame=None, ground=None):
+          settings: dict | None = None, directory: Path | None = None, visibility=None, frame=None, ground=None,
+          forward=None):
     """A loaded synthetic scene; ``positions`` (S, 3) static or (N, S, 3) per baked frame;
     ``visibility`` is (frames (M,), values (M, S, bands 250/1000/4000 Hz)) for occlusion, with a third entry
     (M, S, 4) for the detours around the obstacles in metres; ``frame``
     the listener's frame edges (x / -z of left and right), constant (2,) or per baked frame (N, 2);
-    ``ground`` is the plane below every source: (nx, ny, nz, height in m, flow resistivity in kPa s/m^2)."""
+    ``ground`` is the plane below every source: (nx, ny, nz, height in m, flow resistivity in kPa s/m^2);
+    ``forward`` (3,) or (N, S, 3) is where the sources face."""
     directory = directory or Path(tempfile.mkdtemp(dir=SCRATCH.name))
     manifest = build_manifest(sources=sources, frame_end=frame_end, fps=fps, settings=settings)
     frames = np.arange(1, frame_end + 2, dtype=float)
@@ -68,6 +70,8 @@ def scene(sources: list[dict], positions, *, frame_end: int = 60, fps: int = 30,
               else listener, "listener_index": index, "cuts": np.asarray(cuts, float), "src_pos": pos}
     if frame is not None:
         arrays["listener_frame"] = np.broadcast_to(np.asarray(frame, dtype=float), (len(frames), 2)).copy()
+    if forward is not None:
+        arrays["src_fwd"] = np.broadcast_to(np.asarray(forward, dtype=np.float32), pos.shape).copy()
     if visibility is not None:
         arrays["vis_frames"] = np.asarray(visibility[0], dtype=np.float64)
         arrays["src_visibility"] = np.asarray(visibility[1], dtype=np.float32)

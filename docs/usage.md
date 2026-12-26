@@ -180,6 +180,10 @@ tag.add_sound(beacon, "beep.wav", mode="once", frame=list(range(1, 601, 60)), re
 tag.add_sound(door, "door_motor.wav", mode="loop", frame=300, end_frame=360, fade_out=0.2,
               forward_axis="-Y", cone_inner_deg=120, cone_outer_deg=240, cone_outer_gain_db=-15)
 
+# Somebody who talks: quieter and duller from behind (17.5 cm is the width of a head)
+tag.add_sound(head, "voice.wav", ref_distance=1, forward_axis="-Y",
+              cone_inner_deg=20, cone_outer_deg=280, cone_outer_gain_db=-28, cone_size_m=0.175)
+
 # Station ambience, not placed in space
 tag.add_sound(bpy.context.scene.objects["World_Root"], "station_room_tone.wav",
               spatial=False, gain_db=-24, group="ambience")

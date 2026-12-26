@@ -68,6 +68,8 @@ PAPERS = {
     # Close to the head
     "spagnol2012": "https://new.eurasip.org/Proceedings/Eusipco/Eusipco2012/Conference/papers/1569583163.pdf",
     "shinncunningham2001": "https://www.cmu.edu/dietrich/psychology/shinn/publications/pdfs/2001/2001jasa_shinn.pdf",
+    # Directivity
+    "efxguide": "https://svn.ict.usc.edu/svn_vh_public/trunk/lib/vhcl/openal/docs/Effects%20Extension%20Guide.pdf",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

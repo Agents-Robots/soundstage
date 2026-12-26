@@ -88,6 +88,9 @@ SOURCE: dict[str, Label] = {
                             "megaphone, a jet's exhaust. 360: the same in all directions", "°", (0, 360)),
     "cone_outer_deg": Label("Outer Cone", "Angle beyond which only the volume outside remains", "°", (0, 360)),
     "cone_outer_gain_db": Label("Outside", "Change of the level outside the cone", "dB", (-40, 0)),
+    "cone_size_m": Label("Front Width", "Width of what a directed sound comes out of. Bass goes around it in all "
+                         "directions, only the treble stays within the cone: 0.18 m for a head that speaks, 0.3 m for a "
+                         "loudspeaker; off: the cone holds for all frequencies", "m", (0.05, 2), 0.18),
     "doppler": Label("Doppler", "How much of the change of pitch and level through motion this sound gets: 1 as in air, 0 "
                      "for a recording of a real pass, which contains it already", "", (0, 2)),
     "air_absorption": Label("Air Absorption", "How much of its treble the sound loses on its way through the air: 1 as "

@@ -63,9 +63,10 @@ emission side (mono, emission rate f_e = f_s · oversample):
 
 reception side (per ear, f_s):
   τ_read,L/R(t) (Doppler factor, sync, ITD, rate clamp) ─▶ fractional-delay read
-        [ + second read at τ_read + τ_g ─▶ ground filter ] ─▶ occlusion low-pass
-        ─▶ head shadow (per ear) ─▶ × gain · g_dist · g_motion · g_cone · g_rear · G_occ ─▶ × pan gains ─▶ group bus
-  centre read (no ITD) ─▶ × send gain ─▶ reverb bus
+        [ + second read at τ_read + τ_g ─▶ ground filter ] ─▶ directivity shelf
+        ─▶ occlusion low-pass ─▶ head shadow (per ear)
+        ─▶ × gain · g_dist · g_motion · g_cone · g_rear · G_occ ─▶ × pan gains ─▶ group bus
+  centre read (no ITD) ─▶ directivity shelf ─▶ × send gain ─▶ reverb bus
   at jumps: a second read with the parameters before the jump held, 10 ms equal-power crossfade
 ```
 
@@ -272,7 +273,7 @@ g_motion_send = (1 − min(M, 0.75)²)^(−D)               reverb send
 the send gets the power radiated in all directions. The listener's motion does not enter. A teleport
 is no motion. The report gives the range of `g_motion` per source (`motion_db`).
 
-## Directivity cone
+## Directivity
 
 Angle `β` between the emitter's forward vector (at emission time) and the direction from emitter to
 listener. With full angles `inner`, `outer` (degrees) and `g_out = 10^(cone_outer_gain_db / 20)`:
@@ -282,6 +283,23 @@ listener. With full angles `inner`, `outer` (degrees) and `g_out = 10^(cone_oute
 β ≥ outer/2            → g_cone = g_out
 otherwise              → linear interpolation of g in between
 ```
+
+The reverb send gets the mean over all directions in power, whichever way the source faces
+([model](../../research/models/directivity.md), ADR 0021); with the send laws "revised" and "efx" it gets `g_cone`:
+
+```
+Γ² = ½ ∫₀^π g_cone(β)² sin β dβ        (closed form)
+```
+
+With `cone_size_m` = `D`, neither is a gain for all frequencies but the end of a first-order shelf, `g` being
+`g_cone` for the direct sound and `Γ` for the send:
+
+```
+H(f) = g + (1 − g) / (1 + j f/f_c),        f_c = c / (π D) · playback rate
+```
+
+The filter is `y = x − (1 − g) · HP(x)` with the one-pole high-pass of the [occlusion](#occlusion), `g` and `f_c` from the
+control grid.
 
 ## Air absorption
 
@@ -541,7 +559,7 @@ gain ([model](../../research/models/reverb.md)):
 ```
 send = 10^((gain_db + reverb_send_db_source + reverb_send_db_scene) / 20)
        · g_dist(d; distance_model, ref_distance, max_distance, rolloff = room_rolloff)
-       · p(d) · b(d) · g_motion_send · g_cone · y_c
+       · p(d) · b(d) · g_motion_send · g_cone_send · y_c
        (· G_occ and the occlusion low-pass, in occlusion mode)
 
 p(d) = L · min(d, ref_distance) / (1 m)                       (reverb_send_law "power", default)
@@ -554,6 +572,7 @@ R    = reverb_radius_m, or c T / ln(1000)
 b(d) = 1                                                      ("efx")
 ```
 
+`g_cone_send` is the share of a [directed](#directivity) source, `Γ` with "power", `g_cone` with the other laws.
 `p(d)` is the sound power of the source: `ref_distance` is the level its direct sound has 1 m away,
 and nearer than `ref_distance`, where the direct sound does not grow any more, it is the power of a
 point source whose direct sound is as loud as that. Direct sound and reverberation then differ by
@@ -622,7 +641,7 @@ start of the render (or of a `--frames` sub-range) has its reverberation from th
 ## Mixing and output
 
 - Each source contributes `(g · y_L, g · y_R)` to its group bus, with
-  `g = gain · g_dist · g_cone · g_rear · G_occ` and pan gains applied per channel.
+  `g = gain · g_dist · g_motion · g_cone · g_rear · G_occ` and pan gains applied per channel.
 - Master = Σ groups + reverb return, times `master_gain_db`. Stems are the group buses and the
   reverb return, kept as float32; they sum to the master (to about 1e-7).
 - Off by default (final mixing happens in Resolve), in this order when requested
@@ -724,7 +743,8 @@ x     = optimal-2x read of the shared buffer at u     (prefiltered at 2 f_s, one
 y_L,R += x · g(t) · g_L,R(λ) · w_bus(t)               into the group's buses
 ```
 
-`g` is gain × distance law × level of motion × cone × rear level × fades, for the direct sound also × the level
+`g` is gain × distance law × level of motion × cone × rear level × fades. The cone of a source with a size has the level
+`√(B + g_cone² (1 − B))`, with `B = Σ_b w_b / (1 + (f_b/f_c)²)` over the 1/3-octave bands of the sample. For the direct sound, `g` is also × the level
 that a [ground](#ground-reflection) gives the sample's spectrum, at the baked positions; `g_L,R` the pan law on the
 same lateral sine as the full chain (screen mode included). Geometry is evaluated every 4 control
 points from the baked positions, linear between baked samples, with Newton steps for the retarded
@@ -744,7 +764,7 @@ are not culled.
 
 Left out compared with the full chain: ITD, head shadow, the rear low-pass (the rear cue stays as
 its level), the per-band occlusion low-pass (also the send's, in occlusion mode; its gain stays),
-the comb and tone of the ground's reflection (its level stays), the playback-rate clamp. At a jump (cut, teleport) the
+the tone of a source with a size and the comb and tone of the ground's reflection (their levels stay), the playback-rate clamp. At a jump (cut, teleport) the
 voice fades out and in over 8 control points instead of crossfading a held branch.
 
 **Visibility in the bake.** With `detail_voices` set, the bake ranks the sources of each group at

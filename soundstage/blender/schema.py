@@ -81,6 +81,7 @@ SOURCE_KEYS: dict[str, Field] = {
     "cone_inner_deg": Field("float", 360.0, min=0.0, max=360.0, phase=2),
     "cone_outer_deg": Field("float", 360.0, min=0.0, max=360.0, phase=2),
     "cone_outer_gain_db": Field("float", -12.0, phase=2),
+    "cone_size_m": Field("float", None, min=0.001, nullable=True, phase=4),  # width of the source; None: all frequencies
     "doppler": Field("float", 1.0, min=0.0, phase=2),
     "air_absorption": Field("float", 1.0, min=0.0, phase=2),
     "sync_to_picture": Field("bool", False, phase=2),
@@ -145,7 +146,7 @@ IMPLEMENTED_PHASE = 3
 IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "detail_voices", "doppler_level",
                                "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db", "gain_prop", "pitch_prop",
                                "bone", "contact_with", "contact_level", "contact_speed", "contact_min_speed",
-                               "contact_reach", "ground", "ground_reflection", "near_ild"})
+                               "contact_reach", "ground", "ground_reflection", "near_ild", "cone_size_m"})
 """Phase 4 keys that are implemented (Phase 4 items are picked by need, in any order)."""
 
 BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_speakers", "occlusion_rate",

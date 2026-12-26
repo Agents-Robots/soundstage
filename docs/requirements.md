@@ -45,7 +45,7 @@ Decisions taken with the user (2026-10-25):
 | FR-4 | Per-sound parameters: gain, pitch, reference and maximum distance, rolloff, distance model, group (stem), spatial/bed. Defaults make a plain `add_sound(obj, sample)` useful. | 1 |
 | FR-5 | Scene-wide settings (speed of sound, Doppler strength, air absorption, panner, samples root, master gain) are stored on the scene and overridable on the command line. | 1 |
 | FR-6 | A sound can be placed at a local offset from the object origin (e.g. an engine nozzle at the rear). | 2 |
-| FR-7 | Per-sound directivity cone (inner angle, outer angle, outer gain) around a chosen object axis. | 2 |
+| FR-7 | Per-sound directivity cone (inner angle, outer angle, outer gain) around a chosen object axis, on request for the high frequencies only, by the size of the source; the environment gets what is radiated in all directions. | 2 |
 | FR-8 | Native Blender Speaker objects are read as sources too (their sound, volume, distances, cone and NLA start frame), so sounds can also be placed in the UI. | 3 |
 | FR-9 | Tagged objects inside collection instances (and geometry-nodes instances) produce one source per instance; the number per tagged object is limited to the closest ones. | 3 |
 | FR-10 | Animated parameters: a number that is keyframed or driven (a custom property, any other data path, a Speaker's own volume and pitch) changes the volume or pitch of a sound over time, e.g. with the throttle of an engine. | 4 |

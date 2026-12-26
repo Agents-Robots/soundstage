@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from soundstage.engine import barrier, emission, filters, ground, propagation, reverb, signals
+from soundstage.engine import barrier, directivity, emission, filters, ground, propagation, reverb, signals
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import Path, SceneGeometry
 from soundstage.engine.scene import Scene, Source
@@ -97,6 +97,7 @@ class _Branch:
         self.gain_l, self.gain_r = float(r.gain_l[index]), float(r.gain_r[index])
         self.ear_l = [st.held(index) for st in r.ear_l]
         self.ear_r = [st.held(index) for st in r.ear_r]
+        self.send_stages = [st.held(index) for st in r.send_stages]
         self.tau_c = float(d.centre[index])
         self.send = float(r.send[index]) if r.send is not None else None
         self.later = float(r.ground.delay[index]) if r.ground is not None else 0.0
@@ -117,7 +118,10 @@ class _Branch:
             yr = st.process(yr, a, b)
         send = None
         if self.send is not None:
-            send = self.line.read(r.interp, (t - self.tau_c) * r.fe, ones) * self.send
+            send = self.line.read(r.interp, (t - self.tau_c) * r.fe, ones)
+            for st in self.send_stages:
+                send = st.process(send, a, b)
+            send = send * self.send
         return np.stack([yl * self.gain_l, yr * self.gain_r], axis=1), send
 
 
@@ -146,7 +150,11 @@ class SpatialRenderer:
         # gains on the control grid
         g = float(filters.db_to_gain(p["gain_db"])) * filters.distance_gain(
             path.distance, p["distance_model"], p["ref_distance"], p["max_distance"], p["rolloff"])
-        g = g * filters.cone_gain(path.cos_emit, p["cone_inner_deg"], p["cone_outer_deg"], p["cone_outer_gain_db"])
+        self.beam = None
+        if directivity.directed(p) and scene.src_fwd is not None:
+            self.beam = directivity.Directivity.of(p, path.cos_emit, ctx.send is not None and ctx.send.by_power, spectra[0],
+                                                   ctx.geometry.c, grid, self.delays.rate, ctx.rate, path.jumps)
+            g = g * self.beam.gain
         if ctx.panner.rear_cue:
             g = g * filters.rear_gain(path.rear, s["rear_gain_db"])
         moving, moving_send = motion_gains(path.mach[:, 0], path.mach[:, 1], motion_strength(s, p))
@@ -171,9 +179,9 @@ class SpatialRenderer:
             self.send = (float(filters.db_to_gain(p["gain_db"] + send_db)) * path.audible
                          * filters.distance_gain(path.distance, p["distance_model"], p["ref_distance"],
                                                  p["max_distance"], ctx.send.room_rolloff)
-                         * ctx.send.gain(path.distance, ctx.send.reference(p)) * moving_send
-                         * filters.cone_gain(path.cos_emit, p["cone_inner_deg"], p["cone_outer_deg"],
-                                             p["cone_outer_gain_db"]))
+                         * ctx.send.gain(path.distance, ctx.send.reference(p)) * moving_send)
+            if self.beam is not None:
+                self.send = self.send * self.beam.send_gain
             if hidden is not None and p["occlusion_mode"] == "occlusion":
                 self.send = self.send * hidden.gain
 
@@ -196,6 +204,11 @@ class SpatialRenderer:
             self.ear_r = [hidden.stage()] + self.ear_r
             if p["occlusion_mode"] == "occlusion" and self.send is not None:
                 self.send_stages = [hidden.stage()]
+        if self.beam is not None and self.beam.stage is not None:
+            self.ear_l = [self.beam.stage()] + self.ear_l
+            self.ear_r = [self.beam.stage()] + self.ear_r
+            if self.send is not None:
+                self.send_stages = [self.beam.send_stage()] + self.send_stages
 
         # the ground reflection: a second read per ear, later by its extra delay, through a filter bank
         if "ground" not in shared:
@@ -405,6 +418,8 @@ class SpatialRenderer:
         frames = np.arange(scene.frame_start, scene.frame_end + 1)
         idx = np.clip(((frames - scene.frame_start) / scene.fps * g.rate - g.start) // g.step, 0, g.count - 1).astype(int)
         level = np.sqrt(self.gain_l ** 2 + self.gain_r ** 2)
+        if self.beam is not None and self.beam.stage is not None:
+            level = level * self.beam.level
         if self.dry.automation is not None:
             level = level * self.dry.automation.gain_at(g.times - d.centre)
         track = {

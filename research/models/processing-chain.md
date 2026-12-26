@@ -22,7 +22,8 @@ flowchart LR
     subgraph reception["reception side (per ear, output rate)"]
         RD["read delays per ear<br/>(Doppler, sync, ITD, clamp)"] --> FD["fractional-delay read"]
         DL --> FD
-        FD --> OCC["occlusion shelf"]
+        FD --> DIR["directivity shelf"]
+        DIR --> OCC["occlusion shelf"]
         OCC --> HS["head shadow"]
         HS --> G["× gain · distance · motion · cone · rear · occlusion<br/>× pan law"]
         DL --> SR["centre read (no ITD)"]
@@ -53,7 +54,7 @@ flowchart LR
 | Head shadow | [head shadow](head-shadow.md) | `filters.head_shadow_*`, `filters.ShelfStage` |
 | Distance gain | [distance attenuation](distance-attenuation.md) | `filters.distance_gain` |
 | Level of moving sources | [level of moving sources](source-motion.md) | `levels.motion_gains`, `geometry.Path.mach` |
-| Cone | [directivity](directivity.md) | `filters.cone_gain` |
+| Cone, shelf of a source with a size, what the send gets | [directivity](directivity.md) | `engine/directivity.py`, `filters.cone_gain` |
 | Pan law | [panning](panning.md) | `panning.PAN_LAWS` |
 | Filter structures | [time-varying filters](time-varying-filters.md) | `engine/kernels.py` |
 | Cuts and teleports | [cuts and teleports](cuts-and-teleports.md) | `source._Branch`, `control.ControlGrid` (jump-aware) |

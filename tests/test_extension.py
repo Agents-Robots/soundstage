@@ -115,7 +115,7 @@ SOUND = {
     "gain_db": -4.5, "pitch": 1.25, "loop_phase": 0.25, "loop_crossfade": 0.1, "end_frame": 50.0, "fade_in": 0.2,
     "fade_out": 0.3, "sync_to_picture": True, "distance_model": "linear_clamped", "rolloff": 0.5, "ref_distance": 2.5,
     "max_distance": 80.0, "offset": [0.0, 0.5, 1.0], "cone_inner_deg": 90.0, "cone_outer_deg": 180.0,
-    "cone_outer_gain_db": -20.0, "forward_axis": "Y", "doppler": 0.5, "air_absorption": 2.0, "occlusion": False,
+    "cone_outer_gain_db": -20.0, "cone_size_m": 0.4, "forward_axis": "Y", "doppler": 0.5, "air_absorption": 2.0, "occlusion": False,
     "occlusion_mode": "occlusion", "occlusion_radius": 1.5, "ground_reflection": False, "reverb_send_db": -7.0, "group": "engines", "frame": 10.0,
     "gain_jitter_db": 2.5, "pitch_jitter": 0.05, "contact_level": 0.5, "contact_speed": 1.5, "contact_min_speed": 0.25,
     "contact_reach": 0.05}

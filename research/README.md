@@ -30,7 +30,7 @@ flowchart LR
 | [Head shadow](models/head-shadow.md) | Brown–Duda shelf |
 | [Rear cue](models/rear-cue.md) | Marking sources behind the camera |
 | [Level of moving sources](models/source-motion.md) | Louder ahead of a source, quieter behind it; what the room gets |
-| [Directivity](models/directivity.md) | Cones |
+| [Directivity](models/directivity.md) | Cones, duller behind a source with a size, what the room gets |
 | [Time-varying filters](models/time-varying-filters.md) | Filter structures under modulation |
 | [Cuts and teleports](models/cuts-and-teleports.md) | Switching without glides |
 | [Loops and one-shots](models/loops-and-one-shots.md) | Dry signal, loop seams, voices |
@@ -76,6 +76,7 @@ flowchart LR
 | [E26](experiments/E26-ground-reflection.md) | The ground's reflection: formula, filter, level and cost | Within 0.4 dB of the exact interference over real grounds up to 8 kHz; over grass the first dip lies at 600 Hz where a delayed copy would put it at 2 kHz; the A-weighted level changes by −1 to +2.5 dB, single bands by +6 to −27 dB; half as much render time again |
 | [E27](experiments/E27-behind-obstacles.md) | What comes around an obstacle: the ways, their attenuation, what they cost | Behind a house −18 dB at 500 Hz and −23 dB at 4 kHz in the middle, −9.5 and −17 dB just behind its corner, where every hidden source had −12.6 and −21; 5 to 9 dB (rms) from Fresnel's integrals behind a rising wall, 7 to 13 before; the rays find the shortest way around up to four houses within 1 dB in 95 % of all places; 1 ms per hidden source and sample |
 | [E28](experiments/E28-near-the-head.md) | A source close to the head: level difference, direction, passing through | Nearness adds 9 dB between the ears of a sphere at 0.25 m and 23 dB at 0.12 m, hardly depending on frequency; all of it on top of the limit was too much by ear, half of it takes the pan's difference at the side from 12 dB to 14 and 19 dB there; a source at 0.5 m beside the ear is no longer panned to 63°; a tone passing through the head at 10 m/s stays 59 dB clean |
+| [E29](experiments/E29-directivity.md) | A source that faces away: what goes around it, what the room gets | Behind a talker 4 dB are missing at 125 Hz and 26 dB at 8 kHz; the closest cone for all frequencies is off by 4.9 dB (rms), one with the size of the head by 2.1 dB; with the send by radiated power, a talker's treble is 6 dB drier facing the listener and 22 dB wetter from behind |
 
 ## Conventions
 

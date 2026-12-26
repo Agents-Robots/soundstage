@@ -13,8 +13,8 @@ one mono bus per band, filtered by the band's air absorption as well.
 
 What the far field leaves out, compared with the full chain (``source.SpatialRenderer``): ITD, head
 shadow, the rear low-pass (the rear cue stays as a level), the per-band occlusion low-pass, the
-occlusion low-pass of the send in ``occlusion`` mode (its gain stays), and the comb and tone of the
-ground reflection (what it does to the level of the sample stays). Geometry is computed per chunk
+occlusion low-pass of the send in ``occlusion`` mode (its gain stays), the tone of a directed source and
+the comb and tone of the ground reflection (what they do to the level of the sample stays). Geometry is computed per chunk
 from the baked positions (linear between baked samples, retarded delay by Newton steps): nothing is
 kept per voice over the whole shot. Jumps (camera cuts, teleports) fade the voice out and in over
 ``JUMP_FADE_CTL`` control points instead of crossfading a held branch.
@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from soundstage.engine import barrier, emission, filters, geometry, ground, kernels, panning, signals
+from soundstage.engine import barrier, directivity, emission, filters, geometry, ground, kernels, panning, signals
 from soundstage.engine.scene import Scene, Source
 from soundstage.levels import motion_gains, motion_strength
 from soundstage.takes import takes
@@ -441,6 +441,8 @@ class FarField:
         common = self._jump_mask(bad)
         fade = int(round(TIER_FADE_S * self.rate))
         block_of = None
+        beams = np.ones((n, b))
+        radiated = np.ones((n, b))  # what the reverb send gets
         for col, (v, pt) in enumerate(zip(voices, parts)):
             prm = v.params
             if prm["mode"] == "once" and (prm["fade_in"] or 0.0) > 0 or prm["mode"] == "loop" and (
@@ -454,13 +456,13 @@ class FarField:
                     starts = np.array([a for a, _, _ in spans])
                     block_of = np.clip(np.searchsorted(starts, ts, side="right") - 1, 0, len(spans) - 1)
                 common[:, col] *= self._ramp(pt.gate[block_of].astype(np.float64))
-            if prm["cone_inner_deg"] < 360.0 or prm["cone_outer_deg"] < 360.0:
-                common[:, col] *= self._cone(v, te[:, col], pos[:, col] - p, prm)
+            if directivity.directed(prm) and self.scene.src_fwd is not None:
+                beams[:, col], radiated[:, col] = self._cone(v, te[:, col], pos[:, col] - p, prm)
             if v.automation is not None:
                 common[:, col] *= v.automation.gain_at(e[:, col] / self.fe)
                 e[:, col] = self._played(v, e[:, col])
         level = 10.0 ** (np.array([prm["gain_db"] for prm in prms]) / 20.0)
-        g = common * level * self._distance_gains(distance, prms) * moving
+        g = common * beams * level * self._distance_gains(distance, prms) * moving
         if self.rear_cue:
             g = g * filters.rear_gain(rear, s["rear_gain_db"])
         sounds = np.any(g != 0.0, axis=0)
@@ -475,7 +477,7 @@ class FarField:
         if self.send is not None:
             send_db = np.array([(prm["reverb_send_db"] or 0.0) for prm in prms]) + s["reverb_send_db"]
             references = np.array([self.send.reference(prm) for prm in prms])
-            gs = common * 10.0 ** ((send_db + np.array([prm["gain_db"] for prm in prms])) / 20.0) * \
+            gs = common * radiated * 10.0 ** ((send_db + np.array([prm["gain_db"] for prm in prms])) / 20.0) * \
                 self._distance_gains(distance, prms, self.send.room_rolloff) * self.send.gain(distance, references) * moving_send
             mode = np.array([prm["occlusion_mode"] == "occlusion" for prm in prms])
             gs = np.where(mode, gs * (open_w + occ_w), gs)
@@ -528,16 +530,21 @@ class FarField:
                          else signals.raised_cosine_at(np.clip(1.0 - (e - end) / fo, 0.0, 1.0)))
         return env
 
-    def _cone(self, v: Voice, te: np.ndarray, rel: np.ndarray, prm: dict) -> np.ndarray:
-        fwd = self.scene.src_fwd
-        if fwd is None:
-            return np.ones(len(te))
-        idx = np.clip(np.searchsorted(self.times, te, side="right") - 1, 0, len(self.times) - 1)
-        f = fwd[idx, v.track]
+    def _cone(self, v: Voice, te: np.ndarray, rel: np.ndarray, prm: dict) -> tuple[np.ndarray, np.ndarray | float]:
+        """Gains of the direct sound and of the reverb send at emission times te."""
+        times, fwd = self.times, self.scene.src_fwd[:, v.track]
+        k = np.clip(np.searchsorted(times, te, side="right") - 1, 0, max(len(times) - 2, 0))
+        f = fwd[k].astype(np.float64)
+        if len(times) > 1:
+            f += (fwd[k + 1] - f) * np.clip((te - times[k]) / (times[k + 1] - times[k]), 0.0, 1.0)[:, None]
         f = f / np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-12)
         to_listener = -rel / np.maximum(np.linalg.norm(rel, axis=1, keepdims=True), 1e-12)
-        return filters.cone_gain(np.einsum("ni,ni->n", f, to_listener), prm["cone_inner_deg"],
-                                 prm["cone_outer_deg"], prm["cone_outer_gain_db"])
+        f_hz, share = signals.sample_bands(prm["sample"])
+        below = directivity.share_below(prm, f_hz * prm["pitch"], share, self.c)
+        towards = directivity.broadband(directivity.beam(prm, np.einsum("ni,ni->n", f, to_listener)), below)
+        if self.send is None or not self.send.by_power:
+            return towards, towards
+        return towards, directivity.broadband(directivity.radiated_gain(prm), below)
 
     def _ground_gain(self, t: np.ndarray, voices: list[Voice], sounds: np.ndarray) -> np.ndarray:
         """What the ground does to the voices' levels (n, B) at times t: worked out at the baked samples."""

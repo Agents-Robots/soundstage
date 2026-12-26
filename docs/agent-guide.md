@@ -98,7 +98,9 @@ Rules of thumb:
   `sync_to_picture=True` on one-shots that must land on their frame (the Doppler during the sound
   stays).
 - A sound that should point somewhere (a horn, a jet nozzle, a loudspeaker): `forward_axis` and
-  `cone_inner_deg` / `cone_outer_deg` / `cone_outer_gain_db`.
+  `cone_inner_deg` / `cone_outer_deg` / `cone_outer_gain_db`. With `cone_size_m`, the width of what the sound comes out
+  of, it gets duller to the side and behind; somebody who talks: 20 / 280 / −28 and 0.175
+  ([directed sounds](spec/tagging.md#directed-sounds)).
 - Doppler too strong or too weak for the story: scene `doppler_factor` (0 = off, 1 = physical), or
   per source `doppler`. A moving source is also louder ahead of itself than behind; scene
   `doppler_level` scales that alone. For a sample that is a recording of a real pass, set `doppler`

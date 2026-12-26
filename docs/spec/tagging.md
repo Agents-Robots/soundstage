@@ -43,6 +43,7 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `cone_inner_deg` | float | 360 | Full angle of the cone with full gain. |
 | `cone_outer_deg` | float | 360 | Full angle beyond which the gain is `cone_outer_gain_db`. |
 | `cone_outer_gain_db` | float | −12.0 | Gain outside the outer cone. |
+| `cone_size_m` | float m \| null | null | Width of what the sound comes out of (a head, a loudspeaker's box). Long waves go around it, so the cone lowers the highs only. Null: all frequencies alike ([below](#directed-sounds)). |
 | `doppler` | float | 1.0 | Multiplies the scene's `doppler_factor` for this source. 0 for a recording of a real pass, whose pitch and level change already. |
 | `air_absorption` | float | 1.0 | Multiplies the scene's `air_absorption`. |
 | `sync_to_picture` | bool | false | One-shots: remove the propagation delay at the trigger, so the onset lands on `frame`. Doppler during playback stays. |
@@ -105,6 +106,26 @@ The bake prints what it found (`touching Floor at 0.5 to 1 m/s`), and the scene 
 one-shot there, with `frame` and `frame_gain_db`. A sound that touches nothing in the shot is left out, with a
 warning that says how close it came. Which contacts are found, how exactly, and what the limits are:
 [model](../../research/models/contacts.md).
+
+## Directed sounds
+
+A voice, a horn, a loudspeaker: `forward_axis` says which way it faces, the cone how much is lost to the side and behind.
+With `cone_size_m`, it gets duller instead of only quieter, because bass goes around things that are small against its
+wavelength ([model](../../research/models/directivity.md)):
+
+```python
+tag.add_sound(head, "voice.wav", forward_axis="-Y",
+              cone_inner_deg=20, cone_outer_deg=280, cone_outer_gain_db=-28, cone_size_m=0.175)
+```
+
+These are the values for somebody who talks, from a measurement of 15 people
+([E29](../../research/experiments/E29-directivity.md)). For other things measure the object: the width of the loudspeaker's box,
+of the horn's mouth. The outside level can then be low, −20 to −30 dB, since it holds for the highs only.
+
+- Leave the size out for jets and rockets: their lows are the most directed part. Give intake and exhaust a sound each
+  ([worked example](../race-film.md)).
+- A room hears a sound that turns away: the [reverb](signal-model.md#reverb-send) gets what goes in all directions together, so the voice moves
+  from the person into the room.
 
 ## Volume and pitch that change
 

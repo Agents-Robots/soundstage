@@ -269,7 +269,7 @@ examples/showcase/
 - Vehicles keep their speed and engines do not rev up, and repeated events (footsteps, hits) alternate between
   numbered samples by hand: the engine had neither animated pitch nor variation when the scenes were made
   (today `pitch_prop`, `variants` and `mode="contact"` do this).
-- A cone changes the level of all frequencies alike.
+- The cones of these scenes change the level of all frequencies alike (none has a `cone_size_m`).
 - The output is stereo: no height, and front and back differ only by the rear cue.
 - A one-shot with `sync_to_picture` must be received before the next camera cut.
 

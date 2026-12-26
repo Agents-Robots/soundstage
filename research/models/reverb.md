@@ -43,8 +43,11 @@ transitions at 100 Hz ([E12](../experiments/E12-reverb.md)).
 shadow and the rear gain are not), with the gain
 
 ```
-send = gain · reverb_send_db(source) · reverb_send_db(scene) · g_dist(d; distance model, ref, max, room_rolloff) · p(d) · b(d) · cone
+send = gain · reverb_send_db(source) · reverb_send_db(scene) · g_dist(d; distance model, ref, max, room_rolloff) · p(d) · b(d) · Γ
 ```
+
+`Γ` is the mean of the source's [cone](directivity.md) over all directions, a shelf for a source with a size; the older laws take the
+cone's gain towards the listener.
 
 **Power of the source** (`p`, ADR 0017). In a room, the level of the reverberation follows from the
 sound power of the source, and that of the direct sound from the same power and the distance. Both
@@ -128,7 +131,7 @@ R    = c T / ln(1000)                                 (scene reverb_radius_m)
 
 The reverberant energy of sources spread evenly over a plane then grows by the log of the area's
 radius, as the direct sound's does (+6.8 dB from 100 m to 10 km in the city preset, against +4.0 dB
-direct). `reverb_send_law = "efx"` drops `b` as well as `p`, `"revised"` only `p`. Beds send only with an explicit `reverb_send_db`.
+direct). `reverb_send_law = "efx"` drops `b` as well as `p`, `"revised"` only `p`; both take the cone towards the listener for `Γ`. Beds send only with an explicit `reverb_send_db`.
 Occlusion affects the send only in `occlusion` mode ([occlusion](occlusion.md)).
 
 **Bus.** All sends are summed and convolved once per chunk with the stereo IR (FFT overlap-add);

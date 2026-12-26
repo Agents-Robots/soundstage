@@ -46,9 +46,10 @@ SOUND = {
     "changes": Section("Changes over Time", ("gain_prop", "pitch_prop")),
     "distance": Section("Distance and Direction", (
         "distance_model", "rolloff", "max_distance", "offset", "cone_inner_deg", "cone_outer_deg", "cone_outer_gain_db",
-        "forward_axis"),
+        "cone_size_m", "forward_axis"),
         {"rolloff": ("distance_model", lambda v: v != "none"), "max_distance": ("distance_model", lambda v: v != "none"),
-         "cone_outer_gain_db": ("cone_inner_deg", _directed), "forward_axis": ("cone_inner_deg", _directed)}),
+         "cone_outer_gain_db": ("cone_inner_deg", _directed), "cone_size_m": ("cone_inner_deg", _directed),
+         "forward_axis": ("cone_inner_deg", _directed)}),
     "surroundings": Section("Motion, Obstacles, Echo", (
         "doppler", "air_absorption", "occlusion", "occlusion_mode", "occlusion_radius", "ground_reflection",
         "reverb_send_db"),

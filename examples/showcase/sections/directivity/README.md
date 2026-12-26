@@ -99,8 +99,8 @@ formula at the angle taken from the baked positions.
 
 ## Limits
 
-A cone lowers all frequencies alike: real sources are more directional at high frequencies. The
-change of timbre here comes from two sounds with two cones.
+The cones here lower all frequencies alike. That a source gets duller when it faces away (`cone_size_m`) is not
+shown: a jet's lows are its most directional part. The change of timbre comes from two sounds with two cones.
 
 ## Needs ears
 
