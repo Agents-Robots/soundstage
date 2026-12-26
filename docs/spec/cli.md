@@ -19,6 +19,13 @@ Blender's own output is shown when a run fails without a reason of the script's.
 work when run that way directly: they mark their lines with `[soundstage]`, `[soundstage.detail]`
 and `[soundstage.progress]`.
 
+`-y` lets the scripts and Python drivers inside the .blend run, which many rigs need. For a file from a
+stranger, `--no-scripts` starts Blender with `-Y` instead: they do not run.
+
+The progress is one line that is written over, and only on a terminal. For a program that runs
+SoundStage and shows the progress itself, the environment variable `SOUNDSTAGE_PROGRESS=1` prints each
+step as a line of its own, `progress: <text>`.
+
 `--run SCRIPT.py` (repeatable) runs a script inside Blender before scanning or baking, in the same
 session; nothing is saved to the .blend. This is how tags are applied to an existing animation
 without modifying it, and how scenes built from scripts are rebuilt (NFR-1). A script may end in
@@ -31,7 +38,8 @@ soundstage make <file.blend>
     [-o <output>]            .wav, .flac, .mp3 or .ogg (default: the .blend's name with .wav, next to it)
     [--loudness LUFS|off]    loudness of the result (default -16); off: the level as it comes from the scene
     [--set KEY=VALUE ...]    scene settings, for example reverb=forest
-    [--frames A-B] [--scene NAME] [--run SCRIPT.py ...] [--skip-invalid] [--blender PATH] [--verbose]    as for bake
+    [--frames A-B] [--scene NAME] [--run SCRIPT.py ...] [--skip-invalid] [--copy-of FILE]                as for bake
+    [--blender PATH] [--no-scripts] [--verbose]
     [--stems] [--pcm24] [--strict]                                                                       as for render
     [--plot]                 also draw distance, level, side, delay and pitch over the shot
 ```
@@ -81,7 +89,7 @@ Hints:
 |---|---|
 | a speaker plays its sound once and is silent for the rest of the shot | its only sound starts with the shot and ends more than 1 s before it |
 | a speaker is hidden in renders and heard all the same | – |
-| sound strips in the video sequencer are not in this mix | the scene has unmuted ones |
+| sound strips in the video sequencer are not in this mix | the scene has unmuted ones, other than its own mix (custom property `soundstage_mix` on the strip) |
 | *n* of *m* sources will hardly be heard | their peak is more than 40 dB below the loudest source's |
 | the reverb is louder than the direct sound | by more than 10 dB (`--report`, `make`); names the `reverb_send_db` that makes them equal |
 | the mix is quiet | below −35 LUFS, or a peak below −50 dBFS where there is no loudness; not after normalization |
@@ -148,6 +156,7 @@ soundstage bake <file.blend> --out <dir>
     [--run SCRIPT.py ...]    tagging or generator scripts to run first
     [--set KEY=VALUE ...]    scene settings for this bake; they win over the scene's own
     [--skip-invalid]         drop invalid tags with a warning instead of failing
+    [--copy-of FILE]         the .blend that this one is a copy of
     [--blender PATH] [--verbose]
     [--scene NAME]           default: the file's active scene
 ```
@@ -160,6 +169,11 @@ without sounds gives an empty scene file and a warning. The bake-time scene sett
 `occluder_min_size`, `instance_limit`) come from `scene["sfx_settings"]`, which a `--run` script can
 set; `--set`, `--substeps` and `--pad` override them. All other settings given with `--set` go into
 the scene file, as the defaults of its renders.
+
+`--copy-of` is for a copy that was saved elsewhere, for example to bake a session with unsaved changes:
+`//` in sounds and scene settings stands for the original's folder, and the scene file names the
+original as its `blend_file`. (Blender adapts its own paths, such as a speaker's sound, when it saves the
+copy.)
 
 `--scene` (bake and scan) makes the named scene the context scene before the `--run` scripts run,
 so scripts that use `bpy.context.scene` see it too; the manifest records it as `scene`.

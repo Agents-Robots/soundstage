@@ -15,6 +15,7 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 |---|---|---|---|
 | `sample` | str | required | Path to the sample, in [any format that Blender reads](cli.md#sound-files). `//` prefix = relative to the .blend; a bare relative path resolves against the scene's `samples_root`. |
 | `id` | str | `"<object name>:<index>"` | Stable source id: used in reports, solo/mute, and as random seed. Set it explicitly when object names are not stable. |
+| `muted` | bool | false | true: the sound is not in the mix. |
 | `mode` | `"loop"` \| `"once"` | `"loop"` | Loop the sample, or play it once. |
 | `frame` | float \| [float] \| null | null | Once: trigger frame, or a list of trigger frames (required). Loop: start frame; null = running since before the shot. Fractional frames allowed. |
 | `end_frame` | float \| null | null | Loop only: the fade-out starts at this frame and ends `fade_out` later; null = runs to the end. |
@@ -114,7 +115,7 @@ speaker is added), so the speaker plays its sound once at each strip's start. Th
 | attenuation | `rolloff` |
 | scene → Audio → distance model | `distance_model` (inverse, linear, exponent, none; clamped or not alike) |
 | cone inner / outer angle, outer cone volume | `cone_inner_deg` / `cone_outer_deg`, `cone_outer_gain_db` |
-| mute | skipped |
+| mute | skipped, unless the custom property `sfx_muted` is false |
 
 The speaker's −Z axis is its forward axis, as in Blender.
 
@@ -133,7 +134,9 @@ suggestion.
 Skipped with a warning: a speaker without a sound; one without a strip that is neither a loop nor
 has `sfx_frame`. Not used, with a warning: `volume_min` and `volume_max`, repeat and scale of a
 strip, and animation of volume and pitch (the value at the file's current frame applies throughout).
-A speaker that is hidden in renders is heard; muting leaves it out.
+A speaker that is hidden in renders is heard; muting leaves it out. Where Blender plays the finished
+mix, its own rendition of the speakers must be silent: a speaker with `sfx_muted` = false is in the mix
+although it is muted in Blender (the [extension](extension.md#the-mix-in-the-sequencer) sets that).
 
 ## Tags inside instances
 

@@ -45,6 +45,7 @@ REVERB_SEND_LAWS = ("revised", "efx")
 SOURCE_KEYS: dict[str, Field] = {
     "sample": Field("str", REQUIRED),
     "id": Field("str", None, nullable=True),
+    "muted": Field("bool", False),
     "mode": Field("choice", "loop", choices=("loop", "once")),
     "frame": Field("frames", None, nullable=True),  # one-shots: a frame or a list of frames
     "end_frame": Field("float", None, nullable=True),

@@ -39,3 +39,11 @@ def test_progress_only_on_a_terminal(monkeypatch):
         line.clear()
         assert ("rendering 50 %" in stream.getvalue()) == shown
         assert not shown or stream.getvalue().endswith(" \r")  # blank, and back at its start
+
+
+def test_progress_as_lines_for_another_program(monkeypatch, capsys):
+    monkeypatch.setenv(console.PROGRESS_VARIABLE, "1")
+    line = console.Progress()
+    line.update("  50 %, about 3 s to go")
+    line.clear()
+    assert capsys.readouterr().out == "progress: 50 %, about 3 s to go\n"

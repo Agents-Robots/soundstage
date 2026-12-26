@@ -181,11 +181,12 @@ def summary(out: Path, result, master: dict, processing: dict) -> str:
 
 
 def make(blend: Path, output: Path | None, bake_args: list[str], *, loudness: float | None,
-         blender: str | None = None, verbose: bool = False, plot: bool = False, **job) -> int:
+         blender: str | None = None, scripts: bool = True, verbose: bool = False, plot: bool = False, **job) -> int:
     """From a .blend to a finished sound file: bake into the work folder, render, set the loudness.
 
     ``bake_args`` are for ``blender/bake.py``; ``loudness`` None keeps the scene's own level, below
-    ``MAKE_DBTP`` in any case; ``job``: further fields of ``Job``."""
+    ``MAKE_DBTP`` in any case; ``scripts``: whether the .blend's own may run; ``job``: further fields of
+    ``Job``."""
     from soundstage.engine import mix
     from soundstage.launch import Said, bake, check_blend
 
@@ -203,7 +204,7 @@ def make(blend: Path, output: Path | None, bake_args: list[str], *, loudness: fl
     if output is None and out.exists() and not (folder / "report.json").exists():  # perhaps a sound of the scene
         show("error", f"{out} exists, and is not from an earlier 'soundstage make': name the output with -o")
         return 1
-    if bake(blend, folder, ["--need-sounds", *bake_args], blender, verbose=verbose, said=said):
+    if bake(blend, folder, ["--need-sounds", *bake_args], blender, scripts=scripts, verbose=verbose, said=said):
         return 1
     return produce(Job(folder / "scene.json", out, normalize=loudness, limit=MAKE_DBTP,
                        louder=f"--loudness {MAKE_LUFS:g}", report=folder / "report.json",

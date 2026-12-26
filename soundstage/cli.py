@@ -72,7 +72,7 @@ def scan(a: argparse.Namespace, out: Path) -> int:
     args += ["--scene", a.scene_name] if a.scene_name else []
     for r in a.run:
         args += ["--run", str(Path(r).resolve())]
-    if run_blender("scan.py", a.blend, args, a.blender, verbose=a.verbose):
+    if run_blender("scan.py", a.blend, args, a.blender, scripts=not a.no_scripts, verbose=a.verbose):
         return 1
     s = json.loads(out.read_text(encoding="utf-8"))
     print(f"\n{s['blend_file']}  scene {s['scene']}: frames {s['frame_start']}-{s['frame_end']} "
@@ -107,6 +107,7 @@ def bake_args(a: argparse.Namespace) -> list[str]:
     args = ["--frames", a.frames] if a.frames else []
     args += ["--scene", a.scene_name] if a.scene_name else []
     args += ["--skip-invalid"] if a.skip_invalid else []
+    args += ["--copy-of", str(Path(a.copy_of).resolve())] if a.copy_of else []
     for r in a.run:
         args += ["--run", str(Path(r).resolve())]
     for s in a.set:
@@ -118,13 +119,13 @@ def cmd_bake(a: argparse.Namespace) -> int:
     args = bake_args(a)
     args += ["--substeps", str(a.substeps)] if a.substeps else []
     args += ["--pad", str(a.pad)] if a.pad is not None else []
-    return bake(a.blend, Path(a.out), args, a.blender, verbose=a.verbose)
+    return bake(a.blend, Path(a.out), args, a.blender, scripts=not a.no_scripts, verbose=a.verbose)
 
 
 def cmd_make(a: argparse.Namespace) -> int:
     return produce.make(Path(a.blend), Path(a.output) if a.output else None, bake_args(a), loudness=a.loudness,
-                        blender=a.blender, verbose=a.verbose, plot=a.plot, stems=a.stems, pcm24=a.pcm24,
-                        strict=a.strict)
+                        blender=a.blender, scripts=not a.no_scripts, verbose=a.verbose, plot=a.plot, stems=a.stems,
+                        pcm24=a.pcm24, strict=a.strict)
 
 
 def cmd_inspect(a: argparse.Namespace) -> int:
@@ -273,11 +274,15 @@ def build_parser() -> argparse.ArgumentParser:
     in_blender.add_argument("--scene", dest="scene_name", help="scene name (default: the file's active scene)")
     in_blender.add_argument("--blender", metavar="PATH",
                             help="Blender program (default: SOUNDSTAGE_BLENDER, then PATH, then the usual folders)")
+    in_blender.add_argument("--no-scripts", action="store_true",
+                            help="do not run the scripts and Python drivers inside the .blend (one from a stranger)")
     in_blender.add_argument("--verbose", action="store_true", help="also print counts and timings of the steps in Blender")
     for_bake = argparse.ArgumentParser(add_help=False)
     for_bake.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                           help="scene setting, for example reverb=forest")
     for_bake.add_argument("--skip-invalid", action="store_true", help="drop sounds with errors instead of stopping")
+    for_bake.add_argument("--copy-of", metavar="FILE",
+                          help="the .blend that this one is a copy of; // in sounds and settings stands for its folder")
     writes = argparse.ArgumentParser(add_help=False)
     writes.add_argument("--stems", action="store_true", help="also write <output>_stem_<group> files (and _stem_reverb)")
     writes.add_argument("--pcm24", action="store_true", help="24-bit PCM instead of 32-bit float in a WAV")

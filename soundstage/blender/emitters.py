@@ -138,6 +138,11 @@ def speaker_properties(obj) -> tuple[dict, list[str]]:
     return entry, problems
 
 
+def speaker_muted(obj) -> bool:
+    """Whether a speaker is left out of the mix: Blender's own mute, unless ``sfx_muted`` says otherwise."""
+    return bool(speaker_properties(obj)[0].get("muted", obj.data.muted))
+
+
 def strip_frames(obj) -> tuple[list[float], bool]:
     """Start frames of a speaker's unmuted NLA sound strips, and whether a strip repeats or is stretched."""
     strips = [s for track in (obj.animation_data.nla_tracks if obj.animation_data else ()) if not track.mute
@@ -145,15 +150,37 @@ def strip_frames(obj) -> tuple[list[float], bool]:
     return sorted(float(s.frame_start) for s in strips), any(s.repeat != 1.0 or abs(s.scale - 1.0) > 1e-3 for s in strips)
 
 
+def speaker_data(obj, scene) -> dict:
+    """The tag keys that Blender's own fields of a Speaker object stand for, without its sound and times."""
+    spk = obj.data
+    unlimited = spk.distance_max >= 1e30
+    model = DISTANCE_MODELS.get(scene.audio_distance_model, "inverse_clamped")
+    if model == "linear_clamped" and unlimited:
+        model = "inverse_clamped"
+    ref = max(float(spk.distance_reference), 1e-3)
+    return {
+        "gain_db": round(20 * math.log10(max(spk.volume, 1e-6)), 3),
+        "pitch": float(spk.pitch),
+        "ref_distance": ref,
+        "rolloff": float(spk.attenuation),
+        "distance_model": model,
+        "cone_inner_deg": float(spk.cone_angle_inner),
+        "cone_outer_deg": float(spk.cone_angle_outer),
+        "cone_outer_gain_db": round(20 * math.log10(max(spk.cone_volume_outer, 1e-6)), 3),
+        "forward_axis": "-Z",
+        **({} if unlimited else {"max_distance": max(float(spk.distance_max), ref)}),
+    }
+
+
 def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], list[str]]:
     """Tag entry for a Speaker object (None if it plays nothing), the problems of its custom properties,
     and warnings."""
     spk, warnings = obj.data, []
-    if spk.muted:
+    overrides, problems = speaker_properties(obj)
+    if overrides.get("muted", spk.muted):
         return None, [], warnings
     if spk.sound is None:
         return None, [], [f"speaker {obj.name} has no sound (choose one in its Object Data properties), skipped"]
-    overrides, problems = speaker_properties(obj)
     frames, stretched = strip_frames(obj)
     looped = overrides.get("mode") == "loop"
     if not frames and not looped and "frame" not in overrides:
@@ -166,25 +193,8 @@ def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], 
         path.write_bytes(sound.packed_file.data)
     else:
         path = Path(bpy.path.abspath(sound.filepath))
-    model = DISTANCE_MODELS.get(scene.audio_distance_model, "inverse_clamped")
-    entry = {
-        "sample": str(path),
-        "mode": "once",
-        "frame": frames or None,
-        "gain_db": round(20 * math.log10(max(spk.volume, 1e-6)), 3),
-        "pitch": float(spk.pitch),
-        "ref_distance": max(float(spk.distance_reference), 1e-3),
-        "rolloff": float(spk.attenuation),
-        "distance_model": model,
-        "cone_inner_deg": float(spk.cone_angle_inner),
-        "cone_outer_deg": float(spk.cone_angle_outer),
-        "cone_outer_gain_db": round(20 * math.log10(max(spk.cone_volume_outer, 1e-6)), 3),
-        "forward_axis": "-Z",
-    }
-    if spk.distance_max < 1e30:
-        entry["max_distance"] = max(float(spk.distance_max), entry["ref_distance"])
-    elif model == "linear_clamped":
-        entry["distance_model"] = "inverse_clamped"
+    entry = {"sample": str(path), "mode": "once", "frame": frames or None, **speaker_data(obj, scene)}
+    if "max_distance" not in entry and scene.audio_distance_model.startswith("LINEAR"):
         warnings.append(f"speaker {obj.name}: linear distance model without a maximum distance; inverse used")
     if looped:  # Blender puts the strip of a new speaker at the current frame: at the start, it means "always"
         later = frames and frames[0] > scene.frame_start

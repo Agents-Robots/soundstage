@@ -18,6 +18,8 @@ from soundstage.blender import emitters, samples, schema, tag, util
 from soundstage.blender.tracks import Shot
 from soundstage.blender.util import log
 
+MIX_PROP = "soundstage_mix"
+"""Custom property of the sequencer strip that holds the scene's own mix (the Blender extension sets it)."""
 ENDS_EARLY_S = 1.0
 """Silence after a speaker's only sound that is worth a hint."""
 
@@ -41,22 +43,24 @@ def read_settings(scene, changes: list[str]) -> dict:
     return schema.resolve_settings(settings)
 
 
-def resolve_sample_path(sample: str, samples_root: str) -> str:
+def resolve_sample_path(sample: str, samples_root: str, base: str | None = None) -> str:
+    """The absolute path of a tag's sound file; ``base`` is the folder that ``//`` stands for (default: the
+    .blend's)."""
     if sample.startswith("//"):
-        return os.path.normpath(bpy.path.abspath(sample))
+        return os.path.normpath(bpy.path.abspath(sample, start=base))
     if os.path.isabs(sample):
         return os.path.normpath(sample)
-    return os.path.normpath(os.path.join(bpy.path.abspath(samples_root), sample))
+    return os.path.normpath(os.path.join(bpy.path.abspath(samples_root, start=base), sample))
 
 
-def resolve_reverb(reverb: str | None, samples_root: str) -> str | None:
+def resolve_reverb(reverb: str | None, samples_root: str, base: str | None = None) -> str | None:
     """The reverb setting with an impulse-response file as an absolute path: relative to the .blend
     (``//``), to the current folder or to ``samples_root``. Exits if there is no such file."""
     if reverb is None or not presets.is_file(reverb):
         return reverb
     path = os.path.expanduser(reverb)
     here = not path.startswith("//") and os.path.isfile(path)
-    path = os.path.abspath(path) if here else resolve_sample_path(path, samples_root)
+    path = os.path.abspath(path) if here else resolve_sample_path(path, samples_root, base)
     if not os.path.isfile(path):
         raise SystemExit(f"scene settings: reverb: impulse response not found: {path}")
     return path
@@ -81,9 +85,10 @@ def find_sample(path: str, sound_dir: Path) -> tuple[str | None, str | None]:
 
 
 def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_range: tuple[int, int],
-                    scale: float) -> tuple[list[dict], list[emitters.Emitter], list[str]]:
-    """Validated, resolved sources with their emitters, and warnings. Exits listing all fatal errors,
-    which with ``skip_invalid`` are warnings and cost only their source."""
+                    scale: float, base: str | None = None) -> tuple[list[dict], list[emitters.Emitter], list[str]]:
+    """Validated, resolved sources with their emitters, and warnings; muted ones are left out. Exits listing
+    all fatal errors, which with ``skip_invalid`` are warnings and cost only their source. ``base``: see
+    ``resolve_sample_path``."""
     found, warnings = emitters.tagged_objects(scene), []
     if settings["read_speakers"]:
         speakers, w = emitters.speakers(scene, out / "sounds")
@@ -103,7 +108,9 @@ def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_
                 faults.extend(f"{where}: {m}" for m in problems)
                 continue
             source = schema.resolve_source(entry, default_id=f"{em.label}:{index}")
-            given = resolve_sample_path(source["sample"], settings["samples_root"])
+            if source["muted"]:
+                continue
+            given = resolve_sample_path(source["sample"], settings["samples_root"], base)
             source["sample"], problem = find_sample(given, out / "sounds")
             if problem is None and source["sample"] != given and given not in converted:
                 converted.add(given)
@@ -122,14 +129,15 @@ def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_
 
 
 def sequencer_sounds(scene) -> int:
-    """Sound strips in the video sequencer that are heard there."""
+    """Sound strips in the video sequencer that are heard there, other than an earlier mix of the scene."""
     editor = scene.sequence_editor
     strips = () if editor is None else getattr(editor, "strips_all", None) or getattr(editor, "sequences_all", ())
-    return sum(s.type == "SOUND" and not s.mute for s in strips)
+    return sum(s.type == "SOUND" and not s.mute and not s.get(MIX_PROP) for s in strips)
 
 
 def has_sounds(scene) -> bool:
-    return any(o.get(tag.PROP) or (o.type == "SPEAKER" and o.data.sound and not o.data.muted) for o in scene.objects)
+    return any(any(not e.get("muted") for e in tag.get_sounds(o))
+               or (o.type == "SPEAKER" and o.data.sound and not emitters.speaker_muted(o)) for o in scene.objects)
 
 
 def nothing_to_hear(scene, read_speakers: bool) -> str:
@@ -139,11 +147,16 @@ def nothing_to_hear(scene, read_speakers: bool) -> str:
         return f"no sounds in scene {scene.name!r}, but in {', '.join(others)}: choose it with --scene"
     if not read_speakers and any(o.type == "SPEAKER" for o in scene.objects):
         return "no sounds: the scene setting read_speakers is off, and no object has a sound tag"
+    view = emitters.view_layer_objects(scene)
     silent = [o for o in scene.objects if o.type == "SPEAKER" and o.data.sound]
     if silent:
-        why = "are muted (Object Data properties)" if all(o.data.muted for o in silent) else \
+        why = "are muted (Object Data properties)" if all(emitters.speaker_muted(o) for o in silent) else \
             "are muted, have no strip in the NLA editor or lie in collections excluded from the view layer"
         return f"no sounds in this scene: its speakers {why}"
+    if any(tag.get_sounds(o) for o in view):
+        return "no sounds in this scene: all of its sounds are muted"
+    if any(tag.get_sounds(o) for o in scene.objects):
+        return "no sounds in this scene: the objects with sounds lie in collections excluded from the view layer"
     strips = ("; the sound strips in the video sequencer have no place in the scene and are not read"
               if sequencer_sounds(scene) else "")
     return ("no sounds in this scene: add a speaker where a sound comes from (Add > Speaker) and choose its sound "

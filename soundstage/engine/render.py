@@ -53,7 +53,7 @@ def matches(source: Source, pattern: str) -> bool:
 
 
 def select(sources: list[Source], solo: list[str], mute: list[str]) -> list[Source]:
-    out = [s for s in sources if not solo or any(matches(s, p) for p in solo)]
+    out = [s for s in sources if not s.params["muted"] and (not solo or any(matches(s, p) for p in solo))]
     return [s for s in out if not any(matches(s, p) for p in mute)]
 
 

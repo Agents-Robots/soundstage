@@ -3,6 +3,7 @@ only."""
 
 from __future__ import annotations
 
+import os
 import sys
 import unicodedata
 
@@ -12,14 +13,22 @@ def show(kind: str, text: str) -> None:
     print(f"{kind}: {text}", file=sys.stderr, flush=True)
 
 
+PROGRESS_VARIABLE = "SOUNDSTAGE_PROGRESS"
+"""Environment variable: set, every step of the progress is a line of its own that starts with
+``PROGRESS_MARK``, for a program that runs the command line and shows the progress itself."""
+PROGRESS_MARK = "progress: "
+
+
 class Progress:
-    """A line that is written over on a terminal; elsewhere nothing."""
+    """A line that is written over on a terminal; elsewhere nothing, unless ``PROGRESS_VARIABLE`` asks for it."""
 
     def __init__(self):
         self.shown = 0
 
     def update(self, text: str) -> None:
-        if sys.stdout.isatty():
+        if os.environ.get(PROGRESS_VARIABLE):
+            print(PROGRESS_MARK + text.strip(), flush=True)
+        elif sys.stdout.isatty():
             print("\r" + text.ljust(self.shown), end="", flush=True)
             self.shown = len(text)
 

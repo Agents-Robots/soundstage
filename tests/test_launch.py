@@ -55,6 +55,29 @@ def test_an_error_without_a_reason_shows_the_traceback(run, capsys):
     assert "Blender stopped with code 1" in err and "KeyError: 'broken'" in err
 
 
+def test_scripts_in_the_blend_run_unless_forbidden(tmp_path, monkeypatch):
+    started = []
+
+    class Popen:
+        returncode, stdout = 0, ()
+
+        def __init__(self, cmd, **options):
+            started.append(cmd)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(launch.subprocess, "Popen", Popen)
+    blend = tmp_path / "shot.blend"
+    blend.touch()
+    for scripts in (True, False):
+        launch.run_blender("bake.py", blend, [], sys.executable, scripts=scripts)
+    assert ["-y" in cmd for cmd in started] == [True, False] and ["-Y" in cmd for cmd in started] == [False, True]
+
+
 def test_a_missing_file_and_a_folder_are_named(tmp_path, capsys):
     assert launch.run_blender("bake.py", str(tmp_path / "no.blend"), [], sys.executable) == 1
     assert "no.blend not found" in capsys.readouterr().err

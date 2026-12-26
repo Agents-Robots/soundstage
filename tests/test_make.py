@@ -175,6 +175,12 @@ s.sequence_editor.strips.new_sound('music', {hum!r}, 1, 1)
 @pytest.mark.parametrize("lines, message", [
     ("", "no sounds in this scene: add a speaker"),
     ("speaker('Fan', SOUND).data.muted = True", "its speakers are muted (Object Data"),
+    ("e = bpy.data.objects.new('E', None)\ns.collection.objects.link(e)\n"
+     "e['sfx'] = [{'sample': SOUND, 'muted': True}]", "all of its sounds are muted"),
+    ("o = speaker('Fan', SOUND)\nc = bpy.data.collections.new('Off')\ns.collection.children.link(c)\n"
+     "o.users_collection[0].objects.unlink(o)\nc.objects.link(o)\n"
+     "bpy.context.view_layer.layer_collection.children['Off'].exclude = True",
+     "in collections excluded from the view layer"),
     ("speaker('Fan', SOUND).animation_data_clear()", "have no strip in the NLA editor"),
     ("s.sequence_editor_create()\ns.sequence_editor.strips.new_sound('m', SOUND, 1, 1)", "video sequencer have no place"),
     ("speaker('Fan', SOUND)\ns.camera = None\nbpy.data.objects.remove(cam)", "has no camera"),
@@ -184,6 +190,63 @@ def test_a_scene_that_cannot_be_heard_says_what_to_do(shot, hum, tmp_path, capsy
     assert main(["make", str(blend)]) == 1
     assert message in capsys.readouterr().err
     assert not (tmp_path / "shot.wav").exists()
+
+
+def test_what_is_muted_is_not_in_the_mix(shot, hum, tmp_path, capsys):
+    """``sfx_muted`` counts more than Blender's own mute; the scene's own mix in the sequencer is no sound of it."""
+    blend = shot(f"""
+speaker('Heard', {hum!r}, sfx_loop=True, sfx_muted=False).data.muted = True
+speaker('Left out', {hum!r}, sfx_loop=True, sfx_muted=True)
+speaker('Off', {hum!r}, sfx_loop=True).data.muted = True
+e = bpy.data.objects.new("Tagged", None)
+s.collection.objects.link(e)
+e["sfx"] = [{{"sample": {hum!r}, "muted": True}}, {{"sample": {hum!r}}}]
+strip = s.sequence_editor_create().strips.new_sound("SoundStage", {hum!r}, 1, 1)
+strip["soundstage_mix"] = True
+""")
+    assert main(["make", str(blend)]) == 0
+    assert "sequencer" not in capsys.readouterr().err
+    scene = tmp_path / "shot.wav.soundstage" / "scene.json"
+    assert [s["id"] for s in json.loads(scene.read_text())["sources"]] == ["Tagged:1", "Heard:speaker"]
+    # a scene file may hold muted sources too, for example one written by another program
+    data = json.loads(scene.read_text())
+    data["sources"][0]["muted"] = True
+    scene.write_text(json.dumps(data))
+    assert main(["render", str(scene), "-o", str(tmp_path / "again.wav"), "--report", "--normalize", "-16"]) == 0
+    assert [s["id"] for s in json.loads((tmp_path / "again.report.json").read_text())["sources"]] == ["Heard:speaker"]
+
+
+def test_a_copy_reads_the_paths_of_its_original(shot, hum, tmp_path, capsys):
+    """What the extension does to bake a session: the copy lies elsewhere, ``//`` means the original's folder."""
+    folder = tmp_path / "film"
+    folder.mkdir()
+    os.replace(hum, folder / "hum.wav")
+    original = shot(f"""
+e = bpy.data.objects.new("Tagged", None)
+s.collection.objects.link(e)
+e["sfx"] = [{{"sample": "//hum.wav"}}]
+save({str(folder / 'shot.blend')!r})
+bpy.ops.wm.save_as_mainfile(filepath={str(tmp_path / 'copy.blend')!r}, copy=True)
+""", "other").parent / "film" / "shot.blend"
+    args = ["make", str(tmp_path / "copy.blend"), "-o", str(tmp_path / "out.wav")]
+    assert main(args) == 1
+    assert "hum.wav" in capsys.readouterr().err
+    assert main([*args, "--copy-of", str(original)]) == 0
+    data = manifest(tmp_path / "out.wav.soundstage")
+    assert data["sources"][0]["sample"] == str(folder / "hum.wav") and data["blend_file"] == str(original)
+
+
+def test_scripts_inside_the_file(shot, hum, tmp_path, capsys):
+    """Drivers and registered text blocks run, unless ``--no-scripts``."""
+    blend = shot(f"""
+o = speaker("Fan", {hum!r}, sfx_loop=True)
+t = bpy.data.texts.new("start.py")
+t.write("import bpy\\nbpy.data.objects['Fan'].name = 'Renamed'")
+t.use_module = True
+""")
+    for option, name in (([], "Renamed"), (["--no-scripts"], "Fan")):
+        assert main(["make", str(blend), *option]) == 0
+        assert manifest(tmp_path / "shot.wav.soundstage")["sources"][0]["id"] == f"{name}:speaker"
 
 
 def test_formats_the_engine_does_not_read_are_converted(shot, hum, tmp_path, capsys):

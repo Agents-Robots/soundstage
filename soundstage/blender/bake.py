@@ -5,7 +5,7 @@ Run headless (or through ``soundstage bake``)::
     blender -b shot.blend --factory-startup -y --python-exit-code 1 \
         --python soundstage/blender/bake.py -- --out audio/bake/shot1 \
         [--frames A-B] [--substeps N] [--pad SECONDS] [--run tag_script.py ...] [--set KEY=VALUE ...] \
-        [--skip-invalid]
+        [--skip-invalid] [--copy-of ORIGINAL.blend]
 
 Steps: run tagging scripts (``--run``, not saved to the .blend), read the settings and the sources with
 their sound files (collect.py), step through frames and sub-frames over the shot plus padding, note the
@@ -67,6 +67,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--scene", help="scene name (default: the active scene)")
     p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="scene setting for this bake")
     p.add_argument("--skip-invalid", action="store_true", help="drop invalid tags instead of failing")
+    p.add_argument("--copy-of", metavar="FILE", help="the .blend that this one is a copy of: // in sounds and settings "
+                   "is its folder, and the scene file names it")
     p.add_argument("--need-sounds", action="store_true", help="fail on a scene without sounds")
     return p.parse_args(argv)
 
@@ -117,7 +119,9 @@ def bake(args: argparse.Namespace) -> None:
     if args.pad is not None:
         settings["pad_seconds"] = args.pad
     shot, out = shot_of(scene, args.frames, settings), Path(args.out).resolve()
-    settings["reverb"] = collect.resolve_reverb(settings["reverb"], settings["samples_root"])
+    blend = args.copy_of or bpy.data.filepath
+    base = str(Path(blend).parent) if blend else None
+    settings["reverb"] = collect.resolve_reverb(settings["reverb"], settings["samples_root"], base)
     collect.check_listener(scene, settings["listener"])
 
     warnings = []
@@ -128,7 +132,7 @@ def bake(args: argparse.Namespace) -> None:
             warnings.append(message)
 
     sources, owners, doubts = collect.collect_sources(scene, settings, args.skip_invalid, out, (shot.start, shot.end),
-                                                      shot.scale)
+                                                      shot.scale, base)
     for w in doubts:
         warn(w)
     if not sources:
@@ -159,7 +163,7 @@ def bake(args: argparse.Namespace) -> None:
         "version": VERSION,
         "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "generator": {"tool": "soundstage.blender.bake", "blender_version": util.blender_version()},
-        "blend_file": bpy.data.filepath,
+        "blend_file": blend,
         "scene": scene.name,
         "time": {
             "fps": scene.render.fps,

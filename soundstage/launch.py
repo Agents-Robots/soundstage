@@ -77,8 +77,8 @@ def check_blend(blend: str | Path) -> bool:
     return False
 
 
-def bake(blend: str | Path, folder: Path, args: list[str], blender: str | None, *, verbose: bool = False,
-         said: Said | None = None) -> int:
+def bake(blend: str | Path, folder: Path, args: list[str], blender: str | None, *, scripts: bool = True,
+         verbose: bool = False, said: Said | None = None) -> int:
     """Bake a .blend into ``folder``. Returns 0, or 1 after saying why: also when Blender ends well without
     a new scene file, because a script quit it."""
     scene = folder.resolve() / "scene.json"
@@ -87,7 +87,8 @@ def bake(blend: str | Path, folder: Path, args: list[str], blender: str | None, 
         return scene.stat().st_mtime_ns if scene.is_file() else None
 
     before = written()
-    if run_blender("bake.py", blend, ["--out", str(folder.resolve()), *args], blender, verbose=verbose, said=said):
+    if run_blender("bake.py", blend, ["--out", str(folder.resolve()), *args], blender, scripts=scripts, verbose=verbose,
+                   said=said):
         return 1
     if written() == before:
         show("error", "Blender ended before the bake was done"
@@ -97,13 +98,14 @@ def bake(blend: str | Path, folder: Path, args: list[str], blender: str | None, 
 
 
 def run_blender(script: str, blend: str | Path, script_args: list[str], blender: str | None, *,
-                verbose: bool = False, said: Said | None = None) -> int:
-    """Run a SoundStage script on a .blend in headless Blender. Returns 0, or 1 after saying why."""
+                scripts: bool = True, verbose: bool = False, said: Said | None = None) -> int:
+    """Run a SoundStage script on a .blend in headless Blender. ``scripts``: whether scripts and Python
+    drivers in the .blend may run. Returns 0, or 1 after saying why."""
     if not check_blend(blend):
         return 1
     said = said or Said()
-    cmd = [find_blender(blender), "-b", str(blend), "--factory-startup", "-y", "--python-exit-code", "1",
-           "--python", str(BLENDER_DIR / script), "--", *script_args]
+    cmd = [find_blender(blender), "-b", str(blend), "--factory-startup", "-y" if scripts else "-Y",
+           "--python-exit-code", "1", "--python", str(BLENDER_DIR / script), "--", *script_args]
     other: list[str] = []
     progress = Progress()
     env = {**os.environ, "PYTHONUNBUFFERED": "1"}  # keep the scripts' prints in order with tracebacks
