@@ -454,12 +454,14 @@ the distance alone, whatever the source's `gain_db` and `ref_distance`
 ([ADR 0017](../adr/0017-reverb-send-by-sound-power.md)). A source whose direct sound does not fall
 (`distance_model` `none`, or `rolloff` 0) has the power 1: `L` alone.
 
-`L` brings the impulse response to the critical distance `d_c`, at which reverberation (without
-`b`) and direct sound are equally loud. `E_mid` is the energy of the response between 500 Hz and
-2 kHz, both channels together, relative to a unit impulse. `d_c` is `reverb_critical_m`; or that of
-the preset, `1 / sqrt(E_preset)` with `E_preset` the mid-band energy that its gains and decay times
-give (closed form, at 48 kHz), times 2.5 for the 23 presets of open-air places. An impulse-response
-file without `reverb_critical_m` is used as recorded, `L` = 1.
+`L` brings the impulse response to the distance `d_c` at which reverberation (without `b`) and direct
+sound are equally loud. `E_mid` is the energy of the response between 500 Hz and 2 kHz, both channels
+together, relative to a unit impulse. `d_c` is `reverb_critical_m`. Without it, it follows from the
+preset: the critical distance of the place, `1 / sqrt(E_preset)` with `E_preset` the mid-band energy
+that its gains and decay times give (closed form, at 48 kHz), times 2.5 for the 23 presets of open-air
+places; and for the mix 10 dB less reverberation than there, `· 10^(10/20)`, a value chosen by ear
+([E25](../../research/experiments/E25-reverb-balance.md)). An impulse-response file without
+`reverb_critical_m` is used as recorded, `L` = 1.
 
 `reverb_send_db_source` is 0 when null; `room_rolloff` is `reverb_room_rolloff`, or the preset's
 room rolloff factor (0 for nearly all presets). `T` is the environment's mid-frequency decay time:
@@ -697,7 +699,7 @@ by ear.
 | Visibility | 10 Hz, bands 250 / 1000 / 4000 Hz, 4 points each + direct path | scene `occlusion_rate`; bake constants |
 | Occluders | bounding boxes ≥ 2 m diagonal | scene `occluder_min_size`; object `sfx_occluder` |
 | Source size for visibility | 0.25 m | source `occlusion_radius` |
-| Reverb | none; send 0 dB, room rolloff from the preset, send law `power` with the preset's critical distance and R = c T / ln(1000) | scene `reverb`, `reverb_send_db`, `reverb_room_rolloff`, `reverb_send_law`, `reverb_critical_m`, `reverb_radius_m`; source `reverb_send_db` |
+| Reverb | none; send 0 dB, room rolloff from the preset, send law `power` with the preset's critical distance, 10 dB drier, and R = c T / ln(1000) | scene `reverb`, `reverb_send_db`, `reverb_room_rolloff`, `reverb_send_law`, `reverb_critical_m`, `reverb_radius_m`; source `reverb_send_db` |
 | Limiter | look-ahead 5 ms, release 80 ms, 8× true peak | `mix.true_peak_limiter` |
 | Instances per tagged object | 32 closest | scene `instance_limit` |
 | Cut crossfade | 10 ms | engine constant |

@@ -164,13 +164,13 @@ def test_direct_sound_and_reverb_balance_by_distance_alone(make_scene, wav):
     assert got["power", 8.0] == pytest.approx(got["power", 1.0], abs=0.01)
     assert got["power", 50.0] == pytest.approx(got["power", 1.0], abs=0.01)  # nearer than the reference distance
     assert got["revised", 8.0] == pytest.approx(got["revised", 1.0] + 20 * np.log10(8.0), abs=0.01)
-    assert got["power", 1.0] == pytest.approx(got["revised", 1.0], abs=0.5)  # indoors a preset keeps its level
+    assert got["power", 1.0] == pytest.approx(got["revised", 1.0] + reverb.MIX_DB, abs=0.5)  # the place's level, mixed
 
 
 @pytest.mark.parametrize("settings", [{"reverb": "concerthall"}, {"reverb": "city_streets"},
                                       {"reverb": "concerthall", "reverb_critical_m": 12.0}])
 def test_reverb_is_as_loud_as_the_sound_at_the_critical_distance(make_scene, wav, settings):
-    critical = settings.get("reverb_critical_m") or reverb.critical_distance(settings["reverb"])
+    critical = settings.get("reverb_critical_m") or reverb.mix_distance(settings["reverb"])
     fallen = reverb.SendLaw(0.0, reverb.decay_times(reverb.preset(settings["reverb"]))[1]).factor(np.array([critical]))[0]
     got = _balance(make_scene, [{"sample": _mid_noise(wav), "ref_distance": 1.5}], [[0, critical, 0]], settings)
     assert got == pytest.approx(-20 * np.log10(fallen), abs=0.7)  # the classical field, times the revised theory

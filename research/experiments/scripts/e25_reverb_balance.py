@@ -2,7 +2,7 @@
 same place, under the send laws. (2) Critical distances of real places, from the impulse responses of the
 MIT survey (Traer & McDermott 2016). (3) The presets' critical distances: the closed form against the
 synthesized responses, and the presets against the places they stand for, indoors and in the open air.
-(4) Critical distances that film mixes come down to.
+(4) Critical distances that mixes chosen by ear come down to, against those of the places.
 
 The survey (11.7 MB) is downloaded to out/e25/ on the first run; ``--survey FILE`` takes a zip that is
 already there.
@@ -54,7 +54,12 @@ KINDS = {  # kind of place: names in the survey, not these, presets that stand f
     "forest": (r"forest", None, ["forest"]),
 }
 FILMS = [("race, engines", "outdoors_deepcanyon", 4.0, -7.0), ("race, bass", "outdoors_deepcanyon", 12.0, -25.0),
-         ("city, cars", "city_streets", 8.0, 0.0), ("city, lights", "city_streets", 3.0, 0.0)]
+         ("city, cars", "city_streets", 8.0, 0.0), ("city, lights", "city_streets", 3.0, 0.0),
+         ("showcase, a ball in a living room", "livingroom", 3.0, 0.0), ("showcase, in a gym", "sport_gymnasium", 3.0, 0.0),
+         ("showcase, in a church", "chapel", 3.0, 0.0)]
+COMPARED = [("city", "city_streets", (None, 0.0, -10.0)), ("race, swamp", "outdoors_valley", (None, 0.0, 60.0))]
+"""The two scenes of the listening comparison and what its versions B and C are: the level of the place (0),
+decibels below it, or a critical distance in metres. A is the mix under the old law."""
 SOUND, PAPER, MUTED, GRID = "#2a78d6", "#1baf7a", "#6b6a65", "#e4e3de"
 
 
@@ -102,7 +107,7 @@ def closed_form() -> None:
     off = []
     for name in presets():
         env = reverb.environment(name, RATE)
-        own = env.critical_m / (reverb.OPEN_AIR_DISTANCE if name in OPEN_AIR else 1.0)
+        own = reverb.critical_distance(name) / (reverb.OPEN_AIR_DISTANCE if name in OPEN_AIR else 1.0)
         off.append((-10 * np.log10(reverb.mid_band_energy(env.ir, RATE)) - 20 * np.log10(own), name))
     db = np.array([d for d, _ in off])
     print("\n## Critical distance in closed form against the synthesized responses\n")
@@ -163,10 +168,18 @@ def whole(measured: dict[str, float]) -> None:
 def films() -> None:
     rows = []
     for name, preset, ref, send in FILMS:
-        own = reverb.critical_distance(preset)
-        rows.append([name, preset, f"{ref:g}", f"{send:g}", f"{own / reverb.OPEN_AIR_DISTANCE * ref * 10 ** (-send / 20):.0f}", f"{own:.1f}"])
-    print("\n## Films mixed under the revised law: the critical distance they come down to (m)\n")
-    print(table(["sounds", "reverb", "ref_distance (m)", "send (dB)", "critical distance", "of the preset now"], rows))
+        place = reverb.critical_distance(preset)
+        mixed = place / (reverb.OPEN_AIR_DISTANCE if preset in OPEN_AIR else 1.0) * ref * 10 ** (-send / 20)
+        rows.append([name, preset, f"{ref:g}", f"{send:g}", f"{mixed:.0f}", f"{place:.1f}", f"{20 * np.log10(mixed / place):+.1f}"])
+    print("\n## Mixes made under the revised law: the critical distance they come down to (m)\n")
+    print(table(["sounds", "reverb", "ref_distance (m)", "send (dB)", "of the mix", "of the place", "drier by (dB)"], rows))
+    rows = []
+    for name, preset, (_, b, c) in COMPARED:
+        place = reverb.critical_distance(preset)
+        chosen = c if c > 0 else place * 10 ** (-c / 20)
+        rows.append([name, preset, f"{place * 10 ** (-b / 20):.1f}", f"{chosen:.0f}", f"{20 * np.log10(chosen / place):+.1f}"])
+    print("\n## The listening comparison: critical distances (m) of B and C\n")
+    print(table(["scene", "reverb", "B, the place", "C, chosen", "drier by (dB)"], rows))
 
 
 def figure(kinds) -> None:

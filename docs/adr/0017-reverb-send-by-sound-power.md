@@ -34,9 +34,15 @@ impulse responses of 270 real places, those of rooms are 4.5 dB too wet in the m
    its gains and decay times. The scene setting `reverb_critical_m` replaces it.
 3. **Open-air presets have 2.5 times the critical distance that their gains give.** The rooms stay as
    EFX defines them.
-4. **An impulse-response file is used as recorded** unless `reverb_critical_m` is set: whether its
+4. **A mix has 10 dB less reverberation than the place.** Decisions 1 to 3 give the balance that a
+   microphone in the place would record. Compared by ear in two film scenes, it was the wettest version
+   and the one with 10 and with 16 dB less was preferred; mixes chosen by ear before, indoors and
+   outdoors, are drier than their places by 10 dB in the median. The factor is separate from the
+   measured ones (`MIX_DB` in `reverb.py`), so that the two are not confused:
+   `reverb_send_db = 10` gives the place as measured. A `reverb_critical_m` is taken literally.
+5. **An impulse-response file is used as recorded** unless `reverb_critical_m` is set: whether its
    level was calibrated cannot be seen from the file.
-5. The law is `reverb_send_law = "power"` and the default. `revised` keeps the law of ADR 0014, `efx`
+6. The law is `reverb_send_law = "power"` and the default. `revised` keeps the law of ADR 0014, `efx`
    that of ADR 0011. How the send falls with distance (ADR 0014) stays the same in `power`.
 
 ## Alternatives considered
@@ -54,14 +60,21 @@ impulse responses of 270 real places, those of rooms are 4.5 dB too wet in the m
   one group is what the data carry.
 - **All presets 4.5 dB drier** (the median of the rooms): the interval includes 0, and the survey's
   loudspeaker, which is directional, makes real places look drier than they are.
+- **The place as measured, and a mix turned down by its maker**: every mix so far would have needed it, and
+  the first render is what a new user judges the engine by.
+- **A default of −10 dB for `reverb_send_db`**: it would also apply to the laws that existing films keep,
+  and to impulse-response files whose level somebody set.
 - **Critical distance from volume and absorption** (Sabine): needs a volume that scenes do not provide
   (as in ADR 0014).
 
 ## Consequences
 
 - Scene files carry the law they were baked with, so existing ones sound as before. Baked again, a
-  shot changes by `20 · log10(ref_distance)` dB of reverb, less 8 dB in the open air: with a reference
-  distance of 4 m outdoors +4 dB, with 8 m +10 dB, with 1 m −8 dB.
+  shot changes by `20 · log10(ref_distance)` dB of reverb, less 10 dB, and less another 8 dB in the open
+  air: with a reference distance of 3 m indoors, or 8 m outdoors, next to nothing; with 4 m outdoors −6 dB.
+- The amount rests on one listener and few scenes. It is one constant, and a scene file of a bake keeps
+  no trace of it: changing it later changes the renders of existing files that have no
+  `reverb_critical_m`.
 - Films with a tuned balance either keep `reverb_send_law = "revised"` or replace their
   `reverb_send_db` by one `reverb_critical_m`.
 - `ref_distance` is a pure level control for everything that is farther away than itself.

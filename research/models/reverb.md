@@ -66,6 +66,11 @@ p(d) = L · min(d, ref)        L = 1 / (d_c · sqrt(E_mid))
 with `E_mid` the energy of the impulse response between 500 Hz and 2 kHz, both channels together,
 against a unit impulse. The ratio is then `(d_c / d)²` whatever `ref` is.
 
+*A mix is not the place.* With the `d_c` of the place the render has the balance of a microphone there.
+Chosen by ear, mixes have less reverberation, for the main sounds 9.5 to 16 dB in rooms as in the open
+air (E25, one listener). For a preset the engine therefore puts the distance of equal loudness at `d_c · 10^(10/20)`, 10 dB drier. The 10 dB are a choice (`MIX_DB`),
+separate from what is measured; `reverb_send_db = 10` gives the place back.
+
 *Critical distance of a preset.* The gains of an EFX preset are energies of its early and late
 section, against a source at a reference distance of 1 m. White noise that decays with `T60(f)` has
 an energy per hertz proportional to `T60(f)`, so the energy between 500 Hz and 2 kHz follows
@@ -143,7 +148,7 @@ Every shot cut together in Resolve would otherwise start dry.
 | Late tail | Decaying noise in complementary 1/3-octave bands | Three bands with causal 24 dB/octave filters: the slow mid band leaks into the high band (hangar high band 4.94 s instead of 2.31 s). Decay per frame of a 1024-point STFT: as accurate elsewhere, but its 47 Hz bins smear low-frequency transitions (+31 % in the 63 Hz band of `icepalace_mediumroom`, bank +18 %). Feedback delay networks: see Rendering. |
 | Section gains | Energies | EFX gains interpreted as amplitudes of a unit impulse: depends on decay time. With energies, presets of different lengths are comparably loud and `E` gives the critical distance. |
 | What a source sends | Its sound power (ADR 0017) | Normalized at its reference distance, as EFX does (the first engine, still `revised` and `efx`): making a source louder makes it drier. A fixed reference of 1 m: the same beyond the reference distance; nearer than it, the reverb covers a direct sound that no longer grows. |
-| Level of an environment | Critical distance from the preset's gains, × 2.5 in the open air | As EFX has it everywhere: open-air places 9 dB too wet against the rooms (E25). Every preset fitted to measured places: 17 of 113 have a counterpart, most with a handful of recordings. All presets 4.5 dB drier: the interval includes 0, and the directional loudspeaker of the survey makes real rooms look drier than they are. |
+| Level of an environment | Critical distance from the preset's gains, × 2.5 in the open air; 10 dB less in the mix, by ear | As EFX has it everywhere: open-air places 9 dB too wet against the rooms (E25). Every preset fitted to measured places: 17 of 113 have a counterpart, most with a handful of recordings. All presets 4.5 dB drier: the interval includes 0, and the directional loudspeaker of the survey makes real rooms look drier than they are. No difference between place and mix: the wettest version of the comparison in E25, chosen in neither scene. |
 | Send distance law | EFX room rolloff × the revised theory inside `R`, spherical spreading beyond (ADR 0014) | EFX room rolloff alone (the first engine, still `reverb_send_law = "efx"`): constant reverberant level, which thousands of distant sources turn into a wash (a 2200-source city shot at −10 LUFS, limiter always on). Room rolloff 1 (the send follows the direct sound, as many game engines' send curves): right for distant sources, 10–20 dB too dry for close ones in large spaces. The revised theory alone: falls without bound (−98 dB at 1 km in the city preset), ignoring sound that reaches the listener's space from outside. Half the direct rolloff (original spec, uncalibrated −18 dB default). Critical-distance model from room volume and RT60 (Sabine): needs volumes the scene does not provide. |
 | File IRs | Used as recorded, unless `reverb_critical_m` is set | Normalizing them changes the intended level; IRs with a direct-sound spike at the start add a delayed dry copy, which users trim. |
 | Spatial reverb | One stereo environment per render | Per-region environments and portals: Phase 4 if needed. |

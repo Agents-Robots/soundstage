@@ -276,9 +276,10 @@ room (behind a closed door: its reverb is muffled too). Scene: `occlusion_gain_d
 
 All spatial sources feed it by their sound power: a louder source has a louder reverb, and how much
 a sound stands out of its reverb depends on its distance alone, as in a real place. Each environment
-has a distance at which both are equally loud (the critical distance, column "balance m" of
-`soundstage presets`: 0.6 m in a bathroom, 3.7 m in a living room, 17 m in `city_streets`). Nearer, the
-sound itself prevails; farther away, the reverb.
+has a distance at which both are equally loud (column "balance m" of `soundstage presets`: 1.7 m in a
+bathroom, 12 m in a living room, 53 m in `city_streets`). Nearer, the sound itself prevails; farther
+away, the reverb. Films take less reverb than real places have, and so do these distances: 10 dB, chosen
+by ear ([E25](../research/experiments/E25-reverb-balance.md)). `reverb_send_db=10` gives the place as it is.
 
 | To change | Set |
 |---|---|
@@ -438,7 +439,7 @@ Things that differ from a person's workflow:
 | Event sound late compared to picture | Propagation delay (by design) or leading silence in the sample | `sync_to_picture=True`; trim the sample |
 | Audio drifts against picture over the shot | Resolve timeline fps differs from Blender fps | Match timeline fps to `fps/fps_base` |
 | "never audible" warning, or "will hardly be heard" | Mostly the distance: `ref_distance` is too small for the scene's scale, or `scale_length` is wrong. The warning names the reason | Raise `ref_distance` (a speaker's Distance Reference) |
-| "the reverb is … louder than the direct sound" | Sources much farther away than the environment's critical distance (`soundstage presets`, "balance m") | Lower `reverb_send_db`, or set a larger `reverb_critical_m`; or a nearer camera |
+| "the reverb is … louder than the direct sound" | Sources much farther away than the distance at which both are equally loud (`soundstage presets`, "balance m") | Lower `reverb_send_db`, or set a larger `reverb_critical_m`; or a nearer camera |
 | A speaker plays once and stops | That is what Blender's speakers do | Custom property `sfx_loop` |
 | "Blender was not found" | It is neither on `PATH` nor in the usual places | `--blender PATH`, or set `SOUNDSTAGE_BLENDER` |
 | "the mix is quiet" | Real distances make real levels; nothing raises them unasked | `make` instead of `render`, or `--normalize -16 --limit -1`; in Fairlight, raise the track |

@@ -141,10 +141,10 @@ the film has its own. `reverb_critical_m` is the distance at which a racer is as
 | mountain saddle | `mountains` | 80 |
 
 The amount decides whether a pass sounds fast. Reverb holds the level up after the racer is gone,
-and fast means gone quickly. In this shot the reverb is 3 dB below the direct sound at 30 m, 9 dB
-below at 60 m and 13 dB below at 90 m. Without the setting the valley has its natural balance at 9 m,
-and the reverb is 7 dB louder than the racers, which pass at 14 to 40 m: a valley that answers, and
-too much for a race. Under music the louder settings work; where the engines are alone, go higher.
+and fast means gone quickly. In this shot the reverb is 3 dB below the direct sound with a setting of
+30 m, 9 dB below with 60 m and 13 dB below with 90 m. Without the setting it is as with 30 m (the
+valley has its balance at 29 m): a valley that answers, and too much for a race. Under music the louder
+settings work; where the engines are alone, go higher.
 
 ## From a shot to the film
 

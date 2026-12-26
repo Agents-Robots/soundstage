@@ -11,8 +11,9 @@
 - ``ReverbBus``: the sum of all sources' sends is convolved once per chunk (FFT overlap-add); the
   tail carries over to the next chunk, so chunked output equals one long convolution.
 - ``SendLaw``: how much of a source goes to the reverb. Its sound power (its level 1 m away, however
-  large its reference distance) times the environment's level, given by the critical distance, where
-  reverb and direct sound are equally loud. Over distance: the EFX room rolloff (normally 0:
+  large its reference distance) times the environment's level, given by the distance at which reverb and
+  direct sound are equally loud: the critical distance of the place, and for a mix 10 dB less reverb
+  than there. Over distance: the EFX room rolloff (normally 0:
   constant), times the revised theory of Barron and Lee within the listener's space (the reverberation
   a source excites has decayed by 60 dB per c T60 of distance by the time its direct sound arrives),
   and spherical spreading beyond it (sound from outside reaches the listener's space as it reaches
@@ -46,6 +47,9 @@ to half the output rate, so at another rate the same gains would mean another mi
 OPEN_AIR_DISTANCE = 2.5
 """Critical distance of the open-air presets, as a multiple of what their gains give: measured outdoor
 places are this much drier against them than measured rooms are against the room presets (E25)."""
+MIX_DB = 10.0
+"""How far below its level in the place itself the presets' reverberation is mixed: a choice made by ear, on
+films (E25), not a measurement."""
 
 
 def decay_times(p: dict) -> tuple[float, float, float]:
@@ -185,6 +189,11 @@ def critical_distance(name: str) -> float:
     return distance * (OPEN_AIR_DISTANCE if name.lower() in OPEN_AIR else 1.0)
 
 
+def mix_distance(name: str) -> float:
+    """Distance (m) at which the reverberation of a preset is as loud as the direct sound in a mix."""
+    return critical_distance(name) * 10.0 ** (MIX_DB / 20.0)
+
+
 def seed_for(name: str) -> int:
     return int.from_bytes(hashlib.sha256(f"reverb:{name}".encode()).digest()[:8], "little")
 
@@ -290,7 +299,7 @@ def environment(spec: str, rate: int, room_rolloff: float | None = None) -> Envi
     name = spec.lower()
     p = preset(name)
     return Environment(name, _synthesized(name, rate), p["room_rolloff_factor"] if room_rolloff is None else room_rolloff,
-                       decay_times(p)[1], critical_distance(name))
+                       decay_times(p)[1], mix_distance(name))
 
 
 class ReverbBus:

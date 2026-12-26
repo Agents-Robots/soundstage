@@ -115,7 +115,7 @@ Then decide the **environment**:
   tagging script (`tag.set_scene_settings(reverb="city")`) or at render time (`--set reverb=city`).
   If unsure, render two candidates and compare the reports (`groups.reverb.lufs_integrated`) and ask
   the user. How much a sound stands out of the reverb follows from its distance: at the
-  environment's critical distance (`soundstage presets`, "balance m") both are equally loud. A shot
+  environment's own distance (`soundstage presets`, "balance m") both are equally loud. A shot
   that is too dry or too wet overall takes a smaller or larger `reverb_critical_m`, a single sound
   its own `reverb_send_db`; `ref_distance` changes nothing about it.
 - **Occluders**: rendered meshes block sound by their bounding boxes (merged meshes by the boxes of

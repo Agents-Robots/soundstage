@@ -236,7 +236,7 @@ def cmd_presets(a: argparse.Namespace) -> int:
     rows = []
     for name in names:
         low, mid, high = reverb.decay_times(presets.presets()[name])
-        rows.append([name, f"{mid:.2f}", f"{low:.2f}", f"{high:.2f}", f"{reverb.critical_distance(name):.1f}",
+        rows.append([name, f"{mid:.2f}", f"{low:.2f}", f"{high:.2f}", f"{reverb.mix_distance(name):.1f}",
                      presets.descriptions()[name]])
     print(table(rows, ["preset", "decay s", "low s", "high s", "balance m", "sounds like"]))
     print("\nUse one with --set reverb=<preset>, or as the scene setting reverb. Decay: seconds until the reverb is 60 dB "

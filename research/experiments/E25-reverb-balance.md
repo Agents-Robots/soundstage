@@ -1,8 +1,8 @@
 # E25: the balance of direct sound and reverberation
 
 **Question.** In a room, how much louder the direct sound is than the reverberation depends on the
-distance and on the room, not on how loud the source is. Does the engine's send keep to that? And are
-the EFX presets as reverberant as the places they are named after? Both are behind
+distance and on the room, not on how loud the source is. Does the engine's send keep to that? Are the
+EFX presets as reverberant as the places they are named after? And should a mix be? All three are behind
 [ADR 0017](../../docs/adr/0017-reverb-send-by-sound-power.md) ([model](../models/reverb.md)).
 
 ## Setup
@@ -20,8 +20,10 @@ the EFX presets as reverberant as the places they are named after? Both are behi
    at which both would be equal, from the 1.5 m between loudspeaker and recorder.
 4. The same for the presets, by kind of place. The interval of the medians comes from drawing kinds
    and recordings again, 4000 times.
-5. The critical distances that the mixes of two films come down to, which were set by ear under the
-   old law.
+5. The critical distances that mixes come down to which were made and accepted by ear under the old law.
+6. A listening comparison of two film scenes, each with the film's old mix (A), with the balance of the
+   place (B) and with less reverb (C), equally loud, switched every 10 s (city) and 6.4 s (race). One
+   listener.
 
 What limits the comparison: the survey's loudspeaker is directional, so its direct sound is stronger
 and the places look drier than they are. That holds indoors and outdoors alike and cancels in the
@@ -34,13 +36,14 @@ Direct sound and reverb return at 20 m in `concerthall` (dBFS), and their differ
 
 | ref_distance (m) | revised: direct | reverb | difference | power: direct | reverb | difference |
 |---|---|---|---|---|---|---|
-| 1 | -62.1 | -42.4 | -19.7 | -62.1 | -42.3 | -19.8 |
-| 3 | -52.5 | -42.4 | -10.1 | -52.5 | -32.7 | -19.8 |
-| 8 | -44.0 | -42.4 | -1.6 | -44.0 | -24.2 | -19.8 |
-| 30 | -36.0 | -42.4 | +6.3 | -36.0 | -16.2 | -19.8 |
+| 1 | -62.1 | -42.4 | -19.7 | -62.1 | -52.3 | -9.8 |
+| 3 | -52.5 | -42.4 | -10.1 | -52.5 | -42.7 | -9.8 |
+| 8 | -44.0 | -42.4 | -1.6 | -44.0 | -34.2 | -9.8 |
+| 30 | -36.0 | -42.4 | +6.3 | -36.0 | -26.2 | -9.8 |
 
 The old law gives four sources at the same place four different rooms, 26 dB apart. With `power` the
-balance is the same for all, also where the source is nearer than its reference distance (30 m).
+balance is the same for all, also where the source is nearer than its reference distance (30 m). It is
+10 dB drier than the hall itself, for the reason given below (results: mixes).
 
 ## Results: closed form
 
@@ -86,26 +89,45 @@ All open-air recordings and presets, whatever they are called (critical distance
 | presets, by their gains | 23 | 2.2 | 4.4 | 7.4 |
 | presets, in the engine | 23 | 5.4 | 11.0 | 18.5 |
 
-## Results: two films
+The presets in the last row are at the level of the place, without the 10 dB of the mix.
 
-Critical distances (m) that the balance of mixes made under the old law comes down to:
+## Results: mixes
 
-| sounds | reverb | ref_distance (m) | send (dB) | critical distance | of the preset now |
-|---|---|---|---|---|---|
-| race, engines | outdoors_deepcanyon | 4 | -7 | 30 | 8.5 |
-| race, bass | outdoors_deepcanyon | 12 | -25 | 725 | 8.5 |
-| city, cars | city_streets | 8 | 0 | 54 | 16.8 |
-| city, lights | city_streets | 3 | 0 | 20 | 16.8 |
+Critical distances (m) that the balance of mixes made under the old law comes down to, against those of
+their places by the presets:
 
-For fast passes a dry mix was chosen by ear: 30 m is at the dry end of the measured streets, and the
-bass has next to no reverberation. That is a choice for the film, and it has a control of its own now
-(`reverb_critical_m`, and `reverb_send_db` of a source).
+| sounds | reverb | ref_distance (m) | send (dB) | of the mix | of the place | drier by (dB) |
+|---|---|---|---|---|---|---|
+| race, engines | outdoors_deepcanyon | 4 | -7 | 30 | 8.5 | +11.1 |
+| race, bass | outdoors_deepcanyon | 12 | -25 | 725 | 8.5 | +38.6 |
+| city, cars | city_streets | 8 | 0 | 54 | 16.8 | +10.1 |
+| city, lights | city_streets | 3 | 0 | 20 | 16.8 | +1.6 |
+| showcase, a ball in a living room | livingroom | 3 | 0 | 11 | 3.7 | +9.5 |
+| showcase, in a gym | sport_gymnasium | 3 | 0 | 10 | 3.3 | +9.5 |
+| showcase, in a church | chapel | 3 | 0 | 7 | 2.2 | +9.5 |
+
+The listening comparison, critical distances (m) of the versions:
+
+| scene | reverb | B, the place | C, chosen | drier by (dB) |
+|---|---|---|---|---|
+| city | city_streets | 16.8 | 53 | +10.0 |
+| race, swamp | outdoors_valley | 9.2 | 60 | +16.3 |
+
+The version with the balance of the place was not chosen in either scene, and nothing that was accepted
+by ear is as wet as its place. The main sounds are 9.5 to 16 dB drier, in rooms as in the open air; the
+engine takes 10 dB. Why less reverberation than in reality is right for a mix was not tested. The number
+rests on one listener, two films, three showcase clips and no version between B and C. By a listening
+test with 80 music mixes (`deman2017`, [papers](../papers/README.md), only its abstract read) an amount
+that everybody prefers is unlikely to exist, limits on both sides do. So the control matters more than
+its starting value (`reverb_critical_m`, `reverb_send_db`).
 
 ## What to take from it
 
 - Reference distance and reverberation belong apart: one says how loud a thing is, the other where
   it is.
 - The gains of the EFX presets describe rooms about right and open-air places too reverberant.
+- A mix takes less reverberation than the place has, 10 dB here. That is taste, so it stays apart from
+  the measured factors.
 - Where a mix should be drier or wetter than the place, the critical distance is the number to set: it
   can be read off the picture.
 

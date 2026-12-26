@@ -317,7 +317,7 @@ soundstage presets [WORD ...]    list the reverb presets with all these words in
 ```
 
 Table of the EFX environments: name, decay time at mid frequencies, low and high decay times (s),
-the critical distance ("balance m": how far away a sound is when its reverb is as loud as itself)
+the balance ("balance m": how far away a sound is when its reverb is as loud as itself)
 and what it sounds like, in a few words. Use a name as
 `--set reverb=<name>` or scene setting `reverb`. A name that does not exist is answered with the
 closest ones.
@@ -418,14 +418,14 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
   },
   "changes": [],
   "master": {
-    "peak_dbfs": -6.2,
-    "true_peak_dbtp": -6.2,
-    "lufs_integrated": -21.77,
-    "loudness_range_lu": 3.92
+    "peak_dbfs": -6.31,
+    "true_peak_dbtp": -6.31,
+    "lufs_integrated": -22.87,
+    "loudness_range_lu": 3.57
   },
   "processing": {},
   "reverb": "city",
-  "reverb_critical_m": 31.74,
+  "reverb_critical_m": 100.36,
   "groups": {
     "engines": {
       "peak_dbfs": -8.34,
@@ -434,9 +434,9 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
       "loudness_range_lu": 5.34
     },
     "reverb": {
-      "peak_dbfs": -14.08,
-      "true_peak_dbtp": -14.07,
-      "lufs_integrated": -28.54,
+      "peak_dbfs": -24.08,
+      "true_peak_dbtp": -24.07,
+      "lufs_integrated": -38.54,
       "loudness_range_lu": 3.54
     },
     "…": "one entry per group"
