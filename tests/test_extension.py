@@ -25,7 +25,7 @@ pytestmark = pytest.mark.blender
 
 HEAD = CAMERA + """
 from types import SimpleNamespace
-from bl_ext.user_default.soundstage import access, job, operators, panels, place
+from bl_ext.user_default.soundstage import access, job, operators, panels, place, props
 ops = bpy.ops.soundstage
 def select(*objects):
     for o in bpy.context.selected_objects:
@@ -117,7 +117,8 @@ SOUND = {
     "max_distance": 80.0, "offset": [0.0, 0.5, 1.0], "cone_inner_deg": 90.0, "cone_outer_deg": 180.0,
     "cone_outer_gain_db": -20.0, "forward_axis": "Y", "doppler": 0.5, "air_absorption": 2.0, "occlusion": False,
     "occlusion_mode": "occlusion", "occlusion_radius": 1.5, "reverb_send_db": -7.0, "group": "engines", "frame": 10.0,
-    "gain_jitter_db": 2.5, "pitch_jitter": 0.05}
+    "gain_jitter_db": 2.5, "pitch_jitter": 0.05, "contact_level": 0.5, "contact_speed": 1.5, "contact_min_speed": 0.25,
+    "contact_reach": 0.05}
 SCENE = {
     "speed_of_sound": 400.0, "doppler_factor": 0.5, "doppler_level": 0.5, "air_absorption": 2.0, "air_temperature_c": 5.0,
     "air_humidity_pct": 30.0, "teleport_speed": 700.0, "panner": "amplitude", "pan_law": "power", "pan_reference": "camera",
@@ -411,6 +412,67 @@ save()
     assert ends == {"Thing:0": pytest.approx([1, 0.1]), "Speaker:speaker": pytest.approx([0.5, 0.05])}
 
 
+def test_sounds_at_contacts(run, hum, tmp_path):
+    """A box that falls on a table and the floor, a speaker on it and a bone, set up in the panel."""
+    run(f"""
+def mesh(name, size, z):
+    bpy.ops.mesh.primitive_cube_add(size=1, location=(0, 5, z))
+    o = bpy.context.object
+    o.name, o.scale = name, size
+    return o
+mesh("Floor", (9, 9, 1), -0.5)
+mesh("Table", (1, 1, 0.1), 0.95)
+box = mesh("Box", (0.2, 0.2, 0.2), 2.0)
+for frame, z in ((1, 2.0), (11, 1.1), (21, 1.1), (31, 0.1)):
+    box.location = (0 if frame < 20 else 2, 5, z) if frame != 21 else (2, 5, 1.1)
+    box.keyframe_insert("location", frame=frame)
+for layer in box.animation_data.action.layers:
+    for curve in layer.strips[0].channelbags[0].fcurves:
+        for point in curve.keyframe_points:
+            point.interpolation = "LINEAR"
+select(box)
+ops.add_sound(**file({hum!r}), plays="contact")
+group, sound = box.soundstage.sound, access.active(box)
+assert box["sfx"][0]["mode"] == "contact" and "frame" not in box["sfx"][0] and access.frames(sound) == []
+assert "Floor" in [name for name, _ in props._touchable(group, bpy.context, "")]
+group.contact_with = "Tabel"
+assert "did you mean Table?" in access.problems(sound)[0], access.problems(sound)
+group.contact_with = ""
+group.mode = "once"
+assert group.frames == "1" and not access.problems(sound)
+group.frames, group.frame_gain_db = "4, 5", "-1, -2"
+group.mode = "contact"
+assert box["sfx"][0].to_dict() == {{"sample": {hum!r}, "mode": "contact", "ref_distance": 3.0}}
+bpy.ops.object.speaker_add(location=(0, 5, 2))
+speaker = bpy.context.object
+speaker.name, speaker.parent, speaker.matrix_parent_inverse = "Speaker", box, box.matrix_world.inverted()
+ops.add_sound(**file({hum!r}), plays="loop")
+sound, group = access.active(speaker), speaker.soundstage.sound
+for mode in ("contact", "once", "contact"):
+    group.mode = mode
+    assert access.read(sound, "mode") == mode and not access.problems(sound), (mode, access.problems(sound))
+assert "sfx_loop" not in speaker and "sfx_frame" not in speaker
+group.contact_with = "Table"
+bpy.ops.object.armature_add(location=(3, 5, 0))
+rig = bpy.context.object
+ops.add_sound(**file({hum!r}))
+rig.soundstage.sound.bone = "Bonee"
+assert "did you mean Bone?" in access.problems(access.active(rig))[0]
+rig.soundstage.sound.bone = "Bone"
+assert not access.problems(access.active(rig)) and list(props._bones(rig.soundstage.sound, None, "")) == ["Bone"]
+select(empty("Other"), rig)
+ops.copy_sound()
+assert "bone" not in bpy.data.objects["Other"]["sfx"][0]
+save()
+""")
+    assert main(["bake", str(tmp_path / "shot.blend"), "--out", str(tmp_path / "bake")]) == 0
+    sources = {s["id"]: s for s in json.loads((tmp_path / "bake" / "scene.json").read_text())["sources"]}
+    assert sources["Box:0"]["contacts"]["with"] == ["Table", "Floor"]
+    assert sources["Box:0"]["frame"] == pytest.approx([11, 31], abs=0.1)
+    assert sources["Speaker:speaker"]["contacts"]["with"] == ["Table"]
+    assert sources["Speaker:speaker"]["frame"] == pytest.approx([11], abs=0.1)
+
+
 def test_copying_and_muting(run, hum):
     run(f"""
 a, b, c = empty("A"), empty("B"), empty("C")
@@ -480,6 +542,12 @@ assert "5.0 m away: -4 dB, 15 ms later" in draw_all()
 ops.animate(key="gain_prop")
 a.soundstage.sound.pitch_prop = "rotation_euler.x"
 assert '["sound_volume"]' in draw_all()
+assert " contact_reach" not in draw_all() and " bone" not in draw_all()
+a.soundstage.sound.mode = "contact"
+assert " contact_reach" in draw_all() and " contact_with" in draw_all() and " frame_on" not in draw_all()
+a.parent = bpy.data.objects.new("Rig", bpy.data.armatures.new("Rig"))
+assert " bone" in draw_all()
+a.parent = None
 a["sfx"] = [{{"sample": "//hum.wav", "ref_distnace": 2.0}}]
 assert "did you mean" in draw_all().replace("- ", "")
 a["sfx"] = [{{"sample": "//gone.wav"}}]

@@ -40,8 +40,8 @@ surroundings add, and how this holds up across cuts and many sources.
 [`slates`](slates/README.md) holds text cards for the trailer; it is not a chapter. All sections in
 full: 9 min 53 s. Not shown, because there is nothing to see or hear: loudness normalization,
 limiter, stems, solo and mute (named on the end card), quality modes and sample rate, Speaker
-objects (another way to create a source). Not implemented yet: variations, animated parameters,
-binaural and ambisonic output.
+objects (another way to create a source). Newer than these scenes: variation of repeated sounds, sounds at
+contacts, animated volume and pitch. Not implemented yet: binaural and ambisonic output.
 
 ## Cuts
 
@@ -266,10 +266,9 @@ examples/showcase/
 
 - One reverb per render: an environment is a pass, not a zone. A drive through a tunnel with the
   reverb changing on the way cannot be rendered in one pass.
-- A sample's gain and pitch are constant over a shot (animated parameters are not implemented):
-  vehicles keep their speed, engines do not rev up.
-- One-shots have no random variation: repeated events (footsteps, hits) alternate between
-  numbered samples by hand.
+- Vehicles keep their speed and engines do not rev up, and repeated events (footsteps, hits) alternate between
+  numbered samples by hand: the engine had neither animated pitch nor variation when the scenes were made
+  (today `pitch_prop`, `variants` and `mode="contact"` do this).
 - A cone changes the level of all frequencies alike.
 - The output is stereo: no height, and front and back differ only by the rear cue.
 - A one-shot with `sync_to_picture` must be received before the next camera cut.

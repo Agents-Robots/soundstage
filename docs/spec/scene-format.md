@@ -89,12 +89,19 @@ changing the meaning of a key does, together with this spec.
       "sample": "/projects/demo/audio/samples/engine_hum.wav",
       "mode": "loop",
       "frame": null,
+      "frame_gain_db": null,
       "end_frame": null,
       "fade_in": 0.0,
       "fade_out": 0.05,
       "loop_phase": "random",
       "loop_crossfade": 0.05,
       "gain_db": -6.0,
+      "variants": [],
+      "gain_jitter_db": 0.0,
+      "pitch_jitter": 0.0,
+      "gain_prop": null,
+      "pitch_prop": "rpm",
+      "automation": 0,
       "pitch": 1.0,
       "group": "engines",
       "spatial": true,
@@ -102,6 +109,7 @@ changing the meaning of a key does, together with this spec.
       "ref_distance": 20.0,
       "max_distance": null,
       "rolloff": 1.0,
+      "bone": null,
       "offset": [0.0, -12.0, 0.0],
       "forward_axis": "-Z",
       "cone_inner_deg": 360.0,
@@ -145,7 +153,14 @@ Rules:
 - `track` is the source's row in the source arrays (several sources on one object share the
   object's trajectory but have their own track because offsets differ).
 - Bed sources (`spatial: false`) have no track (`"track": null`).
-- `frame` of a one-shot is a number or a sorted list of numbers (repeated triggers).
+- `frame` of a one-shot is a number or a sorted list of numbers (repeated triggers); `frame_gain_db`, if not
+  null, has one level per number.
+- The mode `contact` of a tag does not appear here: the bake looks for the contacts and writes the source as
+  `once`, with their frames and levels. It adds `contacts`, the speed in m/s and the touched object of each
+  (`{"speed": [1.0, 0.6], "with": ["Floor", "Floor"]}`), for people and other tools; the engine does not read it.
+- `automation` is the source's column in `src_gain` and `src_pitch`; absent if neither its volume nor its pitch is
+  animated. `gain_prop` and `pitch_prop` say where the bake read the values.
+- `bone` says what the source's position and direction were taken from; the engine reads the track only.
 - `listener.objects` lists every camera that is active during the shot, in order of first use.
 - `object` names where the source comes from: the object name for a tag or a Speaker object,
   `"<instancer>/<object>"` (collection instance) or `"<instancer>/<object>#<n>"` (geometry-nodes or
@@ -176,7 +191,8 @@ Let `N` = number of time samples = `(frame_end − frame_start + pad_before + pa
 | `vis_frames` | (M,) float64 | Frames of the visibility samples (every `round(fps · substeps / occlusion_rate)`-th time sample). |
 | `src_visibility` | (M, S, B) float32 | Visibility 0…1 per band (`occlusion.bands_hz`, B = 3): the open share of the first Fresnel zone of the path heard at that frame, from the source's retarded position to the listener ([model](../../research/models/occlusion.md)). Absent: fully visible. Sources with `occlusion: false` have 1. Samples culling skipped (sources far below the budget, [signal-model.md](signal-model.md#culling)) hold the value interpolated from the source's computed samples, 1 where none was computed. |
 | `src_cuts` | (K, 2) float64 | `(track, frame)` pairs where a source teleports. Optional: the bake writes it empty, because the engine detects teleports itself from `src_pos` (speed above `teleport_speed`); other tools may fill it. |
-| `prop_<name>` | (N, S) float32 | Sampled animated property values (`gain_prop`, `pitch_prop`). *(Phase 4)* |
+| `src_gain` | (N, G) float32 | Animated volume at the time of emission, as a linear factor on `gain_db`, ≥ 0. One column per source that names it as `automation`; linear between the samples. Optional: absent when nothing is animated. |
+| `src_pitch` | (N, G) float32 | Animated playback speed, as a factor on `pitch`, > 0. Always together with `src_gain`. |
 
 Conventions:
 

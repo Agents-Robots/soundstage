@@ -76,7 +76,7 @@ class Tracks:
         self.shot, self.owners = shot, owners
         self.offsets = [Vector(s["offset"]) for s in sources]
         self.axes = [AXIS_VECTORS[s["forward_axis"]] for s in sources]
-        self.generated = {(e.instancer.name, e.pid) for e in owners if e.instancer is not None and not e.fast}
+        self.bones = [s["bone"] for s in sources]
         self.listener_matrix = np.zeros((n, 4, 4))
         self.listener_index = np.zeros(n, dtype=np.int16)
         self.listener_frame = np.full((n, 2), np.nan)  # x / -z of the frame's left and right edges
@@ -85,15 +85,11 @@ class Tracks:
         self.listeners: list[str] = []
         self.cuts: list[float] = []
 
-    def sample(self, k: int, depsgraph, listener) -> np.ndarray:
-        """Note sample ``k``, at which ``depsgraph`` stands. Returns where the listener is, in scene units."""
-        ear = self._listener(k, listener, listener.evaluated_get(depsgraph))
-        lookup = emitters.instance_lookup(depsgraph, self.generated) if self.generated else None
-        matrices: dict[int, Matrix] = {}  # per emitter: several sources on one object share it
-        for j, (em, off, axis) in enumerate(zip(self.owners, self.offsets, self.axes)):
-            mw = matrices.get(id(em))
-            if mw is None:
-                mw = matrices[id(em)] = em.matrix(depsgraph, lookup)
+    def sample(self, k: int, places: emitters.Places, listener) -> np.ndarray:
+        """Note sample ``k``, at which ``places`` stand. Returns where the listener is, in scene units."""
+        ear = self._listener(k, listener, listener.evaluated_get(places.depsgraph))
+        for j, (em, bone, off, axis) in enumerate(zip(self.owners, self.bones, self.offsets, self.axes)):
+            mw = places.of(em, bone)
             self.src_pos[k, j] = np.array(mw @ off) * self.shot.scale
             fwd = mw.to_3x3() @ axis
             self.src_fwd[k, j] = np.array(fwd.normalized() if fwd.length > 1e-12 else axis)
@@ -134,8 +130,8 @@ def padding_warning(shot: Shot, spatial: list[dict], tracks: Tracks, speed_of_so
     the speed of sound was twice as far away as the held position says; faster than three quarters of it
     counts as that, where the playback rate is clamped). The padding has to reach back to the earliest
     such emission that falls while the source is active (from its ``frame``, the first
-    trigger of a one-shot, to its ``end_frame``); a source that starts with the shot or later
-    needs none. Distances to the cameras of other shots do not count.
+    trigger of a one-shot, to its ``end_frame``); a source that starts with the shot or later, or that
+    never touched anything, needs none. Distances to the cameras of other shots do not count.
     """
     frames, src_pos, fps = shot.frames, tracks.src_pos, shot.fps
     if not spatial or len(frames) < 2:
@@ -150,7 +146,8 @@ def padding_warning(shot: Shot, spatial: list[dict], tracks: Tracks, speed_of_so
     starts, ends = [], []
     for s in spatial:
         f = s.get("frame")
-        starts.append(-np.inf if f is None else min(f) if isinstance(f, list) else float(f))
+        starts.append(np.inf if s["mode"] == "contact" else -np.inf if f is None
+                      else min(f) if isinstance(f, list) else float(f))
         ends.append(np.inf if s.get("end_frame") is None or s["mode"] != "loop" else float(s["end_frame"]))
     early = (late > 0) & (emitted >= np.array(starts)) & (emitted <= np.array(ends))
     need = np.where(early, (shot.start - emitted) / fps, 0.0).max(axis=0)

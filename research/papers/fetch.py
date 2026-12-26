@@ -42,6 +42,9 @@ PAPERS = {
     "forssen2023": "https://research.chalmers.se/publication/538457/file/538457_Fulltext.pdf",
     "varnier2025": "https://comptes-rendus.academie-sciences.fr/mecanique/item/10.5802/crmeca.312.pdf",
     "stone1976": "https://ntrs.nasa.gov/api/citations/19770010119/downloads/19770010119.pdf",
+    "sarradj2001": "https://www-docs.b-tu.de/fg-akustik/public/veroeffentlichungen/sarradj_walking_ica2001.pdf",
+    "vandendoel2001": "https://www.cs.mcgill.ca/~kry/pubs/foleyautomatic/foleyautomatic.pdf",
+    "itu1359": "https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.1359-1-199811-I!!PDF-E.pdf",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

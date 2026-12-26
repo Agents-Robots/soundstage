@@ -67,11 +67,12 @@ stand in the report. `--strict` makes warnings an error (exit 1), not hints.
 Warnings:
 
 - of the bake (kept in `scene.json`): speakers without a sound or a strip, and what of a speaker is
-  not read (animated volume or pitch, a strip's repeat and scale, volume limits); invalid sounds
-  dropped by `--skip-invalid`; more instances of a tagged object than `instance_limit`; padding
+  not read (a strip's repeat and scale, volume limits); invalid sounds
+  dropped by `--skip-invalid`; more instances of a tagged object than `instance_limit`; sounds
+  [at contacts](tagging.md#sounds-at-contacts) that touch nothing in the shot, or only more slowly than
+  `contact_min_speed`, with how close they came (left out); an animated pitch below 0; padding
   shorter than the way of the sound at the start of the shot;
-- of the settings: bake settings given to `render --set`; keys of [Phase 4](tagging.md) that are
-  ignored;
+- of the settings: bake settings given to `render --set`;
 - of the render: an empty `--solo`/`--mute` selection; a group named `reverb`, which shares the
   reverb's stem; sound emitted before the baked range; playback rate clamped (near- or supersonic
   motion); samples that are not finite numbers (replaced by silence) and a master peak above +20
@@ -162,7 +163,9 @@ soundstage bake <file.blend> --out <dir>
 ```
 
 Writes `<dir>/scene.json`, `<dir>/scene.npz` (and `<dir>/sounds/` for packed and converted sounds).
-Prints one line per source: what plays, and when (the first 20; all with `--verbose`). Invalid tags
+Prints one line per source: what plays, and when, for [contacts](tagging.md#sounds-at-contacts) with what was touched and
+how fast (the first 20; all with `--verbose`). Physics simulations that are not baked in the .blend run
+once from their start before the shot is sampled, which can take as long as in Blender. Invalid tags
 fail the bake with object, entry index and reason, and so does a scene without a camera. A scene
 without sounds gives an empty scene file and a warning. The bake-time scene settings
 (`samples_root`, `substeps`, `pad_seconds`, `listener`, `read_speakers`, `occlusion_rate`,

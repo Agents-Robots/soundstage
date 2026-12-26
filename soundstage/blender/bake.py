@@ -47,6 +47,8 @@ import numpy as np  # noqa: E402
 
 from soundstage.blender import collect, physics, util, viewport  # noqa: E402
 from soundstage.blender.animated import Animated  # noqa: E402
+from soundstage.blender.contacts import Contacts  # noqa: E402
+from soundstage.blender.emitters import Places  # noqa: E402
 from soundstage.blender.tracks import Shot, Tracks, padding_warning, shot_of  # noqa: E402
 from soundstage.blender.util import detail, log  # noqa: E402
 from soundstage.blender.visibility import Visibility  # noqa: E402
@@ -75,17 +77,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, visibility: Visibility | None,
+def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, contacts: Contacts, visibility: Visibility | None,
            listener: str | None) -> None:
     """Step through the shot and note every sample. Objects that nothing baked depends on are hidden
     meanwhile, and the scene is left at the frame it was at."""
     original_frame = scene.frame_current
     needed = [obj for em in [*tracks.owners, *changes.owners] for obj in (em.obj, em.instancer)]
-    needed.append(util.listener_object(scene, listener))
+    needed += [*contacts.needed, util.listener_object(scene, listener)]
     if visibility is not None:
         needed += visibility.occluders.evaluated_objects()
     hidden = util.hide_unneeded(scene, needed)
-    n, sources = len(shot.frames), len(tracks.owners)
+    n, sources, places = len(shot.frames), len(tracks.owners), Places([*tracks.owners, *contacts.owners])
     followed = f"{count(sources, 'sound source')} and the camera" if sources else "the camera"
     log(f"following {followed} over frames {shot.start} to {shot.end} "
         f"({(shot.end - shot.start + 1) / shot.fps:.1f} s at {shot.fps:g} fps)")
@@ -105,8 +107,10 @@ def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, visibility: Vis
         ear = util.listener_object(scene, listener)
         if ear is None:
             raise SystemExit(f"no camera is active at frame {f:g}")
-        at = tracks.sample(k, depsgraph, ear)
+        places.step(depsgraph)
+        at = tracks.sample(k, places, ear)
         changes.sample(k, depsgraph)
+        contacts.sample(places)
         if visibility is not None:
             visibility.sample(k, depsgraph, at, tracks.src_pos[:k + 1])
     util.unhide(hidden)
@@ -155,13 +159,13 @@ def bake(args: argparse.Namespace) -> None:
     for track, s in enumerate(spatial):
         s["track"] = track
     tracks = Tracks(shot, spatial, [em for em, s in zip(owners, sources) if s["spatial"]])
-    changes = Animated(shot, sources, owners)
+    changes, contacts = Animated(shot, sources, owners), Contacts(scene, shot, sources, owners)
     visibility = Visibility.of(scene, shot, spatial, settings, changes)
     warn(visibility and visibility.problem)
-    follow(scene, shot, tracks, changes, visibility, settings["listener"])
+    follow(scene, shot, tracks, changes, contacts, visibility, settings["listener"])
     seen, occlusion = visibility.finish() if visibility else ({}, None)
     warn(tracks.missing())
-    for doubt in changes.doubts():
+    for doubt in [*changes.doubts(), *contacts.finish(sources, owners)]:
         warn(doubt)
     warn(padding_warning(shot, spatial, tracks, settings["speed_of_sound"]))
 

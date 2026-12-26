@@ -34,6 +34,7 @@ flowchart LR
 | [Time-varying filters](models/time-varying-filters.md) | Filter structures under modulation |
 | [Cuts and teleports](models/cuts-and-teleports.md) | Switching without glides |
 | [Loops and one-shots](models/loops-and-one-shots.md) | Dry signal, loop seams, voices |
+| [Contacts](models/contacts.md) | When a body lands, how fast, and how loud that is |
 | [Occlusion](models/occlusion.md) | Fresnel-zone visibility, occluders, transmission filter, obstruction vs occlusion |
 | [Reverb](models/reverb.md) | EFX presets, synthetic impulse responses, the send and its distance law |
 | [Mixing and loudness](models/mixing-and-loudness.md) | Stems, loudness and true peak, normalization, limiter, report |
@@ -67,6 +68,7 @@ flowchart LR
 | [E20](experiments/E20-render-memory.md) | Memory a near voice holds | 11.9 → 4.6 MB per near renderer (only the float32 prefiltered loop cycle kept, not the sample and two cycles in float64); 30 s of 1000 cars at 128: peak RSS 14.8 → 7.4 GB |
 | [E21](experiments/E21-fast-motion.md) | Fast motion: rate clamp, reference delay, kinks | Sounds after a pass above Mach 0.75 were up to 3.8 s late (delay re-integrated from the clamped rate), now on time; `sync_to_picture` of a moving source 298 ms late at Mach 0.3, now on its frame; kinks relative to the neighbouring samples: velocity error on a 74 g curve 3 m/s → 0 |
 | [E22](experiments/E22-source-motion.md) | Level of moving sources against an exact solution | Passes at 30 to 250 m/s within 0.02 dB of the field of a moving monopole; without the level change up to 22 dB off; a pass at 170 m/s is loudest 39 ms before the source is beside the listener and falls twice as fast as it rises; found a tick at the seam of loops with `loop_crossfade` 0 |
+| [E23](experiments/E23-contacts.md) | When a body lands, and how fast | Simulated falls at 24 fps within 10 ms and 4 dB (95 %), median 0, against −47 to +1060 ms and 16 dB for the first sample that touches; boxes knock on every side, wheels never; about 0.5 ms per body and sample |
 
 ## Conventions
 
@@ -77,7 +79,7 @@ flowchart LR
 - **Experiments are reproducible**: every number in an experiment page comes from a script in
   [experiments/scripts/](experiments/scripts/), run from the repository root in the venv
   (`.venv/bin/python research/experiments/scripts/eNN_*.py`); scripts print the tables and write
-  figures to [figures/](figures/). E01, E09, E11, E13, E15, E16 and E18 need Blender on `PATH` (E19 and E20 need E18's scenes), E14 needs ffmpeg.
+  figures to [figures/](figures/). E01, E09, E11, E13, E15, E16, E18 and E23 need Blender on `PATH` (E19 and E20 need E18's scenes), E14 needs ffmpeg.
 - **Corrections stay visible**: when a measurement turns out wrong, the page says what was wrong and
   shows the corrected result, instead of silently replacing it.
 - **Papers**: [papers/](papers/README.md) lists every source with what it is used for;

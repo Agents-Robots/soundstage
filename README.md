@@ -105,7 +105,7 @@ from soundstage.blender import tag
 
 tag.add_sound(ship, "engine_hum.wav", ref_distance=20, offset=(0, -12, 0), group="engines")
 tag.add_sound(beacon, "beep.wav", mode="once", frame=list(range(1, 601, 60)))
-tag.add_sound(crate, "impact.wav", mode="once", frame=180, sync_to_picture=True)
+tag.add_sound(crate, "impact.wav", mode="contact")                 # whenever it hits the ground
 ```
 
 For an existing .blend, the same lines go into a separate file that the bake applies
@@ -130,6 +130,10 @@ frames. The final check is by ear.
 - **Propagation**: sound travels at 343 m/s, so distant events are heard late; Doppler from the
   motion of sources and camera, from the time at which each sound left its source; air absorption after
   ISO 9613-1; clean camera cuts.
+- **Events**: a sound plays when its object, or a character's foot, touches something; the bake finds the frames
+  in the animation or simulation, and the level follows the speed
+  ([E23](research/experiments/E23-contacts.md)). Repeated sounds vary in recording, level and pitch. Volume
+  and pitch follow keyframes, such as the throttle of an engine.
 - **Environment**: occlusion behind buildings and vehicles, baked by ray casting in Blender
   (quieter, duller, low frequencies bending around edges); reverb from 113 named environments
   (hangar, city street, forest, space station …) or an impulse response, with a send that falls
@@ -146,8 +150,7 @@ frames. The final check is by ear.
   installation render to the same samples, every model is documented with its measurements
   ([research](research/README.md)).
 
-Not yet: binaural and ambisonic output, animated parameters, random variation of one-shots
-([roadmap](docs/roadmap.md)).
+Not yet: binaural and ambisonic output ([roadmap](docs/roadmap.md)).
 
 ## The science
 
@@ -290,9 +293,8 @@ this was within 17 % of the measured time.
 ## Status
 
 Phases 0 to 3 of the [roadmap](docs/roadmap.md) are implemented (baseline, placement, physics,
-environment and mixing); Phase 4 items (culling, the far field, screen-relative panning) are added
-as shots need them. The unit tests run on every push; the end-to-end tests need Blender. Work is
-tracked in this repository's [issues](https://github.com/Agents-Robots/soundstage/issues).
+environment and mixing), as is the Blender extension; further options are added as shots need them.
+The unit tests run on every push; the end-to-end tests need Blender. Work is tracked in this repository's [issues](https://github.com/Agents-Robots/soundstage/issues).
 
 ## Licence
 

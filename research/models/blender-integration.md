@@ -55,8 +55,10 @@ flowchart LR
 | Manual workflow | Read Speaker objects as sources ([ADR 0012](../../docs/adr/0012-speakers-and-instanced-tags-as-sources.md)) | Only a panel of our own: Speakers already have UI, viewport preview and tutorials, and a scene that has them should work as it is. Typing tag dictionaries into custom properties: error-prone. |
 | Panel | An extension that writes the same tags, speaker fields and scene settings, and runs `soundstage make` ([ADR 0016](../../docs/adr/0016-extension-runs-the-command-line.md)) | None, as in the first versions: it kept Blender free of another thing to install, but a loop needed a custom property typed by name, and most of what the engine can do was out of reach without a script. A data model of its own: scenes made by hand and by script would drift apart. |
 | Speaker timing | Each unmuted NLA sound strip is a trigger (`mode = once`) | Strip length as play length: Blender itself plays the whole file. Loops: Speakers cannot express them; the custom property `sfx_loop` does. |
-| Speaker parameters | Mapped one to one (volume → dB, distances, attenuation, cone, scene distance model) | Own defaults: a scene that already sounds right in Blender's preview should keep its levels and distances. |
+| Speaker parameters | Mapped one to one (volume → dB, distances, attenuation, cone, scene distance model); volume and pitch with their animation | Own defaults: a scene that already sounds right in Blender's preview should keep its levels and distances. |
 | What Speakers cannot say | One custom property per tag key, `sfx_<key>`, and `sfx_loop` | A dict of tag keys in one property (`sfx_speaker`, the first form, still read): by hand it is JSON typed into a text field, and Blender creates a new property as a number. Separate tag on another object: the speaker's position and the tag would drift apart. |
+| Sounds of events | Found in the motion by the bake ([contacts](contacts.md)); the frames can also be given as a list | Only lists of frames: they are typed in by hand, and are wrong as soon as the animation changes. |
+| Animated volume and pitch | A keyframed or driven number, by name (`gain_prop`, `pitch_prop`), sampled with the positions | Curves in the tag: a second animation system. Reading the F-curve instead of the evaluated value: drivers, NLA strips and modifiers would be lost. |
 | Instanced assets | One source per instance, at most 32 per tagged object, nearest to the camera | All instances: a 500-car traffic system renders 500 engines. Only the asset: no sound from instances at all. |
 | Occluders | Everything rendered and large, opt out with `sfx_occluder = False`, opt in to real geometry with `"mesh"` | Opt in per object: scenes would be silent behind buildings until someone marks them all. Real geometry by default: billions of instanced triangles ([E11](../experiments/E11-blender-raycast.md)). |
 | Vocabulary | Obstruction/occlusion modes, EFX preset names, OpenAL distance models and cones | Own terms: neither users nor agents would know them. |
@@ -107,6 +109,17 @@ Found while building the bake; they matter for anything that walks a large scene
 - **`scene.ray_cast`** builds each object's BVH on the first call (0.55 s on a 24 000-object city),
   then costs 44 ms per ray there; it does see geometry-nodes instances. A `mathutils.bvhtree.BVHTree`
   over boxes costs about 5 µs per ray ([E11](../experiments/E11-blender-raycast.md)).
+- **An object that is disabled in viewports is not evaluated**, whether by itself or with its collection: its
+  matrix is the identity, so a source stands at the origin. Where the switch is keyframed, the position freezes
+  when it goes off. Copies of a collection vanish when the object in it, the collection or the empty is
+  disabled, and when the empty is hidden with the eye. The eye on other objects, holdout and a disabled parent change
+  nothing. The bake shows sounds and cameras for its pass (`viewport.py`) and leaves the file as it is.
+- **An animated value is read from the evaluated data-block**: `idb.evaluated_get(depsgraph).path_resolve(path)`
+  works for custom properties of objects, bones and Speaker data, for Blender's own properties, and for
+  objects in instanced collections. A path that is not there raises `ValueError`. Blender's own properties are on
+  every object: a search for `location[0]` on an object and then on its parents ends at the object.
+- **A list of strings as custom property** reads back as a list. An empty list on an object becomes an
+  array of integers: remove the property instead.
 - **Materials tell what is solid**: a volume-only material (fog, haze) or a surface made only of
   Emission/Transparent shaders (light beams, holograms) is not something sound bounces off; the
   occluder snapshot reads the material output's linked inputs.
@@ -116,6 +129,48 @@ Found while building the bake; they matter for anything that walks a large scene
   shift to match. Set the interpolation on the inserted key itself, through
   `bpy_extras.anim_utils.action_get_channelbag_for_slot(...).fcurves`, as `examples/flyby.py` and
   `examples/showcase/build.py` do, and check the speed from `matrix_world` per frame.
+
+## Simulations between frames
+
+Checked in 5.3 with rigid bodies, particles and simulation nodes that are not baked:
+
+- **Rigid bodies stand still between whole frames** the first time that the timeline passes them, so that a falling
+  body moves in steps, 24 or 30 a second. Once the next whole frame is in the cache, they are interpolated
+  on a straight line. The cache is saved with the file only if it is baked.
+- **Simulation nodes take a whole step for every evaluated sub-frame**: with four samples per frame the simulation
+  runs four times too fast. With the whole frames in the cache it is right.
+- **Particles** move between frames as they should.
+- **A shot that begins late** shows a simulation that has not begun: the frames before it were never evaluated.
+- The bake therefore steps through the whole frames up to the end of the shot before it samples anything
+  (`physics.py`), with all other objects hidden, where a scene has simulations that are not baked. Baking
+  them in the file saves this pass.
+- **How far a rigid body bounces depends on the steps per frame**, not only on its bounciness. With the default of 10,
+  balls with bounciness 0.6 dropped from 0.5, 1, 2 and 5 m came back up to 0.11, 0.39, 0.84 and 2.03 m
+  (0.36 of the height by definition); with 50 steps those from up to 2 m did not bounce at all.
+
+## Ray casts against the scene
+
+`scene.ray_cast(depsgraph, origin, direction)`, checked in 4.5 and 5.3 for the ground under a
+[contact](contacts.md):
+
+- **It hits** meshes, curves with a bevel, metaballs, and objects inside collection and geometry-nodes
+  instances; also what is drawn as wire or bounds, what cannot be selected, what is disabled in renders and what
+  cameras do not see. It passes through objects that are hidden or disabled in viewports. What is not to count has
+  to be skipped by casting again from behind the hit.
+- **The object it returns is the original**, not the evaluated one, with the matrix of the instance that was hit.
+- **The normal is that of the face**, wherever the ray comes from: with a flipped face it points away. Turn it against
+  the ray.
+- **Two surfaces in the same place are one hit.** A ray that goes on a millimetre behind the lowest face of a
+  box has also passed the floor on which the box rests. A ray cast against the floor alone
+  (`evaluated.ray_cast`, in its own coordinates) finds it; for meshes that only exist as geometry-nodes instances there
+  is no such call.
+- **It costs time per object in the scene**: 4 µs with 2 objects, 0.17 ms with 1000, 1 ms with 4000, 3.3 ms
+  with 4000 and 12 000 instances. A mesh that changes its shape has its search tree built anew at every frame: about
+  20 ms for 51 000 vertices. The bake hides what is not near the way of a contact's body.
+- **Distances to one surface** come from `object.closest_point_on_mesh(point, depsgraph=...)`, on originals and
+  evaluated objects alike, or from `BVHTree.find_nearest` (20 µs; 16 ms to build for the same mesh).
+- **Small conversions add up**: a `mathutils.Matrix` to numpy and an `np.allclose` take 50 µs together, more than
+  the ray. Matrices are compared as they are (`==`).
 
 ## Notes from the extension (5.1 to 5.3)
 
@@ -157,6 +212,10 @@ Found while building the panel and the render from within Blender.
   object whose geometry nodes add a curve is not counted again as an instance of itself; an instance
   that geometry nodes stop generating halfway through the shot keeps its last position, with a
   warning.
+- `tests/test_blender_animated.py`: animated volume and pitch from custom properties, bones, drivers and speakers;
+  sounds and cameras that are disabled in viewports. `tests/test_blender_physics.py`: rigid bodies and simulation
+  nodes that are not baked, and shots that begin in the middle of them.
+- `tests/test_blender_contacts.py`: see [contacts](contacts.md#verification).
 - `tests/test_blender_occlusion.py`: occluder rules (own box, small objects, moving objects and
   instances, ground and barriers).
 

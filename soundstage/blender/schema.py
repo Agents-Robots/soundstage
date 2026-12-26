@@ -46,10 +46,15 @@ SOURCE_KEYS: dict[str, Field] = {
     "sample": Field("str", REQUIRED),
     "id": Field("str", None, nullable=True),
     "muted": Field("bool", False),
-    "mode": Field("choice", "loop", choices=("loop", "once")),
+    "mode": Field("choice", "loop", choices=("loop", "once", "contact")),
     "frame": Field("frames", None, nullable=True),  # one-shots: a frame or a list of frames
     "frame_gain_db": Field("db_list", None, nullable=True, phase=4),  # one-shots: level of each frame, on top of gain_db
     "end_frame": Field("float", None, nullable=True),
+    "contact_with": Field("str", None, nullable=True, phase=4),  # object or collection; None: the ground below
+    "contact_level": Field("float", 1.0, min=0.0, max=3.0, phase=4),  # 1: in proportion to the speed; 0: all alike
+    "contact_speed": Field("float", None, min=0.001, nullable=True, phase=4),  # m/s at gain_db; None: the fastest
+    "contact_min_speed": Field("float", 0.1, min=0.0, phase=4),  # m/s: slower ones are not heard
+    "contact_reach": Field("float", None, min=0.0, nullable=True, phase=4),  # m that count as touching; None: by size
     "fade_in": Field("float", None, min=0.0, nullable=True),  # None: 0 (once), 0.05 (loop with frame)
     "fade_out": Field("float", 0.05, min=0.0),
     "loop_phase": Field("phase", "random"),
@@ -62,6 +67,7 @@ SOURCE_KEYS: dict[str, Field] = {
     "ref_distance": Field("float", 1.0, min=1e-6),
     "max_distance": Field("float", None, min=1e-6, nullable=True),
     "rolloff": Field("float", 1.0, min=0.0),
+    "bone": Field("str", None, nullable=True, phase=4),  # of the object's armature: the sound follows it
     "offset": Field("vec3", (0.0, 0.0, 0.0)),
     "forward_axis": Field("choice", "-Z", choices=AXES, phase=2),
     "cone_inner_deg": Field("float", 360.0, min=0.0, max=360.0, phase=2),
@@ -125,7 +131,9 @@ IMPLEMENTED_PHASE = 3
 """Keys with a higher phase are validated and stored, but the engine ignores them (with a warning)."""
 
 IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "detail_voices", "doppler_level",
-                               "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db", "gain_prop", "pitch_prop"})
+                               "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db", "gain_prop", "pitch_prop",
+                               "bone", "contact_with", "contact_level", "contact_speed", "contact_min_speed",
+                               "contact_reach"})
 """Phase 4 keys that are implemented (Phase 4 items are picked by need, in any order)."""
 
 BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_speakers", "occlusion_rate",
@@ -199,6 +207,10 @@ def validate_source(entry: dict) -> list[str]:
     if entry.get("max_distance") is not None and entry["max_distance"] < entry.get("ref_distance", 1.0):
         errors.append("max_distance: must not be smaller than ref_distance")
     frame = entry.get("frame")
+    if entry.get("mode") == "contact":
+        errors += [f"{key}: not for mode 'contact', which finds it out" for key in ("frame", "frame_gain_db")
+                   if entry.get(key) is not None]
+        return errors
     if isinstance(frame, (list, tuple)) and entry.get("mode", "loop") == "loop":
         errors.append("frame: a list of frames is only allowed for mode 'once'")
     elif entry.get("end_frame") is not None and frame is not None and entry["end_frame"] < (

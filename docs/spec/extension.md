@@ -37,7 +37,10 @@ The panel holds no values of its own. Reading and writing goes to where the engi
   and usual ranges come from `soundstage/blender/labels.py`.
 - A change of one setting adapts another that would no longer fit: a full-volume distance beyond the
   maximum distance moves the maximum along; a sound that is switched to *At Frames* starts at the
-  current frame.
+  current frame, and one that is switched to *At Contacts* loses its frames, which the bake then finds.
+- A volume or pitch that changes needs a number in the scene that can be keyframed. *Changes over Time* has a
+  button that makes one, a custom property on the object, and shows its field; for the volume and pitch of a
+  Speaker object, Blender's own fields take the keyframes.
 - Paths of sounds are stored relative to the .blend (`//`) when the file has been saved and the
   sound is on the same drive.
 - An object that is linked from another file cannot be changed, and one with a library override
@@ -51,7 +54,9 @@ panel's words.
 
 **Sound of the Object**: the sounds of the selected object. *Add Sound* takes one or several files
 and asks how they play and how loud the source is, as a distance; without a selection it makes an
-empty at the 3D cursor. *Ambience* adds a sound without a place. A sound file dropped on an object in
+empty at the 3D cursor. A sound plays as a loop, at frames, or at contacts; only for contacts are there the field
+*Touches* and the sub-panel *Contacts*, and only where there is an armature the field *Bone*. *Ambience* adds a
+sound without a place. A sound file dropped on an object in
 the 3D view does the same as *Add Sound*. Under the distance stands what the camera hears at the current
 frame: distance, change of level, delay. It is worked out from the distance alone; cones, obstacles
 and motion are not in it.

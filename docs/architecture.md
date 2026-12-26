@@ -11,13 +11,15 @@ decisions behind the structure are in [adr/](adr/README.md).
 │ hand-made scenes  ──▶ Speaker objects (+ sfx_* properties), tags in instanced assets│
 │                                                    │                                │
 │ bake.py: sources and settings (collect.py, emitters.py), step frames + sub-frames:  │
-│          listener, sources and cuts (tracks.py), visibility per band (visibility.py)│
+│          listener, sources and cuts (tracks.py), volume and pitch (animated.py),    │
+│          contacts (contacts.py), visibility per band (visibility.py)                │
 │          ──▶ scene.json + scene.npz                                                 │
 └──────────────────────────────────────────────────────┬──────────────────────────────┘
                                                        │ files (versioned contract)
 ┌──────────────────────────── engine (venv: numpy, scipy, numba) ─────────────────────┐
 │ scene.py      load + validate + resolve settings (--set)                            │
 │ signals.py    samples → dry timelines (resample, pitch, loops, one-shots, fades)    │
+│ emission.py   what plays when: takes (takes.py), animated volume and pitch          │
 │ geometry.py   splines per segment, retarded time, control-rate paths (control.py)   │
 │ propagation.py Doppler/sync/ITD read delays, interpolators, delay line              │
 │ filters.py    distance gain, cone, air absorption, rear cue, occlusion, head shadow │
@@ -60,9 +62,15 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 | Module | Responsibility |
 |---|---|
 | `tag.py` | Public helper for generator scripts: add, clear, list sound tags; scene settings; validation of keys and types against the schema. `bpy` and stdlib only. |
-| `bake.py` | Script run with `blender -b … --python bake.py -- <args>`. The order of a bake: settings and sources, stepping through frames and sub-frames, writing the scene file. |
+| `bake.py` | Script run with `blender -b … --python bake.py -- <args>`. The order of a bake: settings, simulations, sources, stepping through frames and sub-frames, writing the scene file. |
 | `collect.py` | What is to be heard and what is wrong or doubtful about it: checks the settings and the tags, fills in defaults, finds the sound files, lists every error at once; hints, and what to do about a scene without sounds. |
 | `tracks.py` | `Shot`: the time axis (frames, padding, sub-frames). `Tracks`: per sample, from the evaluated depsgraph, the listener's matrix, its frame edges (`view_frame`: lens, sensor fit, aspect, shift), the cuts, and each source's position and direction with its tag's offset; the warning about too little padding. |
+| `animated.py` | `Animated`: volume and pitch that are keyframed or driven, from custom properties, other data paths and Speaker objects, per sample. |
+| `contacts.py` | `Contacts`: sounds with the mode `contact`. Per sample, the gap between a sound's body and what it can touch, and how fast it closes; after the shot, frames and levels in place of the mode ([model](../research/models/contacts.md)). |
+| `landings.py` | When a body lands and how fast, from its gaps over time. numpy only. |
+| `bodies.py` | The geometry that belongs to a sound (mesh, children, the part of a character that a bone carries) and the points of its surface that can touch something. |
+| `physics.py` | Runs the simulations that are not baked in the file once, from their start, before anything is sampled ([Blender notes](../research/models/blender-integration.md)). |
+| `viewport.py` | Lets the bake follow sounds and cameras that are disabled in viewports. |
 | `visibility.py` | `Visibility`: ties the rays (`occlusion.py`) and their culling (`cull.py`) to the samples at `occlusion_rate`, and counts which objects block a source. |
 | `emitters.py` | Where sources come from: tags on view-layer objects, Speaker objects (mapped to tag entries, packed sounds written out), tags inside collection and geometry-nodes instances (one source per instance, the closest `instance_limit`); each source's world matrix per sample. |
 | `occlusion.py` | Occluders (oriented bounding boxes of the connected parts of rendered meshes in a BVH, light-only materials and the listener's vehicle left out, moving ones per sample at their retarded positions (instances rigid with their instancer by its matrix), `sfx_occluder` overrides), Fresnel-zone points per band, visibility per source with the containment and reflector rules ([model](../research/models/occlusion.md)). |
@@ -77,6 +85,7 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 | Module | Responsibility |
 |---|---|
 | `levels.py` | The distance models, the level of moving sources, and the culling rule `skip_mask` (per group, skip the quietest entries while their summed energy stays within the budget). numpy only. |
+| `takes.py` | What each trigger of a source plays: file, level and pitch, with the seeded variation. numpy only. |
 | `presets.py` | The reverb presets by name and description, the search among them, and the closest known name for one that does not exist. Stdlib only. |
 | `blender/labels.py` | Name, explanation and usual range of every key in the schema, the reverb presets in groups, and the engine's messages in these words, for the extension. Stdlib only. |
 
@@ -85,7 +94,8 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 | Module | Responsibility |
 |---|---|
 | `scene.py` | Load `scene.json` + `scene.npz`, check format/version, apply `--set` overrides and resolve the settings (a dict), build the `Scene` and `Source` dataclasses; `build_manifest` and `write_scene` for tests and hand-made scenes. |
-| `signals.py` | Decode and cache samples (soundfile), downmix, resample (soxr) to the emission rate, pitch; `DryGenerator` builds each source's dry timeline window by window over emission time: loop tiling with seam crossfade and seeded phase, one-shot placement, fades; sample levels, band spectra and the dry signal's energy over intervals, for culling. |
+| `emission.py` | `Automation`: animated volume and pitch over emission time, and the position in the material that follows from the pitch. `sounding`: from when to when each take is heard at its source, and how loud. |
+| `signals.py` | Decode and cache samples (soundfile), downmix, limit to the band of the output, resample (soxr) to the emission rate, pitch; `DryGenerator` builds each source's dry timeline window by window over emission time: loop tiling with seam crossfade and seeded phase, one-shot placement per take, animated pitch and volume, fades; sample levels, band spectra and the dry signal's energy over intervals, for culling. |
 | `control.py` | The control grid (1 kHz) and interpolation of control-rate tracks to audio samples (linear for gains and filter parameters, Catmull-Rom for delays), never across a jump. |
 | `geometry.py` | Tracks: positions as cubic splines per piece (split at cuts and detected teleports), listener rotation as `RotationSpline` per segment; retarded-time solver (fixed point + Newton, audibility mask); the per-source `Path` on the control grid, with its Mach number at emission; camera-space vectors and derived angles (with `pan_reference = "screen"` the lateral sine through the lens, from the baked frame edges). |
 | `propagation.py` | Read delays per ear (Doppler factor, picture sync, ITD, playback-rate clamp per run between jumps); interpolator registry (`optimal2x`, `sinc`, `hermite4`); the `DelayLine` of emission samples. |
@@ -99,7 +109,7 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 | `advice.py` | What the numbers of a render mean for the person who made it: why a source is never audible, samples cut off by the output's format, and hints ([cli.md](spec/cli.md#warnings-and-hints)). |
 | `plot.py` | Debug plot: distance, level, pan, delay, playback rate and visibility per source over frames (matplotlib, optional). |
 | `cull.py` | Culling in the render: the level estimate and upper bound per source and decision block from the baked positions (also used to rank sources for the far field), the skip before setup, the per-voice energy per decision block after setup, and the plan of which voice renders in which chunk. |
-| `farfield.py` | The far field (FR-56, ADR 0013): tiers per source and chunk (the `detail_voices` loudest of each group near), dry buffers shared per sample file, per-chunk geometry from the baked positions for many voices at once, per-group buses by distance band and occlusion with their filters, the reverb send per distance band, the crossfade law between tiers. |
+| `farfield.py` | The far field (FR-56, ADR 0013): tiers per source and chunk (the `detail_voices` loudest of each group near), dry buffers shared per sample file and band, per-chunk geometry from the baked positions for many voices at once, per-group buses by distance band and occlusion with their filters, the reverb send per distance band, the crossfade law between tiers. |
 | `render.py` | Orchestrates a render: selects the sources, warns about settings the scene file cannot serve, sets up what the sources share (control grid, scene geometry, reverb environment), culls before the setup, and hands over to the schedule, the output and the statistics. |
 | `schedule.py` | Which renderer runs when, chunk by chunk in a thread pool: every source near for the whole window (with the culling plan), or tiers (renderers per run of near chunks, on a part of the grid, and the far field for the rest). Contributions are added in source and group order (deterministic). |
 | `output.py` | The output window (chunks, decision blocks, reverb pre-roll) and what is collected for it: master, group buses, reverb bus per chunk, each source's peak per frame; at the end the master gain and the check for non-finite samples and overload. |
@@ -165,7 +175,9 @@ reverb and stems; a single thread 1.6× real time for 50 sources ([E10](../resea
 
 Bake cost: a sample costs one depsgraph evaluation for the frame plus, every `occlusion_rate`-th
 of a second, 25 ray casts per occluding source against the box BVH and a rebuild of the moving
-boxes ([E11](../research/experiments/E11-blender-raycast.md)).
+boxes ([E11](../research/experiments/E11-blender-raycast.md)). Sounds at contacts add nine rays per body and
+sample against the surfaces near it ([E23](../research/experiments/E23-contacts.md)); simulations that are not
+baked in the file are run once beforehand.
 
 Cost per option and against the number of sources: [E15](../research/experiments/E15-option-costs.md).
 With culling, render and bake time follow the number of sources that matter at a time rather than

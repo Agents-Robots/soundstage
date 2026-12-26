@@ -49,7 +49,7 @@ Doppler-shifted signal. Cost grows with the rate: 32 taps at rate ≤ 1, 128 at 
 | Pre-emphasis length | 63 taps | 15 taps: about −50 dB; 31: about −78 dB; 47: −75 to −104 dB; 63: −85 to −103 dB up to 20 kHz. |
 | Where pre-emphasis runs | Once per source on the sample / loop cycle | Per chunk as a streaming FIR: 63 multiply-adds per sample at 96 kHz per source, the largest single cost of a render before it was moved ([E10](../experiments/E10-performance.md)). |
 | High quality | Windowed sinc with rate-scaled cutoff | Farrow structures or polyphase banks: same quality class, more code; the table sinc handles any rate directly. |
-| Aliasing in `standard` | Accepted | Above 1.09× real time, content between 22 and 24 kHz folds back below 24 kHz; with 30 m/s (rate 1.1) this is inaudible. `high` removes it. |
+| Aliasing in `standard` | Accepted | Above 1.09× real time, content between 22 and 24 kHz folds back below 24 kHz; with 30 m/s (rate 1.1) this is inaudible. `high` removes it. A `pitch` setting above 1.1 and files with ultrasound would fold back much more, and are limited to the output's band beforehand ([loops and one-shots](loops-and-one-shots.md)). |
 
 ## Verification
 

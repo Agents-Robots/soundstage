@@ -38,13 +38,17 @@ def _plain(value):
 
 
 def get_sounds(obj) -> list[dict]:
-    """The object's tag entries as plain dicts (also accepts a JSON string in the property)."""
-    raw = obj.get(PROP)
+    """The object's tag entries as plain dicts. The property may also hold them as JSON text, a single entry
+    without the list, or no more than the name of a sound file, as typed into Blender's own dialog."""
+    raw = _plain(obj.get(PROP))
     if raw is None:
         return []
     if isinstance(raw, str):
-        return json.loads(raw)
-    return [_plain(e) for e in raw]
+        try:
+            raw = json.loads(raw)
+        except ValueError:
+            pass
+    return [e if isinstance(e, dict) else {"sample": e} for e in (raw if isinstance(raw, list) else [raw])]
 
 
 def add_sound(obj, sample: str, *, mode: str = "loop", frame=None, **params) -> dict:

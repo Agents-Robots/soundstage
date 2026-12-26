@@ -16,14 +16,20 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `sample` | str | required | Path to the sample, in [any format that Blender reads](cli.md#sound-files). `//` prefix = relative to the .blend; a bare relative path resolves against the scene's `samples_root`. |
 | `id` | str | `"<object name>:<index>"` | Stable source id: used in reports, solo/mute, and as random seed. Set it explicitly when object names are not stable. |
 | `muted` | bool | false | true: the sound is not in the mix. |
-| `mode` | `"loop"` \| `"once"` | `"loop"` | Loop the sample, or play it once. |
-| `frame` | float \| [float] \| null | null | Once: trigger frame, or a list of trigger frames (required). Loop: start frame; null = running since before the shot. Fractional frames allowed. |
+| `mode` | `"loop"` \| `"once"` \| `"contact"` | `"loop"` | Loop the sample, play it once at each `frame`, or play it whenever the object touches something ([below](#sounds-at-contacts)). |
+| `frame` | float \| [float] \| null | null | Once: trigger frame, or a list of trigger frames (required). Loop: start frame; null = running since before the shot. Fractional frames allowed. Not for contacts, which are found. |
+| `frame_gain_db` | [float] \| null | null | Once: a level for each frame of the list, added to `gain_db`. |
 | `end_frame` | float \| null | null | Loop only: the fade-out starts at this frame and ends `fade_out` later; null = runs to the end. |
 | `fade_in` | float s | 0.0 (once), 0.05 (loop with `frame`) | Fade-in duration. |
 | `fade_out` | float s | 0.05 | Fade-out duration at `end_frame` (loop). |
 | `loop_phase` | float s \| `"random"` | `"random"` | Loop start offset into the sample at `frame` (or at the shot start); `"random"` is seeded from `id`. |
 | `loop_crossfade` | float s | 0.05 | Crossfade at the loop seam (correlation-adaptive, constant level); 0 for samples that are already seamless. |
 | `gain_db` | float | 0.0 | Source gain at the reference distance. |
+| `variants` | [str] | [] | Further recordings of the same event. Each trigger plays one of them or `sample`, never the same twice in a row ([below](#repeated-sounds)). A loop picks one for the shot. |
+| `gain_jitter_db` | float dB | 0.0 | Each trigger is up to this much louder or quieter. |
+| `pitch_jitter` | float | 0.0 | Each trigger is up to this share faster or slower: 0.05 is ±5 %, a little less than a semitone. |
+| `gain_prop` | str \| null | null | Name of an animated number, in dB, that is added to `gain_db` ([below](#volume-and-pitch-that-change)). |
+| `pitch_prop` | str \| null | null | Name of an animated number that multiplies `pitch`. |
 | `pitch` | float | 1.0 | Playback-rate ratio applied before spatial processing (2.0 = one octave up, shorter). |
 | `group` | str | `"sfx"` | Stem name (`reverb` is the reverb return's stem; avoid it). |
 | `spatial` | bool | true | false = bed: no distance, pan, delay, filters; only gain and fades. |
@@ -31,7 +37,8 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `ref_distance` | float m | 1.0 | Distance at which the gain is `gain_db`. Closer does not get louder. |
 | `max_distance` | float m \| null | null | Beyond this the gain stops falling (inverse/exponential) or reaches 0 (linear, required there). Not smaller than `ref_distance`. |
 | `rolloff` | float | 1.0 | Steepness of the distance model. |
-| `offset` | [x, y, z] m | [0, 0, 0] | Emitter position in object-local coordinates. |
+| `bone` | str \| null | null | A bone of the character: the sound comes from its head and moves with it. Of the armature itself, the one that deforms the object, or the nearest among its parents. |
+| `offset` | [x, y, z] m | [0, 0, 0] | Emitter position in object-local coordinates; with `bone`, in those of the bone (Y points along it). |
 | `forward_axis` | str | `"-Z"` | Object axis the cone points along: `X`, `-X`, `Y`, `-Y`, `Z`, `-Z`. Same default as Blender Speaker objects. |
 | `cone_inner_deg` | float | 360 | Full angle of the cone with full gain. |
 | `cone_outer_deg` | float | 360 | Full angle beyond which the gain is `cone_outer_gain_db`. |
@@ -43,12 +50,84 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `occlusion_radius` | float m | 0.25 | Size of the source: the smallest radius of the visibility points around the path (soft edges for large sources). |
 | `occlusion_mode` | `"obstruction"` \| `"occlusion"` | `"obstruction"` | `obstruction`: only the direct sound is occluded, the reverb send stays (a car behind a pillar, same space). `occlusion`: the send is occluded too (behind a closed door, another space). |
 | `reverb_send_db` | float \| null | null | Send level to the scene reverb, added to the scene's `reverb_send_db`; null = 0 dB for spatial sources, no send for beds. |
-| `variants` | [str] | [] | Alternative samples; one is picked per trigger, seeded. *(Phase 4)* |
-| `gain_jitter_db`, `pitch_jitter` | float | 0.0 | Random variation per trigger, seeded. *(Phase 4)* |
-| `gain_prop`, `pitch_prop` | str \| null | null | Name of an animated custom property on the object that modulates gain (dB, added) or pitch (ratio, multiplied). *(Phase 4)* |
+| `contact_with` | str \| null | null | Contact: the object or collection that is touched; null = whatever is below. |
+| `contact_level` | float | 1.0 | Contact: how much the speed changes the level. 1 = in proportion to the speed, 6 dB per doubling; 0 = all alike. |
+| `contact_speed` | float m/s \| null | null | Contact: the speed that is heard at `gain_db`; null = that of the fastest contact in the shot. |
+| `contact_min_speed` | float m/s | 0.1 | Contact: slower ones make no sound. |
+| `contact_reach` | float m \| null | null | Contact: a gap up to this counts as touching; null = 10 % of the object's size, at most 0.1 m. |
 
-Repeated one-shots (e.g. footsteps, a beacon every 2 s) are one entry with a list of frames:
-`add_sound(obj, "beep.wav", mode="once", frame=[100, 160, 220])`. Overlapping triggers add up.
+## Repeated sounds
+
+Footsteps or a beacon every 2 s are one entry with a list of frames; overlapping triggers add up:
+
+```python
+tag.add_sound(lamp, "beep.wav", mode="once", frame=[100, 160, 220])
+tag.add_sound(guard, "step_1.wav", mode="once", frame=[12, 25, 37, 50, 62], frame_gain_db=[0, 0, -2, -4, -6],
+              variants=["step_2.wav", "step_3.wav", "step_4.wav"], gain_jitter_db=1.5, pitch_jitter=0.04)
+```
+
+One recording that repeats exactly sounds like a machine. `variants`, `gain_jitter_db` and `pitch_jitter` draw a
+file, a level and a speed for every trigger. The draws depend on the source's `id` and the number of the trigger
+alone, so every render is the same, and a trigger added at the end leaves the others as they were. For a loop they
+are drawn once: a hundred cars with one engine recording and `pitch_jitter = 0.05` do not sound like one car. How
+the draws are made: [signal model](signal-model.md#takes).
+
+## Sounds at contacts
+
+With `mode = "contact"` the bake finds out when the object lands on something, and how fast:
+
+```python
+tag.add_sound(ball, "bounce.wav", mode="contact")
+for foot in ("foot.L", "foot.R"):
+    tag.add_sound(character, "step_1.wav", mode="contact", bone=foot, contact_speed=1.5,
+                  variants=["step_2.wav", "step_3.wav"])
+tag.add_sound(hammer, "clang.wav", mode="contact", contact_with="Anvil")
+```
+
+- **What touches.** The object with its present shape, or, with `bone`, the part of the character that the bone
+  moves: the vertices that it and the bones below it carry, and the objects parented to them. For a Speaker it is
+  the object or bone that the speaker is parented to; for an empty its children, or the collection it shows. Where there
+  is no surface at all it is the origin, or the bone from head to tail, and it touches where it is lowest.
+- **What is touched.** The surface below, wherever the object goes: floors, stairs, ramps, a table that comes up.
+  Not counted are what belongs to the object itself (its children, all of its character), objects hidden from
+  rendering, and materials that only glow or are a volume, as for [occluders](#occluders). `contact_with` names an object
+  or a collection instead, which can be on any side: walls, the anvil under the hammer, the other billiard balls.
+- **How loud.** In proportion to the speed at which the two come together: 6 dB per doubling. The fastest contact of
+  the shot is at `gain_db`. Left and right foot, or several boxes, are separate sounds with a fastest contact each:
+  give them the same `contact_speed` to compare them.
+- **How often.** The object has to leave the surface before it can land again. A box that tumbles is heard on every
+  side; a wheel that rolls makes no contacts.
+- **Animated by hand or simulated**, both work. A foot that eases to the ground, as keyframes do by default, counts
+  with its speed just before. Rigid bodies need not be baked.
+
+The bake prints what it found (`touching Floor at 0.5 to 1 m/s`), and the scene file keeps it: the source is a
+one-shot there, with `frame` and `frame_gain_db`. A sound that touches nothing in the shot is left out, with a
+warning that says how close it came. Which contacts are found, how exactly, and what the limits are:
+[model](../../research/models/contacts.md).
+
+## Volume and pitch that change
+
+`gain_prop` and `pitch_prop` name a number in the scene that changes over the shot, by keyframes or a driver:
+
+```python
+car["rpm"] = 1.0
+car.keyframe_insert('["rpm"]', frame=1)
+car["rpm"] = 1.8
+car.keyframe_insert('["rpm"]', frame=60)
+tag.add_sound(car, "engine.wav", pitch_prop="rpm", gain_prop="load")     # load: dB
+```
+
+- The name is that of a custom property or any data path (`pose.bones["throttle"]["rpm"]`,
+  `modifiers["Wave"].height`). It is looked for on the object, its data, its parents and their data, in this
+  order; for a sound [inside an instance](#tags-inside-instances) on the instancing object first, so that every copy can have
+  its own.
+- What every object has, such as `location[0]`, is found on the object itself; to use that of a parent, put a
+  custom property with a driver on the parent.
+- The volume adds to `gain_db`; −120 dB is silence for all purposes. The pitch multiplies `pitch`; values of 0 and
+  below stand still, with a warning.
+- The volume and pitch of a Speaker object can be keyframed or driven directly.
+- For a sound that travels, both are those of the moment when it was made: an engine that revs up 340 m away is
+  heard doing so a second later ([signal model](signal-model.md#animated-volume-and-pitch)).
 
 ## Scene settings: `scene["sfx_settings"]`
 
@@ -65,7 +144,7 @@ A dict on the scene. Missing keys take the default. Command-line `--set key=valu
 | `air_temperature_c` | 20.0 | Air temperature for the absorption coefficient. |
 | `air_humidity_pct` | 50.0 | Relative humidity for the absorption coefficient. |
 | `teleport_speed` | null | Speed (m/s) between two baked samples above which a source or the listener counts as teleported (no Doppler glide across the jump); null = 3 × `speed_of_sound`. |
-| `panner` | `"hybrid"` | `amplitude`, `hybrid`; `binaural` in Phase 4. |
+| `panner` | `"hybrid"` | `amplitude`, `hybrid`. |
 | `pan_law` | `"sine"` | `sine` (φ = (λ+1)π/4) or `power` (g² = (1 ± λ)/2, softer at the sides, as Blender's speakers). |
 | `pan_reference` | `"screen"` | `screen`: sources in the frame are panned to where a viewer sees them on the screen, through the lens (zooms move them); off-screen directions are stretched to the sides; distance, delay, Doppler and occlusion are unchanged ([signal-model.md](signal-model.md#panning)); needs a scene baked with format version 2, otherwise panning follows the camera with a warning. `camera`: direction relative to the camera, independent of the lens (as in games and Blender's speakers). |
 | `screen_edge_deg` | 16.5 | With `pan_reference = "screen"`: the angle from the centre at which the viewer sees the left and right screen edges; the frame edge is panned to be heard there on loudspeakers at ±30°. 16.5° is a 16:9 screen at 3 picture heights (HD); about 25 for a large TV or close viewing, 29 at most. |
@@ -109,8 +188,8 @@ speaker is added), so the speaker plays its sound once at each strip's start. Th
 |---|---|
 | sound (file; packed sounds are written to `<bake out>/sounds/`, and [formats the engine cannot read](cli.md#sound-files) are converted there) | `sample` |
 | NLA sound strip starts | `frame` (`mode = "once"`) |
-| volume | `gain_db` = 20 log₁₀(volume) |
-| pitch | `pitch` |
+| volume | `gain_db` = 20 log₁₀(volume); keyframed or driven, it changes over the shot |
+| pitch | `pitch`; likewise |
 | distance reference / maximum (if set) | `ref_distance` / `max_distance` |
 | attenuation | `rolloff` |
 | scene → Audio → distance model | `distance_model` (inverse, linear, exponent, none; clamped or not alike) |
@@ -125,7 +204,7 @@ What a speaker has no field for is set with custom properties, on the speaker ob
 | Custom property | Meaning |
 |---|---|
 | `sfx_loop` | true (or 1, the value of a new property in Blender): the sound repeats. With the first strip at or before the scene's first frame, or without a strip, it runs since before the shot; with a later strip it starts there, from the beginning of the file. |
-| `sfx_<key>` | Any [key of an object tag](#object-tag-objsfx): `sfx_group`, `sfx_reverb_send_db`, `sfx_occlusion_mode`, `sfx_frame` … Values may be text, as in `--set` (`null`, `false`, `[1, 31, 61]`); switches also take 0 and 1. |
+| `sfx_<key>` | Any [key of an object tag](#object-tag-objsfx): `sfx_group`, `sfx_reverb_send_db`, `sfx_occlusion_mode`, `sfx_frame` … Values may be text, as in `--set` (`null`, `false`, `[1, 31, 61]`); switches also take 0 and 1. `sfx_mode` = `contact` makes it sound [at contacts](#sounds-at-contacts); its strips then count for nothing. |
 | `sfx_speaker` | Several keys at once, for scripts: a dict, or the same as JSON text, e.g. `{"mode": "loop", "group": "engines"}`. A single `sfx_<key>` counts more. |
 
 A property beginning with `sfx_` that is none of these fails the bake, with the closest name as a
@@ -133,8 +212,7 @@ suggestion.
 
 Skipped with a warning: a speaker without a sound; one without a strip that is neither a loop nor
 has `sfx_frame`. Not used, with a warning: `volume_min` and `volume_max`, repeat and scale of a
-strip, and animation of volume and pitch (the value at the file's current frame applies throughout).
-A speaker that is hidden in renders is heard; muting leaves it out. Where Blender plays the finished
+strip. A speaker that is hidden in renders is heard; muting leaves it out. Where Blender plays the finished
 mix, its own rendition of the speakers must be silent: a speaker with `sfx_muted` = false is in the mix
 although it is muted in Blender (the [extension](extension.md#the-mix-in-the-sequencer) sets that).
 
@@ -160,7 +238,8 @@ largest connected part (mesh island) fills less than half of that box (a merged 
 buildings, brackets around a tower, a railing), by the boxes of its parts; boxes with a diagonal
 below `occluder_min_size` drop out. Except:
 
-- objects hidden from rendering (`hide_render`);
+- objects hidden from rendering (`hide_render`) or disabled in viewports. (Objects with sounds and cameras are
+  followed even if they are disabled in viewports.)
 - meshes whose materials only emit or pass light: volume-only materials (fog, haze) and surfaces
   built only from Emission, Transparent, Holdout, Add and Mix shaders (light beams, glows,
   holograms). Glass and every other surface occlude;
@@ -216,13 +295,17 @@ tag.add_sound(scene_root, "station_ambience.wav", spatial=False, gain_db=-20, gr
 
 - Unknown key, wrong type, value out of range → error naming object, entry index and key, and the
   closest known key.
-- `mode="once"` without `frame` → error; a list of frames for a loop → error.
+- `mode="once"` without `frame` → error; a list of frames for a loop, or any for contacts → error.
+- `frame_gain_db` with another number of levels than frames, or without `mode="once"` → error.
+- `bone`, `contact_with`, `gain_prop` or `pitch_prop` naming something that is not there → error with the closest name.
 - `distance_model="linear_clamped"` without `max_distance` → error; `max_distance` below
   `ref_distance` → error.
 - `end_frame` before `frame` → error.
 - Two sources with the same `id` → error.
-- Sample file missing or unreadable → error.
+- Sample file missing or unreadable → error; the files in `variants` as well.
 - `--skip-invalid` turns errors into warnings and drops the entry.
 
 Storage: lists of dicts are stored as ID property group arrays; checked in Blender 5.2 including
-save and reload, `None` values and booleans. A JSON string in `obj["sfx"]` is accepted as well.
+save and reload, `None` values and booleans. `obj["sfx"]` may also be the same list as JSON text, a
+single dict without the list, or just the name of a sound file, as one types it into Blender's custom
+properties: `"engine_hum.wav"` is a loop with all defaults.

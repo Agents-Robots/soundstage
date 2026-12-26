@@ -98,7 +98,7 @@ def _light_only(mat) -> bool:
     return bool(shaders) and shaders <= LIGHT_ONLY_SHADERS
 
 
-def _solid(ob, cache: dict) -> bool:
+def solid(ob, cache: dict) -> bool:
     """Whether a mesh has at least one material slot that is not light-only (or no materials)."""
     key = ob.original.name
     if key not in cache:
@@ -159,13 +159,13 @@ def _snapshot(depsgraph, min_size_bu: float, cache: dict) -> dict:
     """Occluders at the current frame: key -> (matrix, local box corners, mode, evaluated object).
     Box occluders get one entry per mesh island (key ends with the island index)."""
     out = {}
-    solid, islands = cache.setdefault("solid", {}), cache.setdefault("islands", {})
+    materials, islands = cache.setdefault("solid", {}), cache.setdefault("islands", {})
     for inst in depsgraph.object_instances:
         ob = inst.object
         if ob.type != "MESH" or ob.original.hide_render or ob.original.type == "FONT":
             continue  # text: a box over lettering closes the gaps between the letters (signs, holograms)
         mode = _occluder_mode(inst)
-        if mode is None or (mode == "box" and not _solid(ob, solid)):
+        if mode is None or (mode == "box" and not solid(ob, materials)):
             continue
         m = np.array(inst.matrix_world)
         if mode == "mesh":

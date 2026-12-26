@@ -48,8 +48,9 @@ Decisions taken with the user (2026-10-25):
 | FR-7 | Per-sound directivity cone (inner angle, outer angle, outer gain) around a chosen object axis. | 2 |
 | FR-8 | Native Blender Speaker objects are read as sources too (their sound, volume, distances, cone and NLA start frame), so sounds can also be placed in the UI. | 3 |
 | FR-9 | Tagged objects inside collection instances (and geometry-nodes instances) produce one source per instance; the number per tagged object is limited to the closest ones. | 3 |
-| FR-10 | Animated parameters: a keyframed custom property on the object (e.g. gain or pitch for engine throttle) modulates the sound over time. | 4 |
+| FR-10 | Animated parameters: a number that is keyframed or driven (a custom property, any other data path, a Speaker's own volume and pitch) changes the volume or pitch of a sound over time, e.g. with the throttle of an engine. | 4 |
 | FR-11 | Every setting of a sound can be given to a Speaker object in Blender's UI without writing code or JSON: one custom property per setting. | 4 |
+| FR-12 | A sound can play whenever its object, or a bone of a character, touches the ground or a named object, without frames given by hand. | 4 |
 
 ### Bake: from the scene to the scene file
 
@@ -68,6 +69,8 @@ Decisions taken with the user (2026-10-25):
 | FR-30 | Tags can be applied at bake time by a script, without modifying the .blend. | 1 |
 | FR-31 | Bake records the camera's frame edges (lens, sensor fit, aspect, shift) per time sample, for screen-relative panning (FR-55). | 4 |
 | FR-32 | Sound files in any format that Blender reads can be used; what the engine cannot read is converted by the bake, with unchanged timing. | 4 |
+| FR-33 | Bake finds the contacts of moving bodies with their frame and speed, from the animation as well as from simulations; the level follows the speed. | 4 |
+| FR-34 | Simulations that are not baked in the .blend give the same motion in the bake as in Blender's playback. | 4 |
 
 ### Render: from the scene file to audio
 
@@ -87,7 +90,7 @@ Decisions taken with the user (2026-10-25):
 | FR-51 | Supersonic or near-supersonic motion does not break the render: the playback rate is clamped and a warning is reported. | 2 |
 | FR-52 | Optional binaural output from a SOFA HRTF set, for headphone versions. | 4 |
 | FR-53 | Optional first-order (or higher) AmbiX ambisonic output for 360 video or re-panning in Fairlight. | 4 |
-| FR-54 | Random variation of one-shots (gain, pitch, choice among several samples), seeded. | 4 |
+| FR-54 | Repeated sounds differ: a level per trigger, and random variation of one-shots and between loops (gain, pitch, choice among several samples), seeded. | 4 |
 | FR-55 | Screen-relative panning: sources in the frame are heard where the viewer sees them on the screen, through the camera lens (zooms and lens shift included); on by default, the direction relative to the camera as the alternative. | 4 |
 | FR-56 | Shots with thousands of sources (traffic, swarms, crowds) render within minutes and bounded memory: the loudest sources of each group get the full chain, the rest a cheaper far-field rendering with the same distance, delay, Doppler, pan and air absorption; the bake computes the far sources' visibility from the direct path alone. | 4 |
 | FR-57 | The level of a source changes with its own motion as the pitch does: louder ahead of it, quieter behind it, nearly unchanged in the reverb; on by default, with a strength factor (0 = off, 1 = physical), and less where the source's Doppler is reduced. | 4 |

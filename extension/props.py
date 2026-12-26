@@ -20,7 +20,7 @@ from bpy.props import (
     StringProperty,
 )
 
-from soundstage.blender import labels, schema
+from soundstage.blender import emitters, labels, schema
 
 from . import access
 
@@ -67,6 +67,20 @@ def _start(key: str, label: labels.Label) -> object:
 
 def _tooltip(key: str, label: labels.Label) -> str:
     return f"{label.help}.\nIn scripts: {key}"
+
+
+def _touchable(_self, context, _text) -> list[tuple[str, str]]:
+    return ([(o.name, "Object") for o in context.scene.objects if o.type == "MESH"]
+            + [(c.name, "Collection") for c in context.scene.collection.children_recursive if c.all_objects])
+
+
+def _bones(self, _context, _text) -> list[str]:
+    rig = emitters.rig_of(self.id_data)
+    return rig.pose.bones.keys() if rig else []
+
+
+NAMES = {"contact_with": _touchable, "bone": _bones}
+"""Keys that name something in the file: what the field offers."""
 
 
 def _properties(key: str, field: schema.Field, label: labels.Label, read: Callable, write: Callable) -> dict:
@@ -148,7 +162,8 @@ def _properties(key: str, field: schema.Field, label: labels.Label, read: Callab
     if field.kind == "str":
         path = {"subtype": "FILE_PATH", "options": {"PATH_SUPPORTS_BLEND_RELATIVE"}} if key == "sample" else \
             {"subtype": "DIR_PATH", "options": {"PATH_SUPPORTS_BLEND_RELATIVE"}} if key == "samples_root" else {}
-        return {key: StringProperty(**words, **path, get=lambda self: read(self.id_data, key) or "",
+        offered = {"search": NAMES[key], "search_options": {"SORT", "SUGGESTION"}} if key in NAMES else {}
+        return {key: StringProperty(**words, **path, **offered, get=lambda self: read(self.id_data, key) or "",
                                     set=lambda self, text: set_(self, (access.relative(text) if path else text) or None))}
     raise NotImplementedError(f"{key}: no property for the kind {field.kind!r}")
 

@@ -20,7 +20,8 @@ SOUND_FILES = ("wav", "flac", "ogg", "oga", "opus", "mp3", "m4a", "aac", "aif", 
 OUTPUTS = (".wav", ".flac", ".mp3", ".ogg")
 PLAYS = (
     ("loop", "Loop", "Repeats without a gap: engines, hums, water, wind"),
-    ("once", "At This Frame", "Plays once, from the current frame: doors, impacts, calls"))
+    ("once", "At This Frame", "Plays once, from the current frame: doors, shots, calls"),
+    ("contact", "At Contacts", "Plays whenever the object meets the ground: steps, impacts, things that fall"))
 UNDO = {"REGISTER", "UNDO"}
 
 
@@ -288,7 +289,7 @@ class SOUNDSTAGE_OT_copy_sound(OfSound, bpy.types.Operator):
         others = [o for o in context.selected_objects if o != context.object]
         for obj in others:
             holder = holder_for(context, obj, obj.name)
-            access.add(holder, **{k: v for k, v in given.items() if k not in animated.PROPS or access.changing(holder, v)})
+            access.add(holder, **{k: v for k, v in given.items() if access.has(holder, k, v)})
         self.report({"INFO"} if others else {"WARNING"}, f"Sound given to {len(others)} objects" if others else
                     "Select further objects first, and this one last")
         return {"FINISHED"} if others else {"CANCELLED"}

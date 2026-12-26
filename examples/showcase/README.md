@@ -95,4 +95,5 @@ passes show.
 - Quality modes and sample rate: built to make no audible difference.
 - Culling and far field: built to be inaudible (they make large scenes fast).
 - Speaker objects and instances: other ways to create sources, not other sounds.
-- Variations, animated parameters, binaural and ambisonic output: not implemented yet.
+- Variation of repeated sounds, sounds at contacts, animated volume and pitch: newer than these scenes.
+- Binaural and ambisonic output: not implemented yet.

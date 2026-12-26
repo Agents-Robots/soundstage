@@ -54,6 +54,11 @@ def build_car(name, collection):
 - **One-shots** belong to the code that animates the event: when the script keyframes a door to
   open at frame 240, it adds `tag.add_sound(door, "door_open.wav", mode="once", frame=240)` in the
   same place. Repeating events take a list of frames.
+- **Contacts** need no frames: `mode="contact"` plays the sound whenever the object, or with `bone=` a part of a
+  character, touches the ground, louder the faster it does. It works with keyframes and with rigid-body
+  simulations and survives a changed animation ([usage](usage.md#sounds-that-follow-the-animation)).
+- **Throttle, speed, load**: if the script knows them, it keyframes them as a custom property, and the sound
+  names it: `pitch_prop="rpm"` (a factor), `gain_prop="load_db"` (dB).
 - **Motion keys** set the Doppler shift: keys inserted from a script are Bezier whatever the
   preference says, so a move between two keys eases in and out and is up to 1.5 times faster in the
   middle. Set `interpolation = "LINEAR"` on the keys (`examples/flyby.py`) where a speed is meant,

@@ -4,9 +4,6 @@ How to give a Blender animation its sound: all steps and what they offer. New he
 [tutorial](tutorial.md) goes from an animation to a finished file without a script. Coding agents
 follow the [agent guide](agent-guide.md).
 
-The tag keys `variants`, `gain_jitter_db`, `pitch_jitter`, `gain_prop` and `pitch_prop` are planned
-([roadmap.md](roadmap.md)): they are accepted and stored, and ignored with a warning.
-
 ## Setup (once)
 
 Python 3.11 or newer and Blender 4.5 LTS or newer, on Linux, macOS or Windows (where the programs of
@@ -93,13 +90,14 @@ reads every unmuted speaker in the view layer:
   moments.
 - **How loud**: Volume, Distance (reference, maximum, attenuation) and Cone (inner and outer angle,
   outer volume) carry over, and so does Pitch; the distance model comes from Scene → Audio. Mute a
-  speaker to leave it out. Animated volume and pitch are not read yet (a warning says so).
+  speaker to leave it out. Keyframes and drivers on Volume and Pitch are followed.
 - **Everything else** is a custom property on the speaker (Object Properties → Custom Properties),
   one per setting:
 
 | Custom property | Example | Effect |
 |---|---|---|
 | `sfx_loop` | 1 | repeats the sound: from the first strip on, or, if that is at the scene's first frame, since before the shot |
+| `sfx_mode` | `contact` | plays whenever what the speaker is parented to touches the ground ([below](#sounds-that-follow-the-animation)); the strips no longer count |
 | `sfx_group` | `engines` | the stem it goes to |
 | `sfx_reverb_send_db` | −6 | less of it in the reverb |
 | `sfx_spatial` | 0 | no place: music, ambience |
@@ -154,6 +152,37 @@ tag.add_sound(bpy.context.scene.objects["World_Root"], "station_room_tone.wav",
               spatial=False, gain_db=-24, group="ambience")
 ```
 
+### Sounds that follow the animation
+
+```python
+# Every bounce of a ball, louder the faster it hits: no frames to look up
+tag.add_sound(ball, "bounce.wav", mode="contact", ref_distance=1)
+
+# Footsteps of a character: one sound per foot, five recordings in turn
+for foot in ("foot.L", "foot.R"):
+    tag.add_sound(armature, "step_1.wav", mode="contact", bone=foot, ref_distance=1,
+                  variants=["step_2.wav", "step_3.wav", "step_4.wav", "step_5.wav"],
+                  gain_jitter_db=1.5, pitch_jitter=0.04)
+
+# An engine that revs up: a custom property with keyframes, 1 = the recording as it is
+car["rpm"] = 1.0
+car.keyframe_insert('["rpm"]', frame=100)
+car["rpm"] = 1.8
+car.keyframe_insert('["rpm"]', frame=160)
+tag.add_sound(car, "engine.wav", pitch_prop="rpm", ref_distance=5)
+```
+
+- **Contacts** are found in the bake, from keyframes as well as from simulations, and listed there with what was
+  touched and how fast. The fastest contact has the full level, one at half the speed 6 dB less. Sounds that
+  belong together (four feet, ten falling boxes) get the same `contact_speed`, the speed that has the full level,
+  or each counts from its own fastest one. `contact_with="Table"` names what is to be touched instead of
+  whatever lies below. [All about contacts](spec/tagging.md#sounds-at-contacts).
+- **Variation** keeps repeated sounds from sounding like a machine: `variants` are further recordings of the same
+  thing, never twice the same in a row; `gain_jitter_db` and `pitch_jitter` change level and pitch at random
+  within ± the value. A render still comes out the same every time.
+- **Volume and pitch** follow a number with keyframes or a driver, `gain_prop` in dB and `pitch_prop` as a factor.
+  [Where they are looked for](spec/tagging.md#volume-and-pitch-that-change).
+
 Rules of thumb for parameters:
 
 | Situation | Setting |
@@ -164,6 +193,9 @@ Rules of thumb for parameters:
 | Should vanish completely beyond some range | `distance_model="linear_clamped"`, `max_distance` |
 | One-shot must hit on the frame regardless of distance | `sync_to_picture=True` |
 | Doppler too subtle / too strong for the story | scene `doppler_factor` 1.5–3 / 0.3–0.5 |
+| Footsteps or hits sound mechanical | `variants`, `gain_jitter_db` 1–2, `pitch_jitter` 0.03–0.06 |
+| Many objects share one loop (fans, cars) | `pitch_jitter` 0.03: each gets its own pitch |
+| Soft contacts too quiet or too loud against hard ones | `contact_level` 0.5 / 1.5 (0 = all the same) |
 | Fast source swells too much before it passes, or one that moves in steps (animated on twos) flutters in level | scene `doppler_level` 0.5 (0 = level by distance alone, as before 0.2.0) |
 | The sample is a recording of a real pass-by | `doppler=0` for that source: the recording holds it already |
 | Space scene that should feel "quieter" | scene `air_absorption` 2–4, lower `reverb_send_db` |

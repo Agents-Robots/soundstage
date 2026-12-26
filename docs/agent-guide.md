@@ -12,15 +12,17 @@ What you produce:
   report and its debug plot; stems `<shot>_stem_<group>.wav` if the user mixes in Fairlight;
 - `<project>/audio/out/<shot>_preview.mp4`: the mix on the rendered frames, if there are any.
 
-What the engine does (Phases 0 to 3): loudness by distance; sound travels at 343 m/s, so distant events
+What the engine does: loudness by distance; sound travels at 343 m/s, so distant events
 are heard late; Doppler from the motion of sources and camera; left/right panning with a small
 interaural delay and head shadow; air absorption (distant sounds lose treble); a mild treble cut and
 level drop for sources behind the camera; directivity cones; clean camera cuts; occlusion behind
 buildings and vehicles (quieter and duller, low frequencies bending around edges); a reverb
-environment by preset name; loops, one-shots and ambience beds; Speaker objects and tags inside
+environment by preset name; loops, one-shots and ambience beds; sounds that play when an object or a bone
+touches something, louder the faster; random variation of repeated sounds; volume and pitch that follow
+keyframes; Speaker objects and tags inside
 instanced assets as sources; stems per group, loudness report, optional normalization and limiter;
 a 48 kHz float WAV that starts exactly at the first frame; an MP4 preview on the rendered frames.
-Not yet: binaural or ambisonic output, animated parameters ([roadmap](roadmap.md)).
+Not yet: binaural or ambisonic output ([roadmap](roadmap.md)).
 
 This guide keeps the bake and the render apart, because you check each before the next.
 `soundstage make shot.blend` does both in one go and sets the loudness, for a user who only wants a
@@ -84,7 +86,9 @@ Rules of thumb:
 | Vehicle, ship, machine | loop | about its size: 5-50 m | `group="engines"` |
 | Flyby accent | once, `frame` = closest frame − the pass moment in the sample | as the engine | whoosh without baked pitch fall: the engine adds the Doppler |
 | Impact, door, explosion | once, `frame` = the frame of the event | 2-20 m | from `keyframes` or `moving_frames` (end of a fall); `sync_to_picture=True` if it must hit on the frame |
-| Repeating event (beacon, footsteps) | once, `frame=[...]` | 0.5-3 m | one source, list of frames |
+| Footsteps, bounces, things that fall or are put down | contact | 0.5-3 m | the bake finds the frames and speeds; for characters one sound per foot with `bone=`; `variants` if there are several recordings |
+| Repeating event without a contact (beacon, blinker) | once, `frame=[...]` | 0.5-3 m | one source, list of frames |
+| Vehicle that speeds up, machine that starts | loop with `pitch_prop`, `gain_prop` | as the vehicle | a custom property that the tagging script keyframes; 1 = as recorded, and dB |
 | Ambience, room tone, music | loop, `spatial=False` | — | on any object, `group="ambience"` |
 
 - The inverse distance law loses 6 dB per doubling beyond `ref_distance`. A source whose
@@ -140,7 +144,8 @@ soundstage inspect <project>/audio/bake/<shot>
 ```
 
 If the bake fails without a reason you can act on, `--verbose` shows everything Blender said. The
-bake prints one line per source, the number of occluders (static and moving boxes) and the time the
+bake prints one line per source (for sounds at contacts with the frames it found, what was touched and how
+fast: compare them with the animation), the number of occluders (static and moving boxes) and the time the
 visibility took; `inspect` shows each source's distance range, the playback-rate range its motion
 implies (Doppler), its visibility range and, below the table, the objects that block each occluded
 source most. If a source that should be heard is blocked by something that does not block sound (a

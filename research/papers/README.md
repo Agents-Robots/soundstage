@@ -31,6 +31,9 @@ python3 research/papers/fetch.py        # stdlib only; skips files already prese
 | `forssen2023` | J. Forssén, "A technical note on modelling the effect of source motion on amplitude and Doppler shift using resampling", Chalmers University of Technology, 2023 | Amplitude of a moving simple source ([level of moving sources](../models/source-motion.md)) | Chalmers |
 | `varnier2025` | J. Varnier, "Doppler effect considered as a distortion of time, application to an engineering case", Comptes Rendus. Mécanique 353:863–877, 2025, doi:10.5802/crmeca.312 | Review of the level laws in use for moving sources ([level of moving sources](../models/source-motion.md)) | Centre Mersenne (CC BY 4.0) |
 | `stone1976` | J. R. Stone, "Flight effects on exhaust noise for turbojet and turbofan engines – comparison of experimental data with prediction", NASA TM X-73552, 1976 | Exponent of the level change ([level of moving sources](../models/source-motion.md)) | NASA NTRS |
+| `sarradj2001` | E. Sarradj, "Walking noise and its characterization", ICA 2001, Rome | Radiated energy of a body that stops, footsteps ([contacts](../models/contacts.md)) | BTU Cottbus |
+| `vandendoel2001` | K. van den Doel, P. G. Kry, D. K. Pai, "FoleyAutomatic: Physically-based Sound Effects for Interactive Simulation and Animation", SIGGRAPH 2001 | Impacts as linear modes excited by a short force; rolling and sliding ([contacts](../models/contacts.md)) | McGill |
+| `itu1359` | ITU-R BT.1359-1, "Relative timing of sound and vision for broadcasting", 1998 | How late or early a sound may be against the picture ([contacts](../models/contacts.md)) | ITU (free) |
 
 Without an open copy (cited by reference only):
 
@@ -55,6 +58,8 @@ Without an open copy (cited by reference only):
 | J. Breebaart, G. Cengarle, L. Lu, T. Mateos, H. Purnhagen, N. Tsingos, "Spatial Coding of Complex Object-Based Program Material", JAES 67(7/8):486–497, 2019 | Dolby Atmos object clustering for delivery ([survey](../survey.md#many-sources)) |
 | R. Schultz-Amling et al. (Fraunhofer IIS), "Acoustical Zooming Based on a Parametric Sound Field Representation", AES 128th Convention, London, 2010, paper 8120 | Spatial audio following the visual zoom ([survey](../survey.md#camera-lens-and-sound-direction)) |
 | ISO/IEC 23008-3, MPEG-H 3D Audio | Screen-related remapping of objects to the playback screen ([survey](../survey.md#camera-lens-and-sound-direction)) |
+| K. L. Johnson, *Contact Mechanics*, Cambridge University Press, 1985 | Hertz contact: how force and duration of an impact grow with the speed ([contacts](../models/contacts.md)) |
+| A. Akay, "A review of impact noise", J. Acoust. Soc. Am. 64(4):977–987, 1978 | Mechanisms of impact noise ([contacts](../models/contacts.md)) |
 | Z. Maekawa, "Noise reduction by screens", Applied Acoustics 1(3):157–173, 1968 | Barrier attenuation from the Fresnel number, an alternative for occlusion ([occlusion](../models/occlusion.md)) |
 | M. Barron, L.-J. Lee, "Energy relations in concert auditoriums. I", J. Acoust. Soc. Am. 84(2):618–628, 1988 | The revised theory: reflected sound level falls with source distance ([reverb](../models/reverb.md), ADR 0014) |
 | OpenAL Soft, `include/AL/efx-presets.h` (LGPL) | The 113 EFX reverb presets, converted by `tools/efx_presets.py` into `soundstage/engine/data/efx_presets.json` ([reverb](../models/reverb.md)) |

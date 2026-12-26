@@ -46,8 +46,8 @@ geometry (control rate 1 kHz, once per source):
   d = c·τ_c, q_ret = Rᵀ(s(t−τ_c) − p), lateral λ, rear ρ, emitter angle β, jumps (cuts, teleports)
 
 emission side (mono, emission rate f_e = f_s · oversample):
-  sample ─▶ decode, downmix, resample to f_e, pitch ─▶ dry timeline x(t_e) ─▶ air absorption ─▶ rear low-pass
-        ─▶ delay line (emission samples)
+  takes (file, level, pitch) ─▶ decode, downmix, resample to f_e, pitch ─▶ dry timeline x(t_e)
+        ─▶ animated pitch and volume ─▶ air absorption ─▶ rear low-pass ─▶ delay line (emission samples)
 
 reception side (per ear, f_s):
   τ_read,L/R(t) (Doppler factor, sync, ITD, rate clamp) ─▶ fractional-delay read ─▶ occlusion low-pass
@@ -68,8 +68,8 @@ All spatial parameters use the **retarded** source position `s(t − τ_c)`: the
 where it was emitted, with the loudness of the distance it actually travelled and of the motion it
 was emitted in.
 
-Bed sources (`spatial: false`) skip everything between the dry timeline and the group bus except
-gain and fades.
+Bed sources (`spatial: false`) skip everything between the dry timeline (animated volume and pitch included)
+and the group bus except gain and fades.
 
 ## Dry timeline
 
@@ -80,8 +80,12 @@ gain and fades.
   interpolator, `fs` with the sinc), to `fs` for beds; `pitch` is part of the same ratio
   (`f_e / pitch`). A loop with `loop_crossfade` 0 is one period of a periodic signal: it is resampled
   with its ends wrapped around, to a whole number of samples.
-- **One-shot**: the sample starts at emission time `t_trig = t(frame)`; zero elsewhere. `fade_in`
-  as a raised-cosine ramp if set.
+- What the output cannot hold is taken out first. The oversampled signal of a spatial source has room up to `fs`,
+  and the read at `fs` would fold what lies there back into the audible range: the ultrasound of a file at 96 kHz,
+  or what a `pitch` above 1 lifts beyond `fs / 2`. A file that reaches beyond the band of the output by more than
+  10 % is limited to it before it is resampled; below that, what folds back lies above 21 kHz.
+- **One-shot**: the sample starts at emission time `t_trig = t(frame)`, once per frame of a list; zero elsewhere.
+  Triggers that overlap add up. `fade_in` as a raised-cosine ramp if set.
 - **Loop**: tiled from the loop start (`t(frame)`; if `frame` is null, at every emission time) to
   the loop end (`t(end_frame) + fade_out`, or without end). The seam uses a crossfade of
   `loop_crossfade` seconds (the tail overlaps the head) whose law adapts to the correlation `ρ` of
@@ -92,6 +96,41 @@ gain and fades.
   raised-cosine.
 - The dry timeline is produced on demand for whatever emission times the reads need (before the
   first frame, too).
+
+### Takes
+
+Every trigger of a one-shot is a *take* with its own file, level and pitch; a loop has one
+([model](../../research/models/loops-and-one-shots.md), `soundstage/takes.py`). For trigger `i` three numbers in
+[0, 1) are drawn from a generator seeded with the source id, `u_f, u_g, u_p`:
+
+```
+file_i   = one of the n files `sample`, `variants…`:   j₀ = ⌊n u_f⌋,   j_i = (j_{i−1} + 1 + ⌊(n−1) u_f⌋) mod n
+gain_i   = 10^((gain_db + frame_gain_db[i] + gain_jitter_db · (2u_g − 1)) / 20)
+pitch_i  = pitch · (1 + pitch_jitter)^s                s = 2u_p − 1, rounded to steps of 1/32
+```
+
+The same file never plays twice in a row, and all others are equally likely. Level and pitch are uniform in dB
+and in semitones. The steps of the pitch limit the resampled copies of a file to 65; for a `pitch_jitter` of 0.05
+one step is 2.6 cents. The draws depend on the source id and `i` only: a render is the same every time (NFR-2), a trigger
+added at the end changes none of the others, and neither does a second kind of variation.
+
+### Animated volume and pitch
+
+`src_gain` `G(t)` and `src_pitch` `P(t)` of the scene file are functions of the emission time, linear between the
+baked samples and constant outside them. The volume is a factor on the dry signal. The pitch bends the time of the
+material: with `X(t) = ∫ P dt` (exact for the piecewise linear `P`),
+
+```
+y(t) = G(t) · Σ_i x_i( X(t) − X(t_i) )        one-shots (and loops, repeated over the period of the loop)
+```
+
+A one-shot sounds until its material has been played, so it gets shorter or longer. `x` is read with a windowed
+sinc whose cutoff moves with `P`, so that what a higher pitch lifts above the band of the output is filtered out.
+The interpolator's pre-emphasis comes after this read. `pitch` and the takes are still part of the resampling.
+
+With the travel of the sound the two become audible at the listener after the delay, and the Doppler shift
+multiplies the pitch. The far field reads its shared buffers at `X(t)` instead of `t` and is otherwise the same;
+culling and the report count a source as sounding for as long as its material lasts, at the level it then has.
 
 ## Trajectories and control rate
 
@@ -314,7 +353,7 @@ strength), discretized with the bilinear transform prewarped at the pole `2ω₀
 `a = 8.75 cm`). The pole does not depend on `α`, so only the numerator coefficients change; they
 are interpolated per sample between control points, which is exact and always stable.
 
-**`binaural`** (Phase 4): replaces pan, ITD and head shadow with HRIR convolution from a SOFA set,
+**`binaural`** (planned): replaces pan, ITD and head shadow with HRIR convolution from a SOFA set,
 interpolated between measured directions.
 
 **Screen-relative panning** (`pan_reference = "screen"`, the default; `camera` skips it). The lateral
@@ -644,6 +683,10 @@ by ear.
 | Instances per tagged object | 32 closest | scene `instance_limit` |
 | Cut crossfade | 10 ms | engine constant |
 | Loop seam crossfade | 50 ms, correlation-adaptive | source `loop_crossfade` |
+| Variation of takes | none; a varied pitch in 64 steps over its range | source `variants`, `gain_jitter_db`, `pitch_jitter`; `takes.PITCH_STEPS` |
+| Animated pitch | not below 0.01 | bake constant `animated.LOWEST_PITCH` |
+| Band limit of a file | beyond 1.1 × the band of the output | engine constant `signals.BAND_MARGIN` |
+| Level of contacts | 6 dB per doubling of the speed, 0 dB for the fastest; from 0.1 m/s; gaps up to 10 % of the size, at most 0.1 m ([model](../../research/models/contacts.md)) | source `contact_level`, `contact_speed`, `contact_min_speed`, `contact_reach` |
 | Far field | `detail_voices` 64 per group; hysteresis 1.5; tier crossfade 100 ms; geometry every 4 control points; 20 distance bands (√2 apart) | scene `detail_voices`; engine constants in `farfield.py` |
 | Culling | budget −40 dB per group; 0.4 s decision blocks, 4 s chunks; upper bounds 20 dB below; fades 10 ms, warm-up 50 ms | scene `cull_db`; engine constants `cull.BLOCK_S`, `output.CHUNK_BLOCKS`, `levels.BOUND_MARGIN_DB`, `schedule.CULL_FADE_S`, `source.WARMUP_S` |
 

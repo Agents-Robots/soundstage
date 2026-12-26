@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import bpy
 from mathutils import Vector
 
-from soundstage.blender import animated, emitters, schema, tag
+from soundstage.blender import animated, contacts, emitters, schema, tag
 from soundstage.levels import distance_gain
 
 SPEAKER = -1
@@ -75,10 +75,10 @@ def read(sound: Sound, key: str) -> object:
 
 
 def frames(sound: Sound) -> list[float]:
-    """The frames at which a sound starts; none for one that repeats."""
+    """The frames at which a sound starts; none for one that repeats or finds them out."""
     given = values(sound)
     at = given.get("frame")
-    if at is None or given.get("mode", default("mode")) == "loop":
+    if at is None or given.get("mode", default("mode")) != "once":
         return []
     return at if isinstance(at, list) else [at]
 
@@ -120,7 +120,7 @@ def complete(entry: dict, changed: str) -> None:
     if changed == "mode":
         if entry["mode"] == "once" and entry.get("frame") is None:
             entry["frame"] = [float(bpy.context.scene.frame_current)]
-        elif entry["mode"] == "loop":
+        elif entry["mode"] != "once":
             entry.pop("frame", None)
         entry.pop("end_frame", None)
     if entry.get("distance_model") == "linear_clamped" and entry.get("max_distance") is None:
@@ -167,7 +167,11 @@ def write_speaker(obj, key: str, value: object) -> None:
     if key == "mode":
         for name in ("sfx_mode", "sfx_frame", "sfx_end_frame"):
             forget(obj, name)
-        obj[emitters.LOOP_PROP] = value == "loop"
+        if value == "contact":
+            forget(obj, emitters.LOOP_PROP)
+            obj["sfx_mode"] = value
+        else:
+            obj[emitters.LOOP_PROP] = value == "loop"
         if value == "once" and not emitters.strip_frames(obj)[0]:
             obj["sfx_frame"] = [float(bpy.context.scene.frame_current)]
         return
@@ -235,12 +239,14 @@ def problems(sound: Sound) -> list[str]:
 
 
 def _missing(sound: Sound, given: dict) -> list[str]:
-    """Animated properties that a sound names and that are not there. What is only shown as part of an
-    instanced collection may have them on the object that shows it."""
+    """What a sound names and that is not there. What is only shown as part of an instanced collection may
+    have the animated properties on the object that shows it."""
+    names = {key: given.get(key, default(key)) for key in ("mode", "bone", "contact_with")}
+    wrong = [] if any(not isinstance(n, str | None) for n in names.values()) else contacts.problems(sound.obj, names)
     if sound.obj.name not in bpy.context.scene.objects:
-        return []
-    return [f"{key}: {name!r} is no number on this object, its data or its parents" for key in animated.PROPS
-            if isinstance(name := given.get(key), str) and name and changing(sound.obj, name) is None]
+        return wrong
+    return wrong + [f"{key}: {name!r} is no number on this object, its data or its parents" for key in animated.PROPS
+                    if isinstance(name := given.get(key), str) and name and changing(sound.obj, name) is None]
 
 
 def changing(obj, name: str | None) -> tuple[object, str] | None:
@@ -249,6 +255,13 @@ def changing(obj, name: str | None) -> tuple[object, str] | None:
         return animated.find(name, obj) if name else None
     except ValueError:
         return None
+
+
+def has(obj, key: str, value: object) -> bool:
+    """Whether a sound on ``obj`` can have a setting that another object's has: what it names may be missing."""
+    if key == "bone":
+        return emitters.bone_problem(obj, value) is None
+    return key not in animated.PROPS or changing(obj, value) is not None
 
 
 def animate(sound: Sound, key: str) -> str:
@@ -298,7 +311,11 @@ def level_at_camera(sound: Sound, scene) -> tuple[float, float] | None:
     if scene.camera is None or not read(sound, "spatial"):
         return None
     given = {key: read(sound, key) for key in ("offset", "distance_model", "ref_distance", "max_distance", "rolloff")}
-    place = sound.obj.matrix_world @ Vector(given.pop("offset"))
+    here, bone = sound.obj.matrix_world, read(sound, "bone")
+    if bone and emitters.bone_problem(sound.obj, bone) is None:
+        rig = emitters.rig_of(sound.obj)
+        here = rig.matrix_world @ rig.pose.bones[bone].matrix
+    place = here @ Vector(given.pop("offset"))
     distance = (place - scene.camera.matrix_world.translation).length * scene.unit_settings.scale_length
     gain = float(distance_gain(distance, *given.values()))
     return distance, 20.0 * math.log10(gain) if gain > 0 else -math.inf

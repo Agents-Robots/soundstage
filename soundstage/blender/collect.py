@@ -14,7 +14,7 @@ from pathlib import Path
 import bpy
 
 from soundstage import presets
-from soundstage.blender import animated, emitters, samples, schema, tag, util
+from soundstage.blender import animated, contacts, emitters, samples, schema, tag, util
 from soundstage.blender.tracks import Shot
 from soundstage.blender.util import log
 from soundstage.console import count
@@ -128,7 +128,8 @@ def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_
             source = schema.resolve_source(entry, default_id=f"{em.label}:{index}")
             if source["muted"]:
                 continue
-            problems = find_sounds(source, settings, base, out / "sounds", converted) + animated.curves(em, source)[1]
+            problems = find_sounds(source, settings, base, out / "sounds", converted) + animated.curves(em, source)[1] \
+                + contacts.problems(em.obj, source)
             if source["id"] in seen:
                 problems.append(f"duplicate id {source['id']!r}")
             if problems:
@@ -216,6 +217,8 @@ def describe(source: dict) -> str:
         f = f if isinstance(f, list) else [f]
         when = f"once at frame {f[0]:g}" if len(f) == 1 else \
             f"at frames {', '.join(f'{x:g}' for x in f[:4])}" + (f" and {len(f) - 4} more" if len(f) > 4 else "")
+    if "contacts" in source:
+        when += f", {contacts.describe(source['contacts'])}"
     variants = len(source["variants"])
     return (f"{source['id']}: {os.path.basename(source['sample'])}"
             + (f" or one of {count(variants, 'variant')}" if variants else "")

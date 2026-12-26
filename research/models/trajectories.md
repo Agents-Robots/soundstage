@@ -44,6 +44,8 @@ angular-rate overshoot, which only affects pan and ITD slightly (not pitch).
 Motion that was itself stored as straight lines between frames (point caches, some imported simulations) has
 a real corner at every frame, and the playback rate steps there. Shaking above about 3 Hz at
 thousands of m/s² needs more than one sample per frame (the default is 4) to be told from corners.
+Simulations that are not baked in the .blend would not even be lines but steps; the bake runs them once
+beforehand ([Blender notes](blender-integration.md)).
 
 ## Verification
 

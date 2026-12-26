@@ -35,12 +35,24 @@ SOURCE: dict[str, Label] = {
     "muted": Label("Mute", "Leave this sound out of the mix"),
     "mode": Label("Plays", "Whether the sound goes on and on or is heard at certain moments", choices={
         "loop": ("Loop", "Repeats without a gap: engines, hums, water, wind, ambience"),
-        "once": ("At Frames", "Plays once at each of the given frames: doors, impacts, steps, calls")}),
+        "once": ("At Frames", "Plays once at each of the given frames: doors, shots, calls"),
+        "contact": ("At Contacts", "Plays each time that the object meets the ground or another object, louder the "
+                    "faster it does: steps, impacts, things that fall")}),
     "frame": Label("Frames", "Frames at which the sound starts, separated by commas. The sound then needs its time to the "
                    "camera, one second for 343 m, unless Sync to Picture is on"),
     "frame_gain_db": Label("Levels", "Change of the volume at each of the frames, in dB, separated by commas; empty: "
                            "all alike"),
     "end_frame": Label("Until Frame", "The sound fades out from this frame on; off: it plays to the end of the shot"),
+    "contact_with": Label("Touches", "Object or collection that the sound comes from touching: a drum, a wall, a ball; "
+                          "empty: the ground, or whatever else is below"),
+    "contact_level": Label("Level by Speed", "How much louder a faster contact is: 1 in proportion to the speed, which "
+                           "is 6 dB for twice the speed; 0 all alike", "", (0, 2)),
+    "contact_speed": Label("Full Volume At", "Speed of a contact that has the full volume; off: the fastest one of this "
+                           "sound in the shot. Set it for sounds that are compared, as two feet of one walk", "m/s",
+                           (0.1, 10), 2.0),
+    "contact_min_speed": Label("Slowest", "Contacts slower than this are not heard", "m/s", (0, 2)),
+    "contact_reach": Label("Reach", "How close counts as touching, since animated feet rarely meet the ground exactly; "
+                           "off: a tenth of the size of what lands, 0.1 m at most", "m", (0, 1), 0.1),
     "fade_in": Label("Fade In", "Time until the sound has its full level; off: none, or 0.05 s for a sound that "
                      "starts within the shot and repeats", "s", (0, 5), 0.5),
     "fade_out": Label("Fade Out", "Time that the sound takes to end at Until Frame", "s", (0, 5)),
@@ -68,6 +80,8 @@ SOURCE: dict[str, Label] = {
     "max_distance": Label("Falls Off Until", "Beyond this distance the level stops falling, or the sound is silent with "
                           "Linear", "m", (1, 1000), 100.0),
     "rolloff": Label("Steepness", "How fast the level falls with the distance: 1 as in air, 0.5 half as many dB", "", (0, 3)),
+    "bone": Label("Bone", "Bone of the character that the sound comes from, and that touches the ground: a foot, a hand; "
+                  "empty: the object as a whole"),
     "offset": Label("Offset", "Where on the object the sound comes from, in the object's own axes", "m"),
     "forward_axis": Label("Points Along", "The object's own axis that a directed sound points along", choices=AXES),
     "cone_inner_deg": Label("Inner Cone", "Angle in which a directed sound has its full volume: a loudspeaker, a "

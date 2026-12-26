@@ -74,6 +74,26 @@ tag.add_sound(bpy.data.objects["Tagged"], {sine!r}, mode="once", frame=10, gain_
     assert levels["Horn:speaker"] == pytest.approx(levels["Tagged:0"], abs=0.01)
 
 
+def test_tag_typed_by_hand(tmp_path, sine):
+    """A sound file's name, one entry without the list, JSON text of either: all are the object's sounds."""
+    entry = {"sample": sine, "gain_db": -3.0}
+    blend = blender(CAMERA + f"""
+import json
+entry = {entry!r}
+for name, value in {{"Name": {sine!r}, "Names": [{sine!r}, {sine!r}], "Dict": entry, "List": [entry],
+                    "Text": json.dumps(entry), "Text list": json.dumps([entry])}}.items():
+    o = bpy.data.objects.new(name, None)
+    s.collection.objects.link(o)
+    o["sfx"] = value
+bpy.ops.wm.save_as_mainfile(filepath={str(tmp_path / 'typed.blend')!r})
+""", tmp_path, "typed")
+    assert main(["bake", str(blend), "--out", str(tmp_path / "bake"), "--substeps", "1", "--pad", "0"]) == 0
+    sources = json.loads((tmp_path / "bake" / "scene.json").read_text())["sources"]
+    assert {s["id"]: s["gain_db"] for s in sources} == {
+        "Name:0": 0.0, "Names:0": 0.0, "Names:1": 0.0, "Dict:0": -3.0, "List:0": -3.0, "Text:0": -3.0, "Text list:0": -3.0}
+    assert {s["sample"] for s in sources} == {sine}
+
+
 INSTANCES = CAMERA + """
 asset = bpy.data.collections.new("CarAsset")
 car = bpy.data.objects.new("Car", None)

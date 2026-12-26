@@ -72,6 +72,60 @@ class Emitter:
         return found
 
 
+def rig_of(obj) -> object | None:
+    """The armature whose bone a sound on ``obj`` can name: the object itself, the one that deforms it or
+    the nearest among its parents."""
+    if obj.type == "ARMATURE":
+        return obj
+    rig = obj.find_armature() if obj.type == "MESH" else None
+    while rig is None and (obj := obj.parent) is not None:
+        rig = obj if obj.type == "ARMATURE" else None
+    return rig
+
+
+def bone_problem(obj, bone: str | None) -> str | None:
+    """What is wrong with the bone that a sound on ``obj`` names."""
+    if bone is None:
+        return None
+    rig = rig_of(obj)
+    if rig is None:
+        return f"bone: {obj.name} is no armature, and none deforms it or is among its parents"
+    if bone not in rig.pose.bones:
+        return f"bone: {rig.name} has no bone {bone!r}{presets.did_you_mean(bone, rig.pose.bones.keys())}"
+    return None
+
+
+class Places:
+    """Where the emitters are at the sample at which ``depsgraph`` stands, each found once."""
+
+    def __init__(self, owners: list[Emitter]):
+        self.generated = {(e.instancer.name, e.pid) for e in owners if e.instancer is not None and not e.fast}
+        self.depsgraph = self.lookup = None
+        self.known: dict[tuple, Matrix] = {}
+
+    def step(self, depsgraph) -> None:
+        self.depsgraph, self.known = depsgraph, {}
+        self.lookup = instance_lookup(depsgraph, self.generated) if self.generated else None
+
+    def of(self, em: Emitter, bone: str | None = None) -> Matrix:
+        """The world matrix of an emitter, or of a bone of its armature: from the head, with Y along it."""
+        found = self.known.get((id(em), bone))
+        if found is None:
+            if bone is None:
+                found = em.matrix(self.depsgraph, self.lookup)
+            else:
+                rig = rig_of(em.obj).evaluated_get(self.depsgraph)
+                found = self.copy(em) @ rig.matrix_world @ rig.pose.bones[bone].matrix
+            self.known[id(em), bone] = found
+        return found
+
+    def copy(self, em: Emitter) -> Matrix:
+        """From where the object of an emitter is to where its copy in an instance is."""
+        if em.instancer is None:
+            return Matrix()
+        return self.of(em) @ em.obj.evaluated_get(self.depsgraph).matrix_world.inverted_safe()
+
+
 def view_layer_objects(scene) -> list:
     """Objects in collections that are not excluded from the view layer. Walks the layer collections
     rather than ``view_layer.objects``, which misses objects that a ``--run`` script has just created
@@ -154,8 +208,11 @@ def strip_frames(obj) -> tuple[list[float], bool]:
 
 def speaker_plays(obj, scene, overrides: dict) -> dict:
     """The tag keys that say when a speaker plays, from its strips: once at each of them or, with ``mode``
-    "loop" in ``overrides`` (its custom properties), all the time or from the first strip on."""
+    "loop" in ``overrides`` (its custom properties), all the time or from the first strip on. With "contact"
+    its strips say nothing."""
     frames, _ = strip_frames(obj)
+    if overrides.get("mode") == "contact":
+        return {"mode": "contact"}
     if overrides.get("mode") != "loop":
         return {"mode": "once", "frame": frames or None}
     # Blender puts the strip of a new speaker at the current frame: at the start, it means "always"
@@ -202,8 +259,8 @@ def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], 
     if spk.sound is None:
         return None, [], [f"speaker {obj.name} has no sound (choose one in its Object Data properties), skipped"]
     frames, stretched = strip_frames(obj)
-    looped = overrides.get("mode") == "loop"
-    if not frames and not looped and "frame" not in overrides:
+    looped, touches = (overrides.get("mode") == mode for mode in ("loop", "contact"))
+    if not frames and not looped and not touches and "frame" not in overrides:
         return None, problems, [f"speaker {obj.name}: no unmuted sound strip in the NLA editor says when it plays, "
                                 "skipped (custom property sfx_loop: plays all the time)"]
     sound = spk.sound
@@ -220,7 +277,7 @@ def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], 
         overrides["frame"] = overrides["frame"][0]  # one-shot frames: it starts at the first
     if spk.volume_min > 0 or spk.volume_max < 1:
         warnings.append(f"speaker {obj.name}: volume_min/volume_max are not used")
-    if stretched:
+    if stretched and not touches:
         warnings.append(f"speaker {obj.name}: repeat and scale of its NLA strip are not used; the sound "
                         + ("loops at its own speed" if looped else "plays once per strip, at its own speed "
                            "(custom property sfx_loop: repeats it)"))

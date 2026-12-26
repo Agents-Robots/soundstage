@@ -34,9 +34,10 @@ def _directed(value: object) -> bool:
 
 
 _PLACED = ("spatial", True)
-SOUND_MAIN = ("sample", "mode", "frame", "gain_db", "spatial", "ref_distance")
+SOUND_MAIN = ("sample", "mode", "frame", "bone", "contact_with", "gain_db", "spatial", "ref_distance")
 """In the panel itself, drawn by ``SOUNDSTAGE_PT_sound``."""
 SOUND = {
+    "contacts": Section("Contacts", ("contact_level", "contact_speed", "contact_min_speed", "contact_reach")),
     "timing": Section("Timing and Pitch", (
         "pitch", "loop_phase", "loop_crossfade", "end_frame", "fade_in", "fade_out", "sync_to_picture"),
         {"loop_crossfade": ("mode", "loop"), "sync_to_picture": _PLACED}),
@@ -54,8 +55,8 @@ SOUND = {
          "occlusion_radius": ("occlusion", True)}),
     "names": Section("Group and Name", ("group", "id", "muted")),
 }
-PLACED = ("distance",)
-"""Sections that only a sound with a place has."""
+ONLY = {"distance": _PLACED, "contacts": ("mode", "contact")}
+"""Sections that are only there for some sounds."""
 
 ENVIRONMENT_MAIN = ("reverb", "reverb_send_db")
 _HEAD = ("panner", "hybrid")
@@ -239,19 +240,23 @@ class SOUNDSTAGE_PT_sound(Sidebar, bpy.types.Panel):
             wrapped(context, row, labels.in_words(problem), "ERROR")
         layout.use_property_split = True
         layout.use_property_decorate = False
-        layout.row().prop(group, "mode", expand=True)
+        layout.column(align=True).prop(group, "mode", expand=True)
         if read("mode") == "once":
             row = layout.row(align=True)
             row.prop(group, "frames")
             row.operator("soundstage.add_frame", text="", icon="KEY_HLT")
             if sound.is_speaker and "frame" in emitters.speaker_properties(obj)[0]:
                 row.operator("soundstage.frames_from_strips", text="", icon="NLA")
+        elif read("mode") == "contact":
+            layout.prop(group, "contact_with")
         else:
             row = layout.row(align=True, heading="Starts Later")
             row.prop(group, "frame_on", text="")
             sub = row.row(align=True)
             sub.active = group.frame_on
             sub.prop(group, "frame", text="")
+        if read("bone") or emitters.rig_of(obj):
+            layout.prop(group, "bone")
         if not draw_animated_field(layout, sound, "volume"):
             layout.prop(group, "gain_db")
         layout.prop(group, "spatial")
@@ -281,7 +286,10 @@ def sound_section(name: str, section: Section) -> type:
     def poll(cls, context):
         obj = operators.selected(context)
         sound = access.active(obj) if obj is not None and access.editable(obj) else None
-        return sound is not None and (name not in PLACED or access.read(sound, "spatial"))
+        if sound is None or name not in ONLY:
+            return sound is not None
+        key, wanted = ONLY[name]
+        return access.read(sound, key) == wanted
 
     def draw(self, context):
         sound = access.active(context.object)
