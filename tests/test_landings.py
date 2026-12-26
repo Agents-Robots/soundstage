@@ -77,6 +77,16 @@ def test_a_foot_that_sinks_into_the_ground_lands_when_it_gets_there():
     assert at == pytest.approx([crossing], abs=0.003)
 
 
+def test_what_tips_over_an_edge_lands_below_it_too():
+    t = samples(3)
+    fallen = np.maximum(t - 1.0, 0.0)
+    z = np.maximum(2.7 - 0.2 * np.minimum(t, 1.0) - 0.5 * G * fallen ** 2, 0.0)
+    gaps = np.where(t < 1.1, z - 2.5, z)  # the shelf, touched at 1 s, is below it for a while still
+    at, speed = landings(t, gaps, speeds_of(t, z), reach=0.05, least_speed=0.05, frame_s=FRAME)
+    assert at == pytest.approx([1.0, 1.0 + np.sqrt(2 * 2.5 / G)], abs=0.02)
+    assert speed == pytest.approx([0.2, np.sqrt(2 * G * 2.5)], rel=0.1)
+
+
 def test_stops_in_the_air_are_no_landings():
     t = samples(4)
     gentle = 0.5 + step(t, 1.0, 0.0, 2.0)

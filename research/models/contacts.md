@@ -33,6 +33,8 @@ value. It is a landing if the gap was then within `contact_reach`, in one of two
 
 A body that lands again must have left the surface in between, by 3 % of its size and by a tenth of its way down.
 A step 3 times faster than those before and after it is a jump (stepped keyframes, a teleport) and no approach.
+What touches a surface and goes on, as a crate that tips over the edge of a shelf, is followed from there to the
+next surface: the touch of the shelf and the landing below it are two contacts.
 
 **Parts of a body.** A box on its edge touches the ground and still falls. A part of a rigid body lands on its
 own when it comes down from at least 40 % of the body's height, counted since the body stands on the point it

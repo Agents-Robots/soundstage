@@ -62,6 +62,9 @@ def landings(times: np.ndarray, gaps: np.ndarray, closing: np.ndarray, reach: fl
             k += 1
         if k == n:
             break  # the shot ends before it does
+        if gaps[first - 1] > 0.0 >= gaps[first:k].min():
+            # it goes on into the surface, or over its edge and down to the next one: that is looked at from here on
+            k = first + int(np.argmax(gaps[first:k] <= 0.0)) + 1
         end = k - 1  # the last sample of the approach
         opened = max(opened, float(known[first:k].max()))  # off an edge
         way = float(np.sum(closing[first:k] * np.diff(times[first - 1:k])))
@@ -133,8 +136,6 @@ def _touch(times: np.ndarray, gaps: np.ndarray, closing: np.ndarray, first: int,
            frame_s: float) -> tuple[float, float] | None:
     """When and how fast the approach from sample ``first`` to ``end`` meets the surface; None if it stops
     short of it."""
-    if gaps[first - 1] > 0.0 >= gaps[first:end + 1].min():
-        end = first + int(np.argmax(gaps[first:end + 1] <= 0.0))  # it goes on into the surface
     recent = min(first + int(np.searchsorted(times[first:end + 1], times[end] - IMPACT_S, side="right")), end)
     speed = float(closing[recent:end + 1].max())
     if gaps[end] > reach:
