@@ -3,7 +3,8 @@
 - ``read_delays``: from the path's retarded delay to per-ear read delays. The Doppler factor ``k``
   scales the delay's variation around the reference delay ``tau0``; ``sync_to_picture`` drops
   ``tau0``; ITD offsets the ears by +-ITD/2. The playback rate ``1 - d tau_read/dt`` is limited to
-  [0.25, 4] (``within_rates``), separately in every run between jumps so a cut is never smeared.
+  [0.25, 4] (``within_rates``), separately in every run between jumps so a cut is never smeared. A path
+  that is heard backwards is read from the reversed sound: its delays are those in reversed emission time.
 - Interpolators (registry ``INTERPOLATORS``, picked by the ``quality`` setting through
   ``QUALITY``): ``optimal2x`` (2x emission rate, pre-emphasis, 6-point polynomial), ``sinc``
   (anti-aliased windowed sinc at 1x), ``hermite4`` (reference).
@@ -58,13 +59,18 @@ def within_rates(delay: np.ndarray, dt: float) -> np.ndarray:
 
 
 def read_delays(tau: np.ndarray, dt: float, jumps: np.ndarray, *, k: float, tau0: float, sync: bool,
-                itd: np.ndarray | None = None, audible: np.ndarray | None = None) -> Delays:
+                itd: np.ndarray | None = None, audible: np.ndarray | None = None,
+                mirror: np.ndarray | None = None) -> Delays:
     """Per-ear read delays on the control grid (spacing ``dt``) from the retarded delay ``tau``.
 
     ``audible``: where False (no retarded solution, e.g. after a teleport away) the rate is still
-    clamped for a stable read, but not counted.
+    clamped for a stable read, but not counted. ``mirror``: the times (s) of the control points, for a
+    path that is heard backwards. Its emission times ``t - tau`` fall, so it is read from the reversed
+    sound at ``-(t - tau)``: at the delay ``2 t - tau``.
     """
     base = k * (tau - tau0) + (0.0 if sync else tau0)
+    if mirror is not None:
+        base = 2.0 * mirror - base
     rate = np.ones_like(base)
     early = np.zeros_like(base)
     for a, b in _runs(len(base), jumps):

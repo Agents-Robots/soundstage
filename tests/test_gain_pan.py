@@ -68,7 +68,7 @@ def test_control_interpolation_never_crosses_a_jump():
 def test_track_is_piecewise_and_held_at_piece_ends():
     t = np.arange(6.0)
     pos = np.array([[0, 0, 0], [1, 0, 0], [2, 0, 0], [100, 0, 0], [101, 0, 0], [102, 0, 0]], dtype=float)
-    starts = geometry.piece_starts(t, pos, max_speed=50.0)
+    starts = geometry.piece_starts(t, pos, max_speed=50.0, speed_of_sound=343.0)
     assert list(starts) == [0, 3]
     track = geometry.Track(t, pos, starts)
     x = track(np.array([1.5, 2.5, 2.99, 3.0, 4.5]))[:, 0]

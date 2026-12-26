@@ -161,8 +161,9 @@ culling and the report count a source as sounding for as long as its material la
   acceleration; piecewise slerp would step the rate of change of pan and ITD at every baked sample).
 - **Jumps.** Listener segments are split at the scene's `cuts` (camera switches) and wherever the
   listener moves faster than `teleport_speed` between two baked samples; source pieces likewise at
-  `src_cuts` and at such teleports (default `teleport_speed`: 3 × `speed_of_sound`). A spline is
-  evaluated only inside its own segment or piece (held at its ends).
+  `src_cuts` and at such teleports (default `teleport_speed`: 3 × `speed_of_sound`). A single step at `c`
+  or more is a jump too when the steps before and after it have less than half its speed: no flight
+  does that. A spline is evaluated only inside its own segment or piece (held at its ends).
 - Geometry is evaluated at the **control rate**, every 48 output samples (1000 Hz at 48 kHz). Delays
   are upsampled from control rate to audio rate with cubic (Catmull-Rom) interpolation (they are
   smooth); gains and filter coefficients are interpolated linearly per sample; nothing is
@@ -183,9 +184,10 @@ f = τ − |s(t − τ) − p(t)| / c,   f' = 1 + u · s'(t − τ) / c,   τ �
 `u` is the unit vector from the listener to the retarded source, `s'` the spline velocity, so
 `f' = 1 − v_r / c > 0` for any subsonic motion; the source's piece is chosen by emission time in
 every step. Error below 2 ns up to Mach 0.95 ([E07](../../research/experiments/E07-retarded-time.md)).
-Where no consistent solution exists (residual above 1 µs: the gap after a source teleports away,
-supersonic ambiguity), the source is silent (`audible` false, entered and left with the jump
-crossfade). Listener motion needs no iteration (`p` is taken at reception time).
+Where no consistent solution exists (residual above 1 µs: the gap after a source teleports away),
+the source is silent (`audible` false, entered and left with the jump crossfade). Listener motion
+needs no iteration (`p` is taken at reception time). A source that approaches faster than sound has two
+solutions or none: [below](#sources-faster-than-sound).
 
 **Doppler factor and picture sync.** With `k = doppler_factor · source.doppler` and `τ₀` the delay
 with which the source's reference is heard (one-shot: its trigger; loop: its start frame; from the
@@ -215,8 +217,8 @@ At `θ_l = 90°`, `a = 0.0875 m`, `itd_scale = 1`: ITD = 0.656 ms.
 **Playback rate.** `rate(t) = 1 − dτ_read/dt` (> 1 approaching, < 1 receding). It is clamped to
 `[0.25, 4.0]` (two octaves): between two jumps the delay read is the largest one that is nowhere above
 `τ_read` and keeps these rates. An approach above Mach 0.75 is therefore heard somewhat early, the pass
-and what follows on time, and nothing before its emission. The report warns (near- or super-sonic
-motion, FR-51) with the time this lasts and the largest lead.
+and what follows on time, and nothing before its emission. The report warns (FR-51) with the time this
+lasts and the largest lead.
 
 **Voices.** A one-shot with several trigger frames is rendered as one voice per trigger when
 `sync_to_picture` is set or `k ≠ 1`, so each trigger has its own `τ₀`; otherwise as one voice.
@@ -264,7 +266,7 @@ time of emission (`s'(t − τ_c)`, the spline velocity) over `c`, averaged over
 (Hann weights, not across jumps). With `D = doppler_level · min(doppler_factor · doppler, 1)`:
 
 ```
-g_motion      = (1 − min(M_r, 0.75))^(−2 D)            direct sound
+g_motion      = max(|1 − M_r|, 0.25)^(−2 D)            direct sound
 g_motion_send = (1 − min(M, 0.75)²)^(−D)               reverb send
 ```
 
@@ -272,6 +274,58 @@ g_motion_send = (1 − min(M, 0.75)²)^(−D)               reverb send
 0015): louder ahead of it, quieter behind, +1.6 / −1.5 dB at 30 m/s and +11.9 / −7.0 dB at 170 m/s;
 the send gets the power radiated in all directions. The listener's motion does not enter. A teleport
 is no motion. The report gives the range of `g_motion` per source (`motion_db`).
+
+## Sources faster than sound
+
+What the source emits at `e` is received at `R(e) = e + |s(e) − p(R)| / c`
+([model](../../research/models/supersonic.md), ADR 0022, FR-73). Where the source approaches faster than sound, `R` falls, and
+the last sounds are heard first. The minimum of `R` is the Mach cone passing the listener: silence before
+it, two sounds at once after it.
+
+- **Which sources**: those that reach Mach 0.8 and for which `R` falls somewhere. All others take the path above.
+- **Branches**: `R` at emission times 1 ms apart (Newton, residual below 0.1 ns), separately for every piece of the source's and every
+  segment of the listener's track. The turning points, where `R' = 0`, are bisected. Between two of them `R` only rises (a sound
+  that plays forwards) or only falls (backwards). Before the baked range, a source that comes in at `c` or more is followed
+  straight back for at most 60 s.
+- **Emission times** of a branch at the control points: Newton steps, held within the interval of the 1 ms grid that brackets the
+  solution.
+- **Lanes**: branches that do not overlap share a signal path. Each lane has its own distance, direction, delay, level and
+  filters, and runs through the full chain. Entering and leaving a branch is a jump (10 ms crossfade).
+- **Backwards**: the lane reads the time-reversed dry signal `x_r(t) = x(−t)` with the delay `τ_r = 2 t − τ`, so that
+  `t − τ_r = −(t − τ)`. Its playback rate is held within the same limits. The sign of its pressure (inverted in
+  the exact solution) is left out.
+- **Level**: `g_motion` above, `1/(M_r − 1)²`: 0 dB for an approach at Mach 2, −12 dB at Mach 3.
+- **Doppler factor**: with `k < 1` no sound overtakes another: one path, with what was emitted last. With `k > 1` both, each with
+  its delay scaled around `τ₀`.
+- **Obstacles**: the visibility of the sound emitted last holds for all. No [reflection from the ground](#ground-reflection).
+- **Limits**: a listener faster than Mach 0.9 gets the single solution of the solver above for that segment. Never in the
+  [far field](#far-field), never skipped before setup.
+
+The report gives `mach_max` and `cones` per source ([cli.md](cli.md#report-mixreportjson)).
+
+## Sonic boom
+
+With `boom_length_m = l` (length of what flies, metres; null = no boom), every cone that passes the listener brings an N-wave
+([model](../../research/models/supersonic.md)). `M` is the speed at the place `s(e)` where the cone comes from, at least 1.05, `r` the
+distance from there and `b = r √(M² − 1) / M` the distance at which the source passes, at least `l`:
+
+```
+Δp = 101325 Pa · 0.087 · (M² − 1)^(1/8) · (l / b)^(3/4)                          pressure of either shock
+Δt = 3.42 / c · 0.087 · M · (M² − 1)^(−3/8) · b^(1/4) · l^(3/4)                  from one shock to the other
+T  = min(47.88 Pa · 1 ms / Δp, 0.05 Δt)                                          shock ½ (1 + tanh(t / T))
+```
+
+(Carlson, NASA TP-1122, without the reflection from the ground; rise time after PCBoom.) The pressure only sets the rise time and is
+reported (`boom_pa`). The peak in the mix, relative to full scale, is
+
+```
+g_boom = 10^((gain_db + boom_db) / 20) · (M² − 1)^(1/8) · min(ref_distance / b, 1)^(3/4)
+```
+
+in place of the source's distance law. Only where that law gives 0 (beyond the `max_distance` of the linear one) there is no
+boom either. The wave comes from its Fourier transform, complete up to 5/6 of the output's band and falling to 0 at its end. It plays as a one-shot
+without Doppler from the place `s(e)`, its middle at the moment the cone passes, through pan, ITD, head shadow, rear cue, occlusion and reverb send.
+Air absorption, cone and fades of the source do not apply. It counts towards the source's `peak_dbfs`.
 
 ## Directivity
 
@@ -684,6 +738,7 @@ chunks, and a voice skips a chunk when every block of it allows that.
    most that a [ground](#ground-reflection) adds, `|Q| = 2`) where the source has one, plus the reverb
    send with its distance law, where `ms_peak` is the sample's highest 10 ms mean square and `T` the
    block length (one-shots only while they sound). Cone, occlusion, pan and filters only lower it.
+   Sources that reach Mach 0.8 are always set up: their sound may come at other times than `t + d/c`.
    Group totals use the sample's mean square instead, times what obstacles leave of the source at
    500 Hz (`g²`, [occlusion](#occlusion)) in scene files with `src_detour`: a loud source behind a house
    does not make the others negligible. Sources skipped in every block 20 dB below the budget
@@ -726,7 +781,7 @@ With many sources, only the `detail_voices` loudest of each group (scene setting
 **Tiers.** Per group and 4 s chunk, sources are ranked by the culling estimate from the baked
 positions (distance law, gain, sample level, what obstacles leave, while they sound). A source is near in a chunk when it
 ranks within `detail_voices`, or within 1.5 × `detail_voices` when it was near in the chunk before;
-a silent one is far. When every source is near in every chunk the render is the one without the
+a silent one is far. Sources [faster than sound](#sources-faster-than-sound) are near in all chunks. When every source is near in every chunk the render is the one without the
 far field, sample for sample. A near source's renderer is built for its run of near chunks only
 (on a part of the control grid, with the 50 ms warm-up before it), so memory follows the near
 voices alive at a time. At a change of tier both tiers render the first 100 ms of the chunk and
@@ -811,12 +866,14 @@ by ear.
 | Sample rate `fs` | 48000 Hz | scene `sample_rate` |
 | Speed of sound `c` | 343.0 m/s at 20 °C, with the root of the absolute temperature | scene `air_temperature_c`, `speed_of_sound` |
 | Control rate `f_ctl` | every 48 output samples (1000 Hz at 48 kHz) | engine constant `CONTROL_STEP` |
-| Level of moving sources | `doppler_level` 1 (physical), up to Mach 0.75, averaged over 11 control points | scene `doppler_level`; engine constants `levels.MOTION_MACH_MAX`, `geometry.MACH_POINTS` |
+| Level of moving sources | `doppler_level` 1 (physical), at most +24 dB (Mach 0.75 to 1.25), averaged over 11 control points | scene `doppler_level`; engine constants `levels.MOTION_MACH_MAX`, `geometry.MACH_POINTS` |
 | Direction fades out within | 2 head radii (17.5 cm) | engine constant `panning.PASSING` |
 | Retarded-time solver | 2 fixed-point steps, then Newton to 1 ns (at most 8 steps) | engine constants |
 | Playback-rate clamp | [0.25, 4.0] | engine constant |
 | Kink in a trajectory | spike in the acceleration above 200 m/s² | engine constant |
-| Teleport speed | 3 × speed of sound | scene `teleport_speed` |
+| Teleport speed | 3 × speed of sound; a single step at the speed of sound with less than half of it before and after | scene `teleport_speed`; `geometry.teleports` |
+| Faster than sound | looked for from Mach 0.8; emission grid 1 ms; followed back 60 s | engine constants `levels.NEAR_SONIC`, `branches.*` |
+| Sonic boom | none; shape factor 0.087, rise 1 ms at 47.88 Pa, at most 5 % of the duration; formulas from Mach 1.05 | source `boom_length_m`, `boom_db`; engine constants in `boom.py` |
 | Interpolator | `optimal2x` (standard), `sinc` (high) | scene `quality` |
 | Pan law | `sine` (tuned) | scene `pan_law` |
 | Pan reference | `screen`, with the screen edge at 16.5° (16:9 at 3 picture heights) | scene `pan_reference`, `screen_edge_deg` |
@@ -859,6 +916,8 @@ by ear.
 - C. P. Brown, R. O. Duda, "A Structural Model for Binaural Sound Synthesis", IEEE Trans. Speech
   and Audio Processing 6(5), 1998 (spherical-head shadow and ITD).
 - R. S. Woodworth, *Experimental Psychology*, 1938 (ITD formula).
+- H. W. Carlson, *Simplified Sonic-Boom Prediction*, NASA TP-1122, 1978; J. B. Lonzaga et al., *PCBoom 7 Technical
+  Reference*, 2nd ed., NASA/TM-20250003228, 2025 (rise time).
 - ISO 9613-1:1993, attenuation of sound during propagation outdoors, part 1: absorption by the
   atmosphere.
 - V. Zavalishin, *The Art of VA Filter Design*, rev. 2.1.2, 2020 (TPT one-pole and state-variable

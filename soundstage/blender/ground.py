@@ -28,7 +28,7 @@ import numpy as np
 from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
-from soundstage.blender import bodies, cull, emitters, occlusion, schema, util
+from soundstage.blender import bodies, cull, emitters, heard, occlusion, schema, util
 from soundstage.blender.animated import Animated
 from soundstage.blender.tracks import Shot, Tracks
 from soundstage.blender.util import detail
@@ -203,9 +203,10 @@ class Ground:
         planes = np.full((len(samples), len(self.spatial), 5), np.nan)
         searched = np.zeros(planes.shape[:2], dtype=bool)
         frame = self.scene.frame_current
+        fast = heard.overtaking(frames / fps, tracks.src_pos, self.speed_of_sound)
         for i, k in enumerate(samples):
-            emitted, velocity = occlusion.retarded_positions(frames[:k + 1] / fps, tracks.src_pos[:k + 1], ears[k],
-                                                             self.speed_of_sound)
+            emitted, velocity = heard.retarded_positions(frames[:k + 1] / fps, tracks.src_pos[:k + 1], ears[k],
+                                                         self.speed_of_sound, fast)
             todo, distant = np.arange(len(self.spatial)), np.zeros(len(self.spatial), dtype=bool)
             if self.culler is not None:
                 todo, distant = self.culler.keep(frames[k] / fps, ears[k], emitted, velocity, tracks.src_pos[k])

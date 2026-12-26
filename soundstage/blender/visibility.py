@@ -13,7 +13,7 @@ from collections import Counter
 
 import numpy as np
 
-from soundstage.blender import cull, detours, occlusion, schema
+from soundstage.blender import cull, detours, heard, occlusion, schema
 from soundstage.blender.animated import Animated
 from soundstage.blender.tracks import Shot
 from soundstage.blender.util import detail
@@ -41,6 +41,7 @@ class Visibility:
         self.every = max(1, round(shot.fps * shot.substeps / settings["occlusion_rate"]))
         self.far_every = max(1, round(FAR_SEARCH_S * shot.fps * shot.substeps / self.every))
         self.hiding = np.zeros((1, len(wanted)), dtype=int)  # per sample: which time in hiding it is, 0 if in sight
+        self.fast, self.last = np.zeros(len(wanted), dtype=bool), 0  # faster than sound up to the last sample
         self.cuts = self.times = self.searches = 0
         self.frames: list[float] = []
         self.values: list[np.ndarray] = []  # per computed sample (sources, bands), NaN where culled
@@ -73,8 +74,10 @@ class Visibility:
         # the path of the sound heard now: from where the source emitted it to the listener and occluders now
         self.occluders.update(depsgraph, now, listener, c / scale)
         self.update_seconds += time.perf_counter() - t0
-        emitted, velocity = occlusion.retarded_positions(self.shot.frames[:k + 1] / self.shot.fps,
-                                                         src_pos[:, self.wanted], listener * scale, c)
+        times, places = self.shot.frames[:k + 1] / self.shot.fps, src_pos[:, self.wanted]
+        self.fast |= heard.overtaking(times[self.last:], places[self.last:], c)
+        self.last = k
+        emitted, velocity = heard.retarded_positions(times, places, listener * scale, c, self.fast)
         v = np.ones((len(self.spatial), len(occlusion.BANDS_HZ)), dtype=np.float32)
         hidden = np.zeros(len(self.wanted), dtype=bool)
         todo, direct = np.arange(len(self.wanted)), np.zeros(len(self.wanted), dtype=bool)

@@ -3,12 +3,14 @@
 - Tracks: baked positions as cubic splines (scipy ``CubicSpline``, not-a-knot: exact for constant
   velocity and acceleration) per piece, and separately on each side of a kink (``kinks``: a spike in
   the acceleration, e.g. where keyframed motion starts or stops), so the velocity steps there instead
-  of ringing; pieces are split at cuts and at teleports (speed between two baked samples above
-  ``teleport_speed``). The listener rotation uses ``RotationSpline`` per segment. A spline is only
+  of ringing; pieces are split at cuts and at teleports (``teleports``: between two baked samples faster than
+  ``teleport_speed``, or for that one step faster than sound). The listener rotation uses ``RotationSpline`` per segment. A spline is only
   evaluated inside its own piece and held at the piece's ends.
 - Retarded delay: ``tau = |s(t - tau) - p(t)| / c``, two fixed-point steps then Newton steps
   (``f'(tau) = 1 + u.v / c``), with the source piece chosen by emission time. Points that do not
-  converge (the gap after a source teleports away, supersonic ambiguity) are marked inaudible.
+  converge (the gap after a source teleports away) are marked inaudible.
+- Faster than sound (``SceneGeometry.paths``): a source that overtakes its own sound is heard at several
+  emission times at once or at none; ``engine/branches.py`` finds them, and each becomes a path of its own.
 - Ground (``Bounce``): the reflected path is the direct path to the listener mirrored in the ground,
   with its own retarded delay. The planes baked per source are interpolated between samples; where
   two neighbours are not the same ground any more (a roof edge, a bridge), the reflection fades out,
@@ -19,7 +21,7 @@
 
 Blender camera axes: +X right, +Y up, -Z forward.
 Spec: docs/spec/signal-model.md#coordinate-frames, #trajectories-and-control-rate,
-#propagation-delay-doppler-itd, #ground-reflection.
+#propagation-delay-doppler-itd, #ground-reflection, #sources-faster-than-sound.
 """
 
 from __future__ import annotations
@@ -31,8 +33,9 @@ import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.spatial.transform import Rotation, RotationSpline
 
-from soundstage.engine import barrier, panning
+from soundstage.engine import barrier, branches, panning
 from soundstage.engine.control import CONTROL_STEP, ControlGrid  # noqa: F401  (CONTROL_STEP re-exported)
+from soundstage.levels import NEAR_SONIC
 
 FIXED_POINT_STEPS = 2
 NEWTON_STEPS = 8
@@ -106,16 +109,32 @@ def derived(q: np.ndarray, head_radius: float) -> dict[str, np.ndarray]:
     }
 
 
-def piece_starts(times: np.ndarray, positions: np.ndarray, max_speed: float, cut_times=()) -> np.ndarray:
+def speeds(times: np.ndarray, positions: np.ndarray) -> np.ndarray:
+    """Speed between neighbouring samples of positions (N, ..., 3): (N - 1, ...)."""
+    size = np.linalg.norm(np.diff(positions, axis=0), axis=-1)
+    return size / np.diff(times).reshape((-1,) + (1,) * (size.ndim - 1))
+
+
+def teleports(speed: np.ndarray, max_speed: float, speed_of_sound: float) -> np.ndarray:
+    """Which steps between samples are no motion, from the ``speeds``: those above ``max_speed``, and those above
+    the speed of sound with less than half of it in the steps before and after, which no flight does."""
+    out = speed > max_speed
+    if len(speed) > 1:
+        before, after = np.concatenate([speed[1:2], speed[:-1]]), np.concatenate([speed[1:], speed[-2:-1]])
+        out |= (speed >= speed_of_sound) & (np.maximum(before, after) < 0.5 * speed)
+    return out
+
+
+def piece_starts(times: np.ndarray, positions: np.ndarray, max_speed: float, speed_of_sound: float,
+                 cut_times=()) -> np.ndarray:
     """Indices where a new piece starts (always including 0): cuts and teleports.
 
-    A teleport between samples k-1 and k (speed above ``max_speed``) starts a piece at k; a cut at
-    time c starts a piece at the first sample at or after c.
+    A teleport between samples k-1 and k starts a piece at k; a cut at time c starts a piece at the first
+    sample at or after c.
     """
     starts = {0}
     if len(times) > 1:
-        speed = np.linalg.norm(np.diff(positions, axis=0), axis=1) / np.diff(times)
-        starts.update((np.nonzero(speed > max_speed)[0] + 1).tolist())
+        starts.update((np.nonzero(teleports(speeds(times, positions), max_speed, speed_of_sound))[0] + 1).tolist())
     for c in cut_times:
         k = int(np.searchsorted(times, c - 1e-9))
         if 0 < k < len(times):
@@ -124,10 +143,12 @@ def piece_starts(times: np.ndarray, positions: np.ndarray, max_speed: float, cut
 
 
 class Track:
-    """Piecewise interpolation of (N, D) values over baked times; held at each piece's ends."""
+    """Piecewise interpolation of (N, D) values over baked times; held at each piece's ends. With a ``lead``,
+    a velocity, the values before the first time come in with it instead."""
 
     def __init__(self, times: np.ndarray, values: np.ndarray, starts: np.ndarray, kind: str = "cubic"):
         self.times = times
+        self.lead: np.ndarray | None = None
         self.starts = starts
         self.bounds = np.append(times[starts], np.inf)  # piece j covers [bounds[j], bounds[j+1])
         self.bounds[0] = -np.inf
@@ -165,6 +186,9 @@ class Track:
             v = fn(tc, nu)
             if nu:
                 v = np.where(((t[m] >= t0) & (t[m] <= t1))[:, None], v, 0.0)
+            if j == 0 and self.lead is not None:
+                early = np.minimum(t[m] - t0, 0.0)[:, None]
+                v = np.where(early < 0.0, self.lead if nu else v + self.lead * early, v)
             if out is None:
                 out = np.empty((len(t),) + v.shape[1:])
             out[m] = v
@@ -292,6 +316,27 @@ class Path:
     jumps: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))  # control indices starting a jump
     before_bake: np.ndarray | None = None  # per control point: seconds from emission to the baked range (0: inside it)
     bounce: Bounce | None = None  # None: no ground was baked for this source
+    share: bool = False  # one of the paths of a source faster than sound, silent (not ``audible``) in between
+    backwards: bool = False  # what was emitted last is heard first: ``tau`` rises faster than the time
+
+
+def teleport_speed(settings: dict) -> float:
+    """Speed (m/s) above which a step between two baked samples is no motion."""
+    return float(settings["teleport_speed"] or TELEPORT_FACTOR * settings["speed_of_sound"])
+
+
+def fastest(scene, track: int) -> float:
+    """Highest Mach number of a source, not counting teleports."""
+    if len(scene.frames) < 2:
+        return 0.0
+    c = float(scene.settings["speed_of_sound"])
+    speed = speeds(scene.seconds(scene.frames), scene.src_pos[:, track])
+    return float(speed[~teleports(speed, teleport_speed(scene.settings), c)].max(initial=0.0)) / c
+
+
+def near_sonic(scene, track: int) -> bool:
+    """Whether a source moves at ``NEAR_SONIC`` or more at some time."""
+    return fastest(scene, track) >= NEAR_SONIC
 
 
 class SceneGeometry:
@@ -302,18 +347,20 @@ class SceneGeometry:
         self.grid = grid
         s = scene.settings
         self.c = float(s["speed_of_sound"])
-        self.max_speed = float(s["teleport_speed"] or TELEPORT_FACTOR * self.c)
+        self.max_speed = teleport_speed(s)
         self.times = scene.seconds(scene.frames)
         cut_times = scene.seconds(np.asarray(scene.cuts, dtype=np.float64))
         lpos = scene.listener_matrix[:, :3, 3]
         self.listener = ListenerTrack(self.times, scene.listener_matrix,
-                                      piece_starts(self.times, lpos, self.max_speed, cut_times))
+                                      piece_starts(self.times, lpos, self.max_speed, self.c, cut_times))
         self.t = grid.times
         self.p, self.rot, self.segment = self.listener.pose(self.t)
         self.frame = None  # (tan left, tan right) of the frame edges per control point, for screen panning
         if s["pan_reference"] == "screen" and scene.listener_frame is not None:
             self.frame = tuple(np.interp(self.t, self.times, scene.listener_frame[:, i]) for i in (0, 1))
         self._tracks: dict[int, tuple[Track, Track | None]] = {}
+        self.window = (min(self.t[0], self.times[0]), max(self.t[-1], self.times[-1]) + grid.step / grid.rate)
+        self._arrivals: dict[int, branches.Arrivals | None] = {}
 
     def sub(self, j0: int, count: int) -> SceneGeometry:
         """The same geometry on control points j0 .. j0 + count - 1 of this grid (a sub-grid aligned
@@ -332,12 +379,34 @@ class SceneGeometry:
         if track not in self._tracks:
             pos = self.scene.src_pos[:, track]
             extra = [self.scene.seconds(f) for k, f in self.scene.src_cuts if int(k) == track]
-            starts = piece_starts(self.times, pos, self.max_speed, extra)
+            starts = piece_starts(self.times, pos, self.max_speed, self.c, extra)
             fwd = None
             if self.scene.src_fwd is not None:
                 fwd = Track(self.times, self.scene.src_fwd[:, track], starts, kind="linear")
-            self._tracks[track] = (Track(self.times, pos, starts), fwd)
+            line = Track(self.times, pos, starts)
+            v = line(self.times[:1], nu=1)[0]
+            if np.linalg.norm(v) >= self.c:
+                line.lead = v
+            self._tracks[track] = (line, fwd)
         return self._tracks[track]
+
+    def arrivals(self, track: int) -> branches.Arrivals | None:
+        """What reaches the listener of a source that is faster than sound at some time, whatever the part of
+        the shot that is rendered; None for a source that never overtakes its own sound."""
+        if track not in self._arrivals:
+            pos, _ = self.tracks(track)
+            found = None
+            if near_sonic(self.scene, track):
+                found = branches.arrivals(pos, self.listener.position, self.c, *self.window)
+                if pos.lead is None and not any(b.backwards for b in found.branches):
+                    found = None
+            self._arrivals[track] = found
+        return self._arrivals[track]
+
+    def cones(self, track: int) -> list[branches.Cone]:
+        """The Mach cones of a source that pass the listener, in the whole shot."""
+        found = self.arrivals(track)
+        return [] if found is None else found.cones
 
     def retarded(self, track: int, t: np.ndarray, p: np.ndarray):
         """Retarded delay (n,), source piece (n,), retarded source position (n, 3), converged (n,)."""
@@ -359,8 +428,54 @@ class SceneGeometry:
         ok = np.abs(tau - np.linalg.norm(s - p, axis=1) / self.c) < 1e-6
         return tau, piece, s, ok
 
+    def paths(self, track: int, doppler: float = 1.0) -> list[Path]:
+        """One path, or for a source that overtakes its own sound one for every sound that is heard at the
+        same time as others. Played with less than the ``doppler`` there is (below 1), no sound overtakes another:
+        one path then, with what was emitted last."""
+        if self.arrivals(track) is None:
+            return [self.path(track)]
+        heard = self._runs(track, self.t, self.p, self.segment)
+        lanes = [branches.latest(heard, self.t)] if doppler < 1.0 else branches.packed(heard, self.t)
+        return [self._share(track, lane) for lane in lanes]
+
     def path(self, track: int) -> Path:
         tau, piece, s, ok = self.retarded(track, self.t, self.p)
+        changed = (np.diff(self.segment) != 0) | (np.diff(piece) != 0) | (np.diff(ok.astype(np.int8)) != 0)
+        return self._path(track, tau, self.t - tau, piece, s, ok, np.nonzero(changed)[0] + 1, distance=self.c * tau,
+                          before_bake=self.before_bake(track, tau), bounce=self.bounce(track, tau, piece, s))
+
+    def _runs(self, track: int, t: np.ndarray, p: np.ndarray, segment: np.ndarray) -> list[branches.Run]:
+        """What a listener at ``p`` at times ``t`` hears of a source with ``arrivals``. Where the listener itself
+        is about as fast as sound, the one solution of ``retarded``."""
+        found, (pos, _) = self.arrivals(track), self.tracks(track)
+        runs = branches.runs(found.branches, t, p, segment, pos, self.c)
+        alone = np.nonzero(np.isin(segment, found.skipped))[0]
+        if len(alone):
+            tau, piece, _, ok = self.retarded(track, t[alone], p[alone])
+            runs += branches.split(alone[ok], (t[alone] - tau)[ok], piece[ok], segment[alone][ok])
+        return runs
+
+    def _share(self, track: int, lane: branches.Lane) -> Path:
+        s = self.tracks(track)[0](lane.emitted, lane.piece)
+        tau = self.t[lane.held] - lane.emitted  # in a silence: read on at the normal speed
+        if lane.backwards:
+            tau = tau + 2.0 * (self.t - self.t[lane.held])
+        return self._path(track, tau, lane.emitted, lane.piece, s, lane.heard, lane.jumps, share=True,
+                          distance=np.linalg.norm(s - self.p, axis=1), backwards=lane.backwards,
+                          before_bake=np.zeros(len(tau)))
+
+    def from_cone(self, track: int, cone: branches.Cone) -> Path:
+        """The path of what is heard at the moment a Mach cone passes: from where the source was then, without a
+        delay, and only until the camera cuts."""
+        n = len(self.t)
+        heard = self.segment == cone.segment
+        s = np.broadcast_to(cone.place, (n, 3))
+        return self._path(track, np.zeros(n), np.full(n, cone.emitted_s), np.full(n, cone.piece), s, heard,
+                          np.nonzero(np.diff(heard))[0] + 1, distance=np.linalg.norm(s - self.p, axis=1))
+
+    def _path(self, track: int, tau: np.ndarray, emitted: np.ndarray, piece: np.ndarray, s: np.ndarray,
+              ok: np.ndarray, jumps: np.ndarray, **more) -> Path:
+        """What follows from the delays ``tau`` and from where the source was (``s``) when it ``emitted``."""
         rel = s - self.p
         q = np.einsum("nji,nj->ni", self.rot, rel)
         settings = self.scene.settings
@@ -370,19 +485,16 @@ class SceneGeometry:
                                                   panning.PAN_LAWS[settings["pan_law"]], settings["head_radius"])
         pos, fwd = self.tracks(track)
         to_listener = -rel / np.maximum(np.linalg.norm(rel, axis=1, keepdims=True), 1e-12)
-        v = pos(self.t - tau, piece, nu=1) / self.c
+        v = pos(emitted, piece, nu=1) / self.c
         if fwd is not None:
-            f = fwd(self.t - tau, piece)
+            f = fwd(emitted, piece)
             f = f / np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-12)
             cos_emit = np.einsum("ni,ni->n", f, to_listener)
         else:
             cos_emit = np.ones(len(tau))
-        changed = (np.diff(self.segment) != 0) | (np.diff(piece) != 0) | (np.diff(ok.astype(np.int8)) != 0)
-        jumps = np.nonzero(changed)[0] + 1
         return Path(
             grid=self.grid,
             tau=tau,
-            distance=self.c * tau,
             q=q,
             lateral=d["lateral"],
             rear=d["rear"],
@@ -394,8 +506,7 @@ class SceneGeometry:
             visibility=self._sampled(self.scene.src_visibility, track),
             passed=self._sampled(self.passed, track),
             jumps=jumps,
-            before_bake=self.before_bake(track, tau),
-            bounce=self.bounce(track, tau, piece, s),
+            **more,
         )
 
     def before_bake(self, track: int, tau: np.ndarray) -> np.ndarray:
@@ -405,7 +516,7 @@ class SceneGeometry:
         speed of sound (playback rate 4, where the rate is clamped)."""
         early = self.times[0] - (self.t - tau)
         out = np.zeros(len(early))
-        i = np.nonzero(early > 1e-9)[0]
+        i = np.nonzero(early > 1e-9)[0] if self.tracks(track)[0].lead is None else ()
         if len(i):
             pos, _ = self.tracks(track)
             t0 = np.full(len(i), self.times[0])
@@ -501,8 +612,12 @@ class SceneGeometry:
         return np.stack([np.interp(self.t, times, values[:, track, b]) for b in range(values.shape[2])], axis=1)
 
     def delay_at(self, track: int, t: float) -> float:
-        """Retarded delay at one reception time (for reference delays outside the grid)."""
-        p, _, _ = self.listener.pose(np.array([t]))
+        """Retarded delay at one reception time (for reference delays outside the grid): of the latest sound
+        that is not heard backwards, or of a sound emitted then where there is none yet."""
+        p, _, segment = self.listener.pose(np.array([t]))
+        if self.arrivals(track) is not None:
+            heard = [run.emitted[0] for run in self._runs(track, np.array([t]), p, segment) if not run.backwards]
+            return t - float(max(heard)) if heard else self.travel_time(track, t)
         tau, _, _, _ = self.retarded(track, np.array([t]), p)
         return float(tau[0])
 

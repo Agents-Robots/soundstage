@@ -8,6 +8,7 @@ totals), one-shots only while they sound. The rule of ``soundstage.levels.skip_m
 per group, the quietest occluding sources ``BOUND_MARGIN_DB`` below ``cull_db``. ``fill`` gives the
 skipped samples the visibility interpolated from the source's computed samples, so the scene file
 keeps its format; whatever is filled in belongs to sources that contribute far below the budget.
+Sources about as fast as sound or faster are never skipped: they are heard from several places at once.
 
 Level of detail (FR-56): with ``detail_voices`` set, the sources that rank beyond ``DETAIL_MARGIN``
 times ``detail_voices`` in their group (by the mean-square estimate, as the render's tiers) get the
@@ -24,7 +25,7 @@ import numpy as np
 from soundstage.blender import samples, schema
 from soundstage.blender.animated import Animated
 from soundstage.blender.util import detail
-from soundstage.levels import BOUND_MARGIN_DB, distance_gain, motion_gains, motion_strength, skip_mask
+from soundstage.levels import BOUND_MARGIN_DB, NEAR_SONIC, distance_gain, motion_gains, motion_strength, skip_mask
 from soundstage.takes import takes
 
 ACTIVE_SLACK_S = 0.5
@@ -76,9 +77,12 @@ class Culler:
             if "automation" in source:
                 level *= self.changes.gain_at(source["automation"], tj) ** 2
         power = emitted[:, 0] * dg2
+        fast = np.zeros(len(power), dtype=bool)
+        fast[self.occluding] = np.linalg.norm(velocity, axis=1) >= NEAR_SONIC * self.c
         skip = np.zeros(len(power), dtype=bool)
         if self.budget is not None:
-            skip = skip_mask(emitted[:, 1] * dg2, self.groups, self.budget, cullable=self.cullable, totals=power)
+            skip = skip_mask(emitted[:, 1] * dg2, self.groups, self.budget, cullable=self.cullable & ~fast,
+                             totals=power)
         far = np.zeros(len(power), dtype=bool)
         if self.detail is not None:
             limit = DETAIL_MARGIN * self.detail
@@ -88,7 +92,7 @@ class Culler:
                     rank[np.argsort(-power[idx], kind="stable")] = np.arange(len(idx))
                     far[idx] = rank >= limit
         keep = np.nonzero(~skip[self.occluding])[0]
-        direct = far[self.occluding][keep]
+        direct = (far & ~fast)[self.occluding][keep]
         self.samples += len(self.occluding)
         self.skipped += len(self.occluding) - len(keep)
         self.direct += int(direct.sum())

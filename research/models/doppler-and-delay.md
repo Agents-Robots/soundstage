@@ -68,7 +68,10 @@ as the report's warning says, while the pass and everything after it are on time
 `E ≥ 0`, so nothing is heard before it was emitted. The envelope is taken **separately in every run
 between jumps**, so a cut's delay step is never smeared into a sweep. Inaudible control points (no
 retarded solution) are clamped for a stable read but not counted, so a teleport gap does not produce a
-"near-supersonic" warning.
+warning.
+
+An approach faster than sound falls out of this: two sounds arrive at a time, one of them backwards, each with a delay of its
+own to which the same limits apply ([faster than sound](supersonic.md)).
 
 ## Choices
 
@@ -78,7 +81,7 @@ retarded solution) are clamped for a stable read but not counted, so a teleport 
 | Strength control | Scale the delay's variation around `τ₀` | Scaling the velocity: breaks the delay's consistency with the picture. |
 | Sync | Per-source `sync_to_picture` for one-shots | Global no-delay mode: loses "heard after seen" for everything. |
 | Speed of sound | From the air temperature, one value per scene | Always 343 m/s: air at −20 °C was dull (absorption) but not slow. Humidity as well: 50 % at 20 °C make sound 0.19 % faster than in dry air, as 1.1 °C more would, 90 % at 35 °C 0.81 %, as 5 °C more ([E08](../experiments/E08-known-answers.md)); whoever sets a temperature for a film does not know it that well. |
-| Clamp | [0.25, 4], largest delay below the wanted one, per run | Unclamped: near Mach 1 the rate explodes; supersonic motion has no single solution. Re-integrating the clamped rate (until 0.1.3): the difference that builds up during the approach never goes away; one second after a pass at Mach 0.9 sounds were 2.9 s late ([E21](../experiments/E21-fast-motion.md)). A delay above the wanted one instead: also exact after the pass, but the loudest moment comes late against the picture. |
+| Clamp | [0.25, 4], largest delay below the wanted one, per run | Unclamped: near Mach 1 the rate explodes. Re-integrating the clamped rate (until 0.1.3): the difference that builds up during the approach never goes away; one second after a pass at Mach 0.9 sounds were 2.9 s late ([E21](../experiments/E21-fast-motion.md)). A delay above the wanted one instead: also exact after the pass, but the loudest moment comes late against the picture. |
 
 The change of level that goes with the change of pitch is a model of its own:
 [level of moving sources](source-motion.md).
@@ -96,14 +99,15 @@ The change of level that goes with the change of pitch is a model of its own:
 | Click at 343 m, −20 °C / 0 °C / 40 °C | 1.076108 / 1.035963 / 0.967540 s late | 1.076104 / 1.035958 / 0.967542 s |
 | `sync_to_picture`, two triggers at 343 m | on their frames | on their frames |
 
-Supersonic approach (330 m/s → rate 26): clamped to 4, warning, finite output. Clicks after a pass at
+Approach near the speed of sound (330 m/s → rate 26): clamped to 4, warning, finite output. Clicks after a pass at
 Mach 0.8, 0.9 and 0.95, one-shots with `doppler` 0.5 and with `sync_to_picture` on sources up to Mach 0.7:
 on time within 0.01 ms, near and far ([E21](../experiments/E21-fast-motion.md)).
 
 ## Limits
 
 - Above Mach 0.75 the clamp lowers the pitch of the approach and lets it be heard early (at Mach 0.9 by up
-  to 0.14 s one second before the pass); the report warns with the largest value.
+  to 0.14 s one second before the pass); the report warns with the largest value. Above Mach 1.25 the limits only hold
+  for a moment at the cone.
 - Doppler of the `standard` interpolator above 1.09× folds content above 22 kHz below 24 kHz
   ([fractional delay](fractional-delay.md)); use `quality = "high"` for extreme Doppler.
 

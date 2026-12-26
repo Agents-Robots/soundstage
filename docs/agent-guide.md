@@ -105,6 +105,8 @@ Rules of thumb:
   per source `doppler`. A moving source is also louder ahead of itself than behind; scene
   `doppler_level` scales that alone. For a sample that is a recording of a real pass, set `doppler`
   0: it holds both already.
+- A jet, a rocket or a bullet faster than sound: `boom_length_m`, its length, for the sonic boom
+  ([faster than sound](spec/tagging.md#faster-than-sound)).
 - Keep the number of sources small (up to ~50); prefer the few objects that the viewer looks at.
   For traffic or crowds that come from instanced assets, tag the asset object once and let
   `instance_limit` pick the nearest instances.
@@ -208,8 +210,11 @@ Read `<shot>.report.json` and check:
 - `distance_m` ranges match what the scan said; `delay_ms` ≈ `distance_m` / 0.343 (2.9 ms per metre);
 - `rate` (playback rate) of moving sources: above 1 while approaching, below 1 while receding,
   `c / (c ∓ v)` for speed `v` (30 m/s ≈ 1.10 / 0.92); a warning "playback rate clamped" means
-  near-supersonic motion (lower `doppler` for that source) or a jump the engine did not recognize
+  an approach near the speed of sound (lower `doppler` for that source) or a jump the engine did not recognize
   as a teleport (check `scene["sfx_settings"]["teleport_speed"]`);
+- sources faster than sound have `mach_max` and `cones`: they are silent until the `frame` of a cone, and that is when the
+  [boom](spec/tagging.md#faster-than-sound) comes, if they have a `boom_length_m`. In a scene without jets or
+  bullets this means a wrong unit scale or a jump;
 - `motion_db` [min, max]: how much its own motion makes the source louder (ahead) or quieter
   (behind); 0 for one at rest, about ±1.5 at 30 m/s, +12 / −7 at 170 m/s;
 - `visibility` [min, max] and `occluded_frames` per source: a source in the open should stay at 1;

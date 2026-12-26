@@ -17,7 +17,10 @@ filters have rung out; outside it the renderer returns silence without running t
 
 ``make_renderers`` prepares what a source plays (its files at their pitches, the starts, animated volume
 and pitch) and turns it into one renderer, or one per trigger for one-shots whose triggers need their own
-reference delay (``sync_to_picture`` or a Doppler factor other than 1).
+reference delay (``sync_to_picture`` or a Doppler factor other than 1). A source faster than sound is heard at
+several emission times at once: it gets these for each of its paths (``geometry.SceneGeometry.paths``), and
+those heard backwards play the reversed sound, in emission time that runs backwards. With ``boom_length_m`` one
+more renderer per Mach cone that passes plays its N-wave.
 
 Spec: docs/spec/signal-model.md (processing chain, propagation, cuts).
 """
@@ -29,7 +32,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from soundstage.engine import barrier, directivity, emission, filters, ground, propagation, reverb, signals
+from soundstage.engine import barrier, boom, directivity, emission, filters, ground, propagation, reverb, signals
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import Path, SceneGeometry
 from soundstage.engine.scene import Scene, Source
@@ -45,6 +48,8 @@ filters after the last read of that (a margin: in the tests the ringing is below
 when the reads end)."""
 FILTER_STEP = 16
 """Control points between evaluations of the filter responses in ``SpatialRenderer.power``."""
+BOOM_HZ = 100.0
+"""Stands for the spectrum of a sonic boom in that estimate."""
 
 
 @dataclass
@@ -126,10 +131,11 @@ class _Branch:
 
 
 class SpatialRenderer:
-    def __init__(self, ctx: RenderContext, source: Source, params: dict, path: Path, dry: signals.DryGenerator,
+    def __init__(self, ctx: RenderContext, source: Source, params: dict, path: Path,
+                 dry: signals.DryGenerator | signals.Reversed,
                  spectra: list[tuple[np.ndarray, np.ndarray]], voice: str = "", shared: dict | None = None):
         """``spectra``: of what ``dry`` plays, for the culling estimate (``_spectra``). ``shared``: what the
-        voices of one source have in common (the occlusion's gain and filter, the air absorption along the path, the
+        voices of one path have in common (the occlusion's gain and filter, the air absorption along the path, the
         ground reflection), computed by the first of them."""
         shared = {} if shared is None else shared
         scene, s, grid = ctx.scene, ctx.scene.settings, ctx.grid
@@ -145,7 +151,8 @@ class SpatialRenderer:
         sync = bool(p["sync_to_picture"]) and p["mode"] == "once"
         tau0 = self._reference_delay(ctx, sync)
         self.delays = propagation.read_delays(path.tau, grid.step / grid.rate, path.jumps, k=k, tau0=tau0, sync=sync,
-                                              itd=ctx.panner.itd(path), audible=path.audible)
+                                              itd=ctx.panner.itd(path), audible=path.audible,
+                                              mirror=grid.times if path.backwards else None)
 
         # gains on the control grid
         g = float(filters.db_to_gain(p["gain_db"])) * filters.distance_gain(
@@ -422,27 +429,34 @@ class SpatialRenderer:
             level = level * self.beam.level
         if self.dry.automation is not None:
             level = level * self.dry.automation.gain_at(g.times - d.centre)
+        delay, rate = d.centre, d.rate
+        if path.backwards:
+            delay, rate = 2.0 * g.times - delay, -rate
         track = {
             "frame": frames.astype(float),
             "distance_m": path.distance[idx],
             "level_db": 20 * np.log10(np.maximum(level[idx], 1e-6)),
             "pan": path.lateral[idx],
-            "delay_ms": d.centre[idx] * 1e3,
-            "rate": d.rate[idx],
+            "delay_ms": delay[idx] * 1e3,
+            "rate": rate[idx],
         }
         if self.visibility is not None and self.params["occlusion"]:
             track["visibility"] = self.visibility[idx].mean(axis=1)
             track["occlusion_db"] = filters.gain_to_db(self.hidden.level[idx])
+        if path.share:  # nothing to tell of the times at which another path is heard, or none
+            inside, silent = inside & path.audible, ~path.audible[idx]
+            for key in track.keys() - {"frame"}:
+                track[key] = np.where(silent, np.nan, track[key])
         starts = self.params["frame"]  # before its start a source emits nothing that would need a position
         begins = -np.inf if starts is None else min(starts) if isinstance(starts, list) else starts
         early = path.before_bake if path.before_bake is not None and begins < scene.frames[0] else np.zeros(g.count)
         return {
             "distance": path.distance[inside],
-            "rate": d.rate[sel] if sel.any() else d.rate[inside],
-            "delay": d.centre[inside],
+            "rate": rate[sel] if sel.any() else rate[inside],
+            "delay": delay[inside],
             "motion": self.motion[sel] if sel.any() else self.motion[inside],
-            "clamped": d.clamped,
-            "ahead": d.ahead,
+            "clamped": 0 if path.share else d.clamped,  # always, for a moment, where a cone passes
+            "ahead": 0.0 if path.share else d.ahead,
             "before_bake": float(early[g.samples >= first].max(initial=0.0)),
             "jumps": len(path.jumps),
             "track": track,
@@ -493,10 +507,42 @@ def make_renderers(ctx: RenderContext, source: Source) -> list:
     dry = _dry(ctx, source, played, auto)
     if not source.spatial:
         return [BedRenderer(ctx, source, dry)]
-    path = ctx.geometry.path(source.track)
     k = ctx.scene.settings["doppler_factor"] * p["doppler"]
     if p["mode"] != "once" or len(played) == 1 or not (p["sync_to_picture"] or k != 1.0):
-        return [SpatialRenderer(ctx, source, p, path, dry, _spectra(played, auto))]
-    shared: dict = {}
-    return [SpatialRenderer(ctx, source, {**p, "frame": take.frame}, path, dry.only(i), _spectra([take], auto), f"#{i}",
-                            shared) for i, take in enumerate(played)]
+        voices = [(p, dry, _spectra(played, auto), "")]
+    else:
+        voices = [({**p, "frame": take.frame}, dry.only(i), _spectra([take], auto), f"#{i}")
+                  for i, take in enumerate(played)]
+    out = []
+    for path in ctx.geometry.paths(source.track, k):
+        shared: dict = {}
+        out += [SpatialRenderer(ctx, source, params, path, signals.Reversed(dry) if path.backwards else dry, spectra,
+                                voice, shared) for params, dry, spectra, voice in voices]
+    return out + _booms(ctx, source)
+
+
+def _booms(ctx: RenderContext, source: Source) -> list[SpatialRenderer]:
+    """The N-waves of a source with ``boom_length_m``: one-shots without Doppler, air absorption (their rise time
+    contains it) and direction, whose level follows its own law of the distance (``boom.Boom.gain``)."""
+    p, grid, rate, out = source.params, ctx.grid, ctx.emission_rate, []
+    if p["boom_length_m"] is None:
+        return out
+    alone = {**p, "mode": "once", "doppler": 0.0, "sync_to_picture": True, "air_absorption": 0.0, "fade_in": 0.0,
+             "cone_inner_deg": 360.0, "cone_outer_deg": 360.0}
+    for i, cone in enumerate(ctx.geometry.cones(source.track)):
+        wave = boom.Boom.of(cone, p["boom_length_m"], ctx.geometry.c)
+        if not grid.times[0] - wave.duration_s < cone.received_s < grid.times[-1] + wave.duration_s:
+            continue
+        at = int(math.floor(cone.received_s * rate))
+        x, middle = wave.samples(rate, ctx.rate, late=cone.received_s * rate - at)
+        usual = filters.distance_gain(cone.distance_m, p["distance_model"], p["ref_distance"], p["max_distance"], p["rolloff"])
+        level = wave.gain(p["ref_distance"]) * float(filters.db_to_gain(p["boom_db"]) / np.maximum(usual, 1e-6))
+        params = {**alone, "frame": ctx.scene.frame_start + cone.received_s * ctx.scene.fps}
+        clip = signals.clip(x, params, rate, ctx.interp.prefilter() if ctx.interp.prefilter else None)
+        dry = signals.DryGenerator([clip], params, rate, starts=[at - middle], end=None, source_id=source.id, gains=[level])
+        r = SpatialRenderer(ctx, source, params, ctx.geometry.from_cone(source.track, cone), dry,
+                            [(np.array([BOOM_HZ]), np.ones(1))], f"~{i}")
+        r.info = {**dict.fromkeys(("distance", "rate", "delay", "motion"), np.zeros(0)), "clamped": 0, "ahead": 0.0,
+                  "before_bake": 0.0, "jumps": 0, "track": None}  # the report has its own entry for a cone
+        out.append(r)
+    return out

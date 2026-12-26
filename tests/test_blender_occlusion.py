@@ -101,6 +101,19 @@ emitter("Far", [(1, (-400, 343, 0)), (121, (0, 343, 0))])
     assert 3.3 <= closed <= 3.5
 
 
+def test_visibility_of_a_source_faster_than_sound(tmp_path, sine, capfd):
+    _, vis = bake(tmp_path, """
+s.frame_end, s.render.fps = 120, 30
+box("Wall", (600, 50, 0), (1000, 1, 1000))
+emitter("Jet", [(1, (-686, 100, 0)), (121, (2058, 100, 0))])
+""", sine)
+    # Mach 2, past the camera after 1 s; its cone is heard 1.253 s into the shot, from x = -57.7 m. The line of
+    # sight reaches the wall's near face (y = 49.5) at x = 202 m (t = 1.294 s), which is heard 0.657 s later.
+    t = (np.load(tmp_path / "bake" / "scene.npz")["vis_frames"] - 1) / 30
+    assert vis["Jet:0"][t < 1.9].min() == 1.0 and vis["Jet:0"][t > 2.0].max() == 0.0
+    assert "--set pad_seconds" not in "".join(capfd.readouterr())
+
+
 def test_own_box_and_cockpit_do_not_occlude(tmp_path, sine):
     _, vis = bake(tmp_path, """
 box("CarBody", (0, 20, 0), (4, 2, 1.5))

@@ -88,7 +88,7 @@ Decisions taken with the user (2026-10-25):
 | FR-48 | A reverb send models the environment (preset or impulse response per scene); the balance of direct sound and reverb follows from the distance alone, whatever the level of the source (ADR 0017); the reverb level falls more slowly with distance than the direct sound, and sources far outside the listener's space do not fill the reverb (ADR 0014). | 3 |
 | FR-49 | Camera cuts produce clean audio cuts: no Doppler sweep across a cut, short crossfade. | 2 |
 | FR-50 | Non-spatial bed sources (ambience, music) are mixed with gain and fades only. | 1 |
-| FR-51 | Supersonic or near-supersonic motion does not break the render: the playback rate is clamped and a warning is reported. | 2 |
+| FR-51 | Motion near and above the speed of sound does not break the render: the playback rate stays within limits, and a warning says where that changes what is heard. | 2 |
 | FR-52 | Optional binaural output from a SOFA HRTF set, for headphone versions. | 4 |
 | FR-53 | Optional first-order (or higher) AmbiX ambisonic output for 360 video or re-panning in Fairlight. | 4 |
 | FR-54 | Repeated sounds differ: a level per trigger, and random variation of one-shots and between loops (gain, pitch, choice among several samples), seeded. | 4 |
@@ -98,6 +98,7 @@ Decisions taken with the user (2026-10-25):
 | FR-58 | Level and other parameters of single sounds, chosen by object, id or group, can be changed for a render without a new bake and without touching the .blend. What only a bake can change is refused. | 4 |
 | FR-59 | After a change that concerns the sounds alone, a bake can take positions, visibility, animated values and contacts from the last one. It follows the motion again, and says why, where something it can compare no longer fits. | 4 |
 | FR-72 | Sound reflected by the ground is heard with the direct sound, with the interference that depends on heights, distance and what the ground is made of; the ground is found in the scene, and may be uneven and move. Off unless the scene says what is ground. | 4 |
+| FR-73 | A source faster than sound is heard as in air: silence until its Mach cone passes the listener, then its flight away and its approach backwards at once. With the length of what flies, the cone brings a sonic boom of the strength and duration that follow from length, speed and distance. | 4 |
 
 ### Output and mixing
 

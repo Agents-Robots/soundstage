@@ -70,6 +70,11 @@ PAPERS = {
     "shinncunningham2001": "https://www.cmu.edu/dietrich/psychology/shinn/publications/pdfs/2001/2001jasa_shinn.pdf",
     # Directivity
     "efxguide": "https://svn.ict.usc.edu/svn_vh_public/trunk/lib/vhcl/openal/docs/Effects%20Extension%20Guide.pdf",
+    # Faster than sound
+    "carlson1978": "https://ntrs.nasa.gov/api/citations/19780012135/downloads/19780012135.pdf",
+    "pcboom2025": "https://ntrs.nasa.gov/api/citations/20250003228/downloads/NASA-TM-20250003228.pdf",
+    "flamme2019": "https://stacks.cdc.gov/view/cdc/217132/cdc_217132_DS1.pdf",
+    "nasa2003boom": "https://www.nasa.gov/centers/dryden/pdf/120274main_FS-016-DFRC.pdf",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

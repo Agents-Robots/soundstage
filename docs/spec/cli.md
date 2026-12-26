@@ -144,8 +144,8 @@ Warnings:
 - of the options: bake settings given to `render --set`; names in `--set`, `--gain`, `--solo` and `--mute`
   that [no sound has](#changing-sounds);
 - of the render: an empty `--solo`/`--mute` selection; a group named `reverb`, which shares the
-  reverb's stem; sound emitted before the baked range; playback rate clamped (near- or supersonic
-  motion); samples that are not finite numbers (replaced by silence) and a master peak above +20
+  reverb's stem; sound emitted before the baked range; playback rate clamped (an approach near the speed of
+  sound); samples that are not finite numbers (replaced by silence) and a master peak above +20
   dBFS, which point to a damaged file or a render that diverged;
 - `<source>: never audible (peak below -60 dBFS in every frame): <reason>`, after normalization. The
   reason is what takes the most: the distance (with the closest one and `ref_distance`), a
@@ -162,6 +162,7 @@ Hints:
 | a speaker is hidden in renders and heard all the same | – |
 | sound strips in the video sequencer are not in this mix | the scene has unmuted ones, other than its own mix (custom property `soundstage_mix` on the strip) |
 | *n* of *m* sources will hardly be heard | their peak is more than 40 dB below the loudest source's |
+| *n* sources are faster than sound | for those without `boom_length_m`: their speed, the frames at which their Mach cones pass the camera, how to add the [sonic boom](signal-model.md#sonic-boom), and the `speed_of_sound` that makes them slower than sound |
 | the reverb is louder than the direct sound | by more than 10 dB (`--report`, `make`); names the `reverb_send_db` that makes them equal |
 | the mix is quiet | below −35 LUFS, or a peak below −50 dBFS where there is no loudness; not after normalization |
 | the mix peaks above 0 dBFS | in a 32-bit float WAV, which keeps it |
@@ -576,13 +577,17 @@ Fields:
   before the limiter),
   `audible_frames` (frames whose peak is above −60 dBFS); spatial sources also `distance_m` [min,
   max] (propagation distance), `delay_ms` [min, max] (propagation delay as read, after the Doppler
-  factor), `rate` [min, max] (playback rate: above 1 approaching, below 1 receding), `motion_db`
+  factor), `rate` [min, max] (playback rate: above 1 approaching, below 1 receding; also positive where a sound
+  is heard backwards), `motion_db`
   [min, max] ([level change](signal-model.md#level-of-moving-sources) from the source's own motion);
   with baked visibility `visibility` [min, max] (per frame, mean of the bands), `occluded_frames`
   (frames with visibility below 0.5) and `occlusion_db` [min, max] (what obstacles do to its level at 500 Hz); with culling `culled_s`, the seconds of the rendered range in
   which the source was skipped. Sources skipped before setup have no distance, delay, rate or
   visibility fields. Sounds [at contacts](tagging.md#sounds-at-contacts) have `contacts`: `frame`, `speed` (m/s) and
-  the touched object (`with`) of each contact in the shot.
+  the touched object (`with`) of each contact in the shot. Sources [faster than
+  sound](signal-model.md#sources-faster-than-sound) have `mach_max` and `cones`, the Mach cones that pass the listener
+  within the rendered range: `frame`, `mach` of the source and `distance_m` where the cone comes from, `beside_m` (the
+  distance at which it passes), and with a sonic boom its pressure `boom_pa` (Pa) and duration `boom_ms`.
 - `warnings` and `hints`: see [Warnings and hints](#warnings-and-hints). The hints of a bake are in
   the report of `make` only.
 

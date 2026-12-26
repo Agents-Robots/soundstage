@@ -99,7 +99,7 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
     warnings += out.finish(float(filters.db_to_gain(s["master_gain_db"])))
     finished = time.perf_counter()
 
-    sources, more = stats.of_sources(scene, selected, active, done, out)
+    sources, more = stats.of_sources(ctx.geometry, selected, active, done, out)
     timing = {"load": round(done.loaded_at - started, 3), "dsp": round(finished - done.loaded_at, 3),
               "workers": job.pool_size(len(active))}
     culling = None

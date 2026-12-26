@@ -121,6 +121,8 @@ changing the meaning of a key does, together with this spec.
       "cone_outer_gain_db": -12.0,
       "cone_size_m": null,
       "doppler": 1.0,
+      "boom_length_m": null,
+      "boom_db": 0.0,
       "air_absorption": 1.0,
       "sync_to_picture": false,
       "occlusion": true,
@@ -203,7 +205,7 @@ Let `N` = number of time samples = `(frame_end − frame_start + pad_before + pa
 | `listener_matrix` | (N, 4, 4) float64 | Listener world matrix, scale removed (orthonormal rotation, translation in metres). |
 | `listener_index` | (N,) int16 | Index into `listener.objects` of the active camera. |
 | `listener_frame` | (N, 2) float64 | The frame's left and right edges as `x / −z` in camera space (the tangents of their azimuths), from the evaluated camera's `view_frame`: lens, sensor fit, render aspect and shift included, so a zoom is a change over time. NaN where the listener is not a perspective camera. Used by `pan_reference = "screen"`. Optional (absent in version 1). |
-| `cuts` | (C,) float64 | Frames where the active camera switches. A cut lies between two time samples; its value is the first sample after it. (Listener jumps without a camera switch are detected by the engine from the trajectory, faster than `teleport_speed`.) |
+| `cuts` | (C,) float64 | Frames where the active camera switches. A cut lies between two time samples; its value is the first sample after it. (Listener jumps without a camera switch are detected by the engine from the trajectory: faster than `teleport_speed`, or a single step [faster than sound](signal-model.md#trajectories-and-control-rate).) |
 | `src_pos` | (N, S, 3) float64 | Emitter world position (object matrix applied to `offset`), metres. |
 | `src_fwd` | (N, S, 3) float32 | Unit vector of the emitter's `forward_axis` in world space (absent = omnidirectional). |
 | `vis_frames` | (M,) float64 | Frames of the visibility samples (every `round(fps · substeps / occlusion_rate)`-th time sample). |
@@ -211,7 +213,7 @@ Let `N` = number of time samples = `(frame_end − frame_start + pad_before + pa
 | `src_detour` | (M, S, 4) float32 | Metres by which the shortest ways around what hides a source are longer than the straight line: over it, left, right and under it, seen from the listener. 0 (all four): the direct path is open. Infinite: no such way. Always with `src_visibility`; samples culling skipped, and those between two searches for a source of the [far field](signal-model.md#far-field), hold the values of the source's nearest computed sample. Absent (files baked before the ways were): the engine uses the visibility alone ([signal-model.md](signal-model.md#occlusion)). |
 | `ground_frames` | (P,) float64 | Frames of the ground samples, strictly increasing: 10 per second, and the samples on both sides of every cut. |
 | `src_ground` | (P, S, 5) float64 | The plane that reflects the sound heard at that frame, per track: its unit normal (3 values, upwards), its height `h` along the normal (`n · x = h`, metres) and its flow resistivity in kPa·s/m² ([model](../../research/models/ground-reflection.md)). NaN: no ground there. Always together with `ground_frames`; both are absent if the scene asks for no ground. |
-| `src_cuts` | (K, 2) float64 | `(track, frame)` pairs where a source teleports. Optional: the bake writes it empty, because the engine detects teleports itself from `src_pos` (speed above `teleport_speed`); other tools may fill it. |
+| `src_cuts` | (K, 2) float64 | `(track, frame)` pairs where a source teleports. Optional: the bake writes it empty, because the engine detects teleports itself from `src_pos` (speed above `teleport_speed`, or a single step faster than sound); other tools may fill it. |
 | `src_gain` | (N, G) float32 | Animated volume at the time of emission, as a linear factor on `gain_db`, ≥ 0. One column per source that names it as `automation`; linear between the samples. Optional: absent when nothing is animated. |
 | `src_pitch` | (N, G) float32 | Animated playback speed, as a factor on `pitch`, > 0. Always together with `src_gain`. |
 

@@ -44,6 +44,7 @@ flowchart LR
 |---|---|---|
 | Tracks, kinks, teleport detection | [trajectories](trajectories.md) | `engine/geometry.py` (`Track`, `ListenerTrack`, `piece_starts`, `kinks`) |
 | Retarded delay | [retarded time](retarded-time.md) | `geometry.SceneGeometry.retarded` |
+| Two sounds at once, sonic boom | [faster than sound](supersonic.md) | `engine/branches.py`, `geometry.SceneGeometry.paths`, `signals.Reversed`, `engine/boom.py` |
 | Contacts: when and how fast | [contacts](contacts.md) | `blender/contacts.py`, `blender/landings.py`, `blender/bodies.py` |
 | Dry signal, loop seams, voices, takes, animated volume and pitch | [loops and one-shots](loops-and-one-shots.md) | `takes.py`, `engine/emission.py`, `engine/signals.py` (`DryGenerator`), `source._voices` |
 | Air absorption | [air absorption](air-absorption.md) | `filters.AirAbsorption`, `filters.AirStage`, `kernels.svf_cascade_track` |

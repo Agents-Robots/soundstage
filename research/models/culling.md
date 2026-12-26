@@ -47,7 +47,8 @@ spectrum changes over time (a bright attack, a dull tail) is estimated with its 
 1000 sources, and its memory grows with the number of sources. A cheaper bound decides which
 sources need no setup at all: the straight-line distance at every baked sample, the distance law,
 gain, send, the sample's highest 10 ms mean square, one-shots only while they sound; mapped to the
-reception time `t + d/c`. Cone, occlusion and pan only lower the true value.
+reception time `t + d/c`. Cone, occlusion and pan only lower the true value. Sources that reach Mach 0.8 are always set up: their
+sound is heard at other times and, on the way in, up to 24 dB louder.
 
 What a source is compared with, the total of its group, must not be too high, or the quiet sources look
 quieter than they are. The total therefore takes the mean square of the samples instead of the peak, and what

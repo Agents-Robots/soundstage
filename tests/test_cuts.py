@@ -84,7 +84,7 @@ def test_source_teleport_away_leaves_a_gap_then_fades_in(make_scene, sine):
     pos = np.zeros((len(frames), 3))
     pos[:, 1] = np.where(frames >= 31, 100.0, 5.0)
     result = render.render(make_scene([{"sample": sine}], pos[:, None, :], settings=PLAIN))
-    assert not any("clamped" in w for w in result.warnings)  # the inaudible gap is not near-supersonic motion
+    assert not any("clamped" in w for w in result.warnings)  # the inaudible gap is not a fast approach
     out = result.audio[:, 0]
     t_end_old, t_new = 1.0 + 5 / 343, 1.0 + 100 / 343  # last old sound arrives, first new sound arrives
     gap = out[int((t_end_old + 0.015) * RATE): int((t_new - 0.005) * RATE)]

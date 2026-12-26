@@ -40,8 +40,11 @@ After a source **teleports away** (5 m → 100 m), for 277 ms nothing consistent
 the old place has stopped arriving, sound from the new place has not arrived yet. The iteration
 oscillates between the two pieces. Those control points are marked inaudible (gain 0); entering and
 leaving that state are jumps, so the old sound fades out and the new one fades in over 10 ms
-([cuts and teleports](cuts-and-teleports.md)). A supersonic source has several solutions or none;
-it is marked inaudible the same way where Newton does not converge.
+([cuts and teleports](cuts-and-teleports.md)).
+
+A source that approaches faster than sound has two solutions or none. This solver finds one of them at Mach 1.5 and
+none at Mach 2 ([E30](../experiments/E30-faster-than-sound.md)); such sources take another way ([faster than
+sound](supersonic.md)).
 
 ## Choices
 

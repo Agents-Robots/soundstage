@@ -93,6 +93,9 @@ SOURCE: dict[str, Label] = {
                          "loudspeaker; off: the cone holds for all frequencies", "m", (0.05, 2), 0.18),
     "doppler": Label("Doppler", "How much of the change of pitch and level through motion this sound gets: 1 as in air, 0 "
                      "for a recording of a real pass, which contains it already", "", (0, 2)),
+    "boom_length_m": Label("Boom Length", "Length of what flies, for its sonic boom when it is faster than sound: 15 for a "
+                           "fighter, 0.07 for a rifle bullet; off: no boom", "m", (0.01, 60), 15.0),
+    "boom_db": Label("Boom Level", "Change of the level of the sonic boom alone", "dB", (-24, 24)),
     "air_absorption": Label("Air Absorption", "How much of its treble the sound loses on its way through the air: 1 as "
                             "in air", "", (0, 3)),
     "sync_to_picture": Label("Sync to Picture", "Heard on the frame itself, without the time that the sound needs to the "

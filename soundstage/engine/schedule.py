@@ -4,7 +4,7 @@
   a voice's chunks.
 - ``Tiers``: more spatial sources in a group than ``detail_voices``. The loudest of each chunk are near, the
   others come from the far field (``engine/farfield.py``); a source has renderers only during its runs of
-  near chunks, on their part of the control grid.
+  near chunks, on their part of the control grid. Sources faster than sound are always near.
 
 Within a chunk the renderers run in a thread pool (numba kernels release the GIL). What they return is added
 in source order, then in group order, so the output is bit-identical between runs (NFR-2, ADR 0009).
@@ -156,6 +156,9 @@ def tiers(job: Job, detail_voices: int | None) -> np.ndarray | None:
     near = farfield.assign_tiers(job.estimate, [src.group for src in job.sources],
                                  np.array([src.spatial for src in job.sources]), window.spans, len(window.chunks),
                                  detail_voices)
+    for i, src in enumerate(job.sources):  # the far field knows one path per source
+        if src.spatial and job.ctx.geometry.arrivals(src.track) is not None:
+            near[i] = True
     return None if near.all() else near
 
 

@@ -234,6 +234,7 @@ Rules of thumb for parameters:
 | Many objects share one loop (fans, cars) | `pitch_jitter` 0.03: each gets its own pitch |
 | Soft contacts too quiet or too loud against hard ones | `contact_level` 0.5 / 1.5 (0 = all the same) |
 | Fast source swells too much before it passes, or one that moves in steps (animated on twos) flutters in level | scene `doppler_level` 0.5 (0 = level by distance alone, as before 0.2.0) |
+| Jet, rocket or bullet faster than sound | `boom_length_m`: its length, for the [sonic boom](spec/tagging.md#faster-than-sound) |
 | The sample is a recording of a real pass-by | `doppler=0` for that source: the recording holds it already |
 | Space scene that should feel "quieter" | scene `air_absorption` 2–4, lower `reverb_send_db` |
 
@@ -465,11 +466,12 @@ Things that differ from a person's workflow:
 | "Blender was not found" | It is neither on `PATH` nor in the usual places | `--blender PATH`, or set `SOUNDSTAGE_BLENDER` |
 | "the mix is quiet" | Real distances make real levels; nothing raises them unasked | `make` instead of `render`, or `--normalize -16 --limit -1`; in Fairlight, raise the track |
 | Sudden pitch jump or warble | Bad keyframes, a jump slower than `teleport_speed` (not recognized as a teleport), or sub-frames too coarse for very fast motion | `inspect` for speed spikes; lower `teleport_speed`; raise `--substeps` |
-| "playback rate clamped" warning | Source above Mach 0.75 (257 m/s) towards the camera, or a jump not recognized as a teleport | Accept it (the approach is heard early by at most the time in the warning, the pass on time), or lower `doppler` for that source |
+| Nothing is heard of a jet or a bullet until it has passed | It is faster than sound, and so overtakes its sound (`mach_max` in the report) | That is how it is in air; `boom_length_m` adds the [sonic boom](spec/tagging.md#faster-than-sound). To hear it coming, `speed_of_sound` above its speed |
+| "playback rate clamped" warning | Source towards the camera near the speed of sound (above Mach 0.75, 257 m/s), or a jump not recognized as a teleport | Accept it (the approach is heard early by at most the time in the warning, the pass on time), or lower `doppler` for that source |
 | "cannot change after the bake" | `render --set` on a parameter of a sound that the bake has worked out (`offset`, `bone`, contacts, …) | Give it to `bake` or `make` |
 | "a bake setting, it has no effect on a render" warning | `--set` on a setting the bake uses (`substeps`, `pad_seconds`, `occlusion_rate`, `listener`, …) | Give it to the bake (`bake --set`), or set it in the scene settings or a `--run` script, and bake again |
 | A quiet source is missing (`culled_s` in the report) | Culling skipped it: it adds less than `cull_db` to its group at that time | Put it in its own group (each group has its own budget), or lower `cull_db` (−60) or set it to null |
-| Clicks at a camera cut | Cut not detected: the camera jumps without a camera switch, slower than `teleport_speed` | The engine treats a listener jump faster than `teleport_speed` as a cut: lower `teleport_speed`, or switch cameras with markers |
+| Clicks at a camera cut | Cut not detected: the camera jumps without a camera switch, slower than sound | The engine treats a jump of the listener as a cut when it is a single step faster than sound, or faster than `teleport_speed`: lower `teleport_speed`, or switch cameras with markers |
 | Source muffled though it is in view | An open or invisible object blocks it (foliage, a fence, a helper mesh that renders), or a connected part whose box covers open space | `soundstage inspect` lists the objects that block each source; mark them `sfx_occluder=False` (or `"mesh"`) |
 | Muffled through an arch or open structure | Its bounding box closes the opening | `sfx_occluder="mesh"` on that object |
 | Too many or too few engines in instanced traffic | `instance_limit` keeps the 32 closest per tagged object | Raise or lower `instance_limit` in the scene settings |

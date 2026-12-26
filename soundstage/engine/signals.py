@@ -399,6 +399,29 @@ class DryGenerator:
         return (periodic(hi) - periodic(lo)) * self.gains[0] ** 2
 
 
+class Reversed:
+    """A ``DryGenerator`` as it is heard while its source approaches faster than sound: backwards, with its
+    sample ``-n`` as sample ``n``, and upside down (the pressure follows the change of a flow, and that turns
+    around with the time)."""
+
+    def __init__(self, dry: DryGenerator):
+        self.dry = dry
+        self.automation = None if dry.automation is None else self
+
+    def window(self, n0: int, n1: int) -> np.ndarray:
+        return -self.dry.window(-n1 + 1, -n0 + 1)[::-1]
+
+    def extent(self) -> tuple[int, int]:
+        first, last = self.dry.extent()
+        return -last + 1, -first + 1
+
+    def energy(self, a: np.ndarray, b: np.ndarray) -> np.ndarray:
+        return self.dry.energy(-np.asarray(b) + 1, -np.asarray(a) + 1)
+
+    def gain_at(self, t: np.ndarray) -> np.ndarray:
+        return self.dry.automation.gain_at(-np.asarray(t))
+
+
 def _shaped(x: np.ndarray, gain: np.ndarray) -> np.ndarray:
     return x * (gain[:, None] if x.ndim == 2 else gain)
 

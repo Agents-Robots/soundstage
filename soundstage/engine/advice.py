@@ -2,8 +2,8 @@
 
 - ``why_unheard``: the reason a source is never audible, for the render's warning.
 - ``overshoot``: the warning for a mix above full scale in a file format that cuts it off.
-- ``hints``: advice that is no fault of the scene: sources far below the others, reverb that covers
-  them, a quiet mix, hard limiting. Hints are printed and stand in the report; ``--strict`` acts on warnings only.
+- ``hints``: advice that is no fault of the scene: sources far below the others, sources faster than sound,
+  reverb that covers the others, a quiet mix, hard limiting. Hints are printed and stand in the report; ``--strict`` acts on warnings only.
 
 Every number comes from the render's own statistics. Texts and limits: docs/spec/cli.md, "Warnings and
 hints".
@@ -38,6 +38,8 @@ is heard in the direct sound."""
 HIDDEN = 0.05
 """A source that is never more visible than this counts as hidden all the time."""
 SILENT_FILE_DBFS = -70.0
+SLOW_MACH = 0.6
+"""The speed of sound that the hint about sources faster than sound names slows them down to this Mach number."""
 LARGER_REFERENCE = "a larger ref_distance (a speaker's Distance Reference) makes it carry further"
 
 
@@ -50,6 +52,8 @@ def why_unheard(src: Source, stats: dict, settings: dict) -> str:
     level = 10.0 * np.log10(max(loudest, 1e-20))
     if level < SILENT_FILE_DBFS:
         return "its file is silent"
+    if "mach_max" in stats and "distance_m" not in stats:
+        return "it is faster than sound, and nothing it emits reaches the camera within the rendered frames"
     reasons = [(-level, f"its file is quiet, {level:.0f} dBFS where it is loudest"),
                (-p["gain_db"], f"its gain is {p['gain_db']:.0f} dB")]
     if "distance_m" in stats:
@@ -90,6 +94,7 @@ def hints(scene: Scene, result, master: dict, processing: dict, output: Path, gr
         out.append(f"{len(faint)} of {len(result.sources)} sources stay{'s' if one else ''} more than {FAINT_DB:.0f} dB "
                    f"below the loudest and will hardly be heard: {names}. If {'it matters' if one else 'they matter'}, "
                    "raise gain_db (a speaker's Volume) or ref_distance (its Distance Reference)")
+    out += _booming(scene, result)
     loudness = {g: m["lufs_integrated"] for g, m in (groups or {}).items() if m["lufs_integrated"] is not None}
     wet = loudness.pop("reverb", None) if result.reverb else None
     if wet is not None and loudness:
@@ -119,3 +124,24 @@ def hints(scene: Scene, result, master: dict, processing: dict, output: Path, gr
         out.append(f"the limiter takes up to {processing['limiter_max_reduction_db']:.0f} dB off the loudest moments; "
                    "a lower loudness keeps more of them")
     return out
+
+
+def _booming(scene: Scene, result) -> list[str]:
+    """What to know about sources faster than sound, for those that do not have a sonic boom yet."""
+    without = {src.id for src in scene.sources if src.params["boom_length_m"] is None}
+    fast = [s for s in result.sources if "mach_max" in s and s["active_frames"] is not None and s["id"] in without]
+    if not fast:
+        return []
+
+    def named(s: dict) -> str:
+        when = [f"frame {cone['frame']:.0f}" for cone in s["cones"]]
+        when = when or ["before these frames" if "distance_m" in s else "not within these frames"]
+        return f"{s['id']} (Mach {s['mach_max']:.2g}, {', '.join(when[:NAMED])})"
+
+    names = ", ".join(named(s) for s in fast[:NAMED]) + (f" and {len(fast) - NAMED} more" if len(fast) > NAMED else "")
+    slower = max(s["mach_max"] for s in fast) * scene.settings["speed_of_sound"] / SLOW_MACH
+    one = len(fast) == 1
+    return [f"{len(fast)} source{' is' if one else 's are'} faster than sound, and nothing is heard of {'it' if one else 'them'} "
+            f"before the Mach cone passes the camera: {names}. boom_length_m, the length in metres of what flies, adds the "
+            f"sonic boom there; --set speed_of_sound={float(np.ceil(slower / 100.0)) * 100.0:.0f} makes "
+            f"{'it' if one else 'them'} slower than sound (and all delays shorter)"]

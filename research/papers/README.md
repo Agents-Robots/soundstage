@@ -57,6 +57,10 @@ python3 research/papers/fetch.py        # stdlib only; skips files already prese
 | `cabell2016` | R. Cabell, R. McSwain, F. Grosveld, "Measured Noise from Small Unmanned Aerial Vehicles", NOISE-CON 2016 | Tones of the rotors and motors of a drone ([starter sounds](../models/starter-sounds.md)) | NASA NTRS |
 | `traer2016` | J. Traer, J. H. McDermott, "Statistics of natural reverberation enable perceptual separation of sound and space", PNAS 113(48), 2016, doi:10.1073/pnas.1612524113 | Impulse responses of 270 places of everyday life, against which the reverb presets are calibrated ([reverb](../models/reverb.md)); [E25](../experiments/E25-reverb-balance.md) | authors' site, with the [recordings](https://mcdermottlab.mit.edu/Reverb/IR_Survey.html) |
 | `deman2017` | B. De Man, K. McNally, J. D. Reiss, "Perceptual Evaluation and Analysis of Reverberation in Multitrack Music Production", J. Audio Eng. Soc. 65(1/2), 2017, doi:10.17743/jaes.2016.0062 | How much reverberation a mix takes: limits, no single amount ([E25](../experiments/E25-reverb-balance.md)) | [UVic](https://dspace.library.uvic.ca/items/274cc3b0-af9d-4da7-81a6-8204cf48e65f), in a browser |
+| `carlson1978` | H. W. Carlson, "Simplified sonic-boom prediction", NASA TP-1122, 1978 | Strength and duration of the sonic boom, with worked examples ([faster than sound](../models/supersonic.md)); [E30](../experiments/E30-faster-than-sound.md) | NASA NTRS |
+| `pcboom2025` | J. B. Lonzaga, J. A. Page, R. S. Downs, S. R. Son, M. J. Ahearn, A. Loubeau, W. J. Doebler, "PCBoom 7 Technical Reference, 2nd Edition", NASA/TM-20250003228, 2025 | Shape and rise time of the boom's shocks, 3.3.1.3 ([faster than sound](../models/supersonic.md)) | NASA NTRS |
+| `flamme2019` | G. A. Flamme, W. J. Murphy, "Auditory risk of exposure to ballistic N-waves from bullets", Int. J. Audiology 58(sup1):S58–S64, 2019, doi:10.1080/14992027.2018.1534009 | The boom of bullets: Whitham's law against measurements ([faster than sound](../models/supersonic.md)); [E30](../experiments/E30-faster-than-sound.md) | CDC |
+| `nasa2003boom` | "Sonic Booms", NASA Facts FS-2003-11-016 DFRC, 2003 | The strongest boom measured ([E30](../experiments/E30-faster-than-sound.md)) | NASA |
 
 Without an open copy (cited by reference only):
 
@@ -91,6 +95,7 @@ Without an open copy (cited by reference only):
 | U. J. Kurze, G. S. Anderson, "Sound attenuation by barriers", Applied Acoustics 4(1):35–53, 1971; the formula as given in [Urban Science 4(4), 77, 2020](https://www.mdpi.com/2413-8851/4/4/77) | Barrier attenuation, for comparison with that of ISO 9613-2 ([E27](../experiments/E27-behind-obstacles.md)) |
 | B. Locher et al., "Differences between Outdoor and Indoor Sound Levels for Open, Tilted, and Closed Windows", Int. J. Environ. Res. Public Health 15(1), 149, 2018 ([open access](https://pmc.ncbi.nlm.nih.gov/articles/PMC5800248)) | What a wall with a closed window lets through ([occlusion](../models/occlusion.md)) |
 | M. Barron, L.-J. Lee, "Energy relations in concert auditoriums. I", J. Acoust. Soc. Am. 84(2):618–628, 1988 | The revised theory: reflected sound level falls with source distance ([reverb](../models/reverb.md), ADR 0014) |
+| G. B. Whitham, *Linear and Nonlinear Waves*, Wiley, 1974; the law as given by Flamme and Murphy (`flamme2019`) | Strength of a bullet's N-wave from its length and thickness ([E30](../experiments/E30-faster-than-sound.md)) |
 | OpenAL Soft, `include/AL/efx-presets.h` (LGPL) | The 113 EFX reverb presets, converted by `tools/efx_presets.py` into `soundstage/engine/data/efx_presets.json` ([reverb](../models/reverb.md)) |
 
 Equations in the PDFs are often images: render the page with `pdftoppm -f N -l N -r 110 -png

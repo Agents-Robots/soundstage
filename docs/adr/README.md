@@ -31,3 +31,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0019](0019-ways-around-obstacles.md) | Behind an obstacle, the length of the ways around it counts | Accepted |
 | [0020](0020-level-difference-close-to-the-head.md) | Close to the head, the level difference grows to that of a sphere | Accepted |
 | [0021](0021-directivity-by-size-and-power.md) | What a source keeps in front of it depends on its size, what the room gets on its power | Accepted |
+| [0022](0022-sources-faster-than-sound.md) | A source faster than sound is heard twice at once, and its boom has to be asked for | Accepted |

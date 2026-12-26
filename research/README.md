@@ -31,6 +31,7 @@ flowchart LR
 | [Rear cue](models/rear-cue.md) | Marking sources behind the camera |
 | [Level of moving sources](models/source-motion.md) | Louder ahead of a source, quieter behind it; what the room gets |
 | [Directivity](models/directivity.md) | Cones, duller behind a source with a size, what the room gets |
+| [Faster than sound](models/supersonic.md) | Silence before the Mach cone, two sounds at once after it, one of them backwards; the sonic boom |
 | [Time-varying filters](models/time-varying-filters.md) | Filter structures under modulation |
 | [Cuts and teleports](models/cuts-and-teleports.md) | Switching without glides |
 | [Loops and one-shots](models/loops-and-one-shots.md) | Dry signal, loop seams, voices |
@@ -77,6 +78,7 @@ flowchart LR
 | [E27](experiments/E27-behind-obstacles.md) | What comes around an obstacle: the ways, their attenuation, what they cost | Behind a house −18 dB at 500 Hz and −23 dB at 4 kHz in the middle, −9.5 and −17 dB just behind its corner, where every hidden source had −12.6 and −21; 5 to 9 dB (rms) from Fresnel's integrals behind a rising wall, 7 to 13 before; the rays find the shortest way around up to four houses within 1 dB in 95 % of all places; 1 ms per hidden source and sample |
 | [E28](experiments/E28-near-the-head.md) | A source close to the head: level difference, direction, passing through | Nearness adds 9 dB between the ears of a sphere at 0.25 m and 23 dB at 0.12 m, hardly depending on frequency; all of it on top of the limit was too much by ear, half of it takes the pan's difference at the side from 12 dB to 14 and 19 dB there; a source at 0.5 m beside the ear is no longer panned to 63°; a tone passing through the head at 10 m/s stays 59 dB clean |
 | [E29](experiments/E29-directivity.md) | A source that faces away: what goes around it, what the room gets | Behind a talker 4 dB are missing at 125 Hz and 26 dB at 8 kHz; the closest cone for all frequencies is off by 4.9 dB (rms), one with the size of the head by 2.1 dB; with the send by radiated power, a talker's treble is 6 dB drier facing the listener and 22 dB wetter from behind |
+| [E30](experiments/E30-faster-than-sound.md) | A source faster than sound, against a sound field summed emission by emission; the sonic boom against published ones | Silent before the cone, then within 0.002 dB with a residual below −72 dB; with one emission per moment 10 dB were missing at Mach 1.5 and everything at Mach 2; boom of an airliner 74.3 Pa and 0.170 s where NASA states 74 and 0.17; for rifle bullets 4 dB below Whitham's law |
 
 ## Conventions
 

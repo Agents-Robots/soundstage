@@ -134,7 +134,8 @@ frames. The final check is by ear.
   the lens, and zooms move sounds with the picture ([E17](research/experiments/E17-lens-and-pan.md)).
 - **Propagation**: sound travels at 343 m/s, so distant events are heard late; Doppler from the
   motion of sources and camera, from the time at which each sound left its source; air absorption after
-  ISO 9613-1; clean camera cuts.
+  ISO 9613-1; clean camera cuts. Jets and bullets faster than sound are silent until their Mach cone has passed, with a
+  sonic boom from length, speed and distance ([E30](research/experiments/E30-faster-than-sound.md)).
 - **Events**: a sound plays when its object, or a character's foot, touches something; the bake finds the frames
   in the animation or simulation, and the level follows the speed
   ([E23](research/experiments/E23-contacts.md)). Repeated sounds vary in recording, level and pitch. Volume
@@ -142,11 +143,11 @@ frames. The final check is by ear.
 - **Environment**: occlusion behind buildings and vehicles: rays cast in Blender find how much of the direct
   path is open and, behind an obstacle, the ways around it; the longer the way, the quieter and duller the sound
   ([E27](research/experiments/E27-behind-obstacles.md)); reverb from 113 named environments
-  (hangar, city street, forest, space station …) or an impulse response; the reflection of the ground, from
+  (hangar, city street, forest, space station …) or an impulse response, as much of it as the distance of a sound
+  asks for, calibrated against 270 measured places
+  ([E25](research/experiments/E25-reverb-balance.md)); far traffic does not fill it. The reflection of the ground, from
   snow to asphalt, with the interference that depends on heights and distance
-  ([E26](research/experiments/E26-ground-reflection.md)). How much of it is
-  heard follows from the distance of a sound, calibrated against 270 measured places
-  ([E25](research/experiments/E25-reverb-balance.md)); far traffic does not fill it.
+  ([E26](research/experiments/E26-ground-reflection.md)), is an option.
 - **Scale**: thousands of sources. The loudest 64 of each group run the full chain, the rest a
   cheaper far field; culling skips what is inaudible within an error budget. 10 000 flying cars,
   each with its engine, render 60 s in under 3 minutes and 12 GB
@@ -178,6 +179,7 @@ curves are computed from the plane's baked path and the speed of sound alone.*
 | Doppler and delay | One time-varying delay per source, driven by the geometry (Smith, Serafin, Abel, Berners 2002) | A 1 kHz tone on four vehicles stays within 0.11 % of the geometry; a blow 171.5 m away arrives after 500.09 ms (500.00) |
 | Distance and air | Inverse distance law (OpenAL 1.1); ISO 9613-1 | −24.15 dB over four doublings (−24.08); −48.6 dB around 8 kHz at 686 m (−48.8) |
 | Motion and level | The field of a moving monopole (Morse and Ingard 1968) | Within 0.02 dB of the exact field, at passes of 30 to 250 m/s ([E22](research/experiments/E22-source-motion.md)) |
+| Faster than sound | All emissions that arrive at a time; N-wave of Carlson (NASA TP-1122) | Within 0.002 dB of a field summed emission by emission, at Mach 1.5 to 2.9 ([E30](research/experiments/E30-faster-than-sound.md)) |
 | Direction and the head | Constant-power panning (sine law); Woodworth's time difference, at half its size because loudspeakers add their own; head shadow of Brown and Duda (1998) | The near ear leads by 0.318 ms (0.321) |
 | Occlusion | Open share of the first Fresnel zone per band (Tsingos and Gascuel 1997); the ways around an obstacle by ISO 9613-2 | −20.6 dB at 1 kHz behind a house (−19.8, from its measures) |
 | Reverb | EFX presets as impulse responses of decaying noise (Moorer 1979; Välimäki et al. 2017) | A chapel decays in 4.64 s (4.62) |

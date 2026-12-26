@@ -76,7 +76,7 @@ def test_itd_at_90_degrees(make_scene, wav, itd_scale):
     assert lag == pytest.approx(0.656e-3 * itd_scale * 4 * RATE, abs=1.0)
 
 
-def test_supersonic_approach_is_clamped_and_reported(make_scene, sine):
+def test_approach_near_the_speed_of_sound_is_clamped_and_reported(make_scene, sine):
     frames = np.arange(1, 62, dtype=float)
     pos = np.stack([np.zeros_like(frames), 300 - 330 * (frames - 1) / 30, np.zeros_like(frames)], axis=1)
     result = render.render(make_scene([{"sample": sine}], pos[:, None, :], settings=PLAIN))

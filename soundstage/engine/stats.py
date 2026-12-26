@@ -11,17 +11,19 @@ import os
 import numpy as np
 
 from soundstage.engine import emission, filters, propagation
+from soundstage.engine.boom import Boom
 from soundstage.engine.control import CONTROL_STEP
+from soundstage.engine.geometry import SceneGeometry, fastest
 from soundstage.engine.output import Output, Window
 from soundstage.engine.scene import Scene, Source
 from soundstage.engine.schedule import Rendered
 
 
-def of_sources(scene: Scene, selected: list[Source], active: list[Source], done: Rendered,
+def of_sources(geometry: SceneGeometry, selected: list[Source], active: list[Source], done: Rendered,
                out: Output) -> tuple[list[dict], list[str]]:
     """The statistics of every selected source (those not among ``active`` were culled before their setup),
     and warnings. How loud a source is follows from ``render.measure_sources``."""
-    window, warnings, non_finite = out.window, [], []
+    scene, window, warnings, non_finite = geometry.scene, out.window, [], []
     before_bake: list[tuple[float, str]] = []
     stats: dict[str, dict] = {}
     chunk_s = np.array([(c1 - c0) / window.rate for c0, c1 in window.chunks])
@@ -45,13 +47,13 @@ def of_sources(scene: Scene, selected: list[Source], active: list[Source], done:
             if clamped:
                 warnings.append(f"{src.id}: playback rate clamped to [{propagation.RATE_MIN:g}, "
                                 f"{propagation.RATE_MAX:g}] for {clamped * CONTROL_STEP / window.rate:.2f} s, heard up to "
-                                f"{max(x['ahead'] for x in infos):.2f} s early there (near- or supersonic motion)")
+                                f"{max(x['ahead'] for x in infos):.2f} s early there (an approach near the speed of sound)")
             early = max(x["before_bake"] for x in infos)
             if early:
                 before_bake.append((early, src.id))
         # for the debug plot; far-field-only sources have none
-        st["_track"] = next((x["track"] for x in infos if x.get("track") is not None), None)
-        st |= _hidden(st["_track"], window)
+        st["_track"] = _merged([x["track"] for x in infos if x.get("track") is not None])
+        st |= _hidden(st["_track"], window) | _faster_than_sound(src, geometry, window)
     for src in selected:
         if src.id not in stats:
             stats[src.id] = _entry(src, scene, window) | {"culled_s": round(total_s, 2), "_silent": True}
@@ -104,6 +106,9 @@ def _active_frames(src: Source, scene: Scene, fa: int, fb: int) -> list[float] |
 
 def _ranges(infos: list[dict]) -> dict:
     """Lowest and highest distance, delay, playback rate and level change by motion over a source's voices."""
+    if not any(len(info["distance"]) for info in infos):  # faster than sound, and not heard at any time
+        return {}
+
     def span(key: str, digits: int, scale=lambda x: x) -> list[float]:
         x = np.concatenate([info[key] for info in infos])
         return [round(float(scale(v)), digits) for v in (x.min(), x.max())]
@@ -112,16 +117,49 @@ def _ranges(infos: list[dict]) -> dict:
             "rate": span("rate", 4), "motion_db": [x + 0.0 for x in span("motion", 2, filters.gain_to_db)]}  # no -0.0
 
 
+def _faster_than_sound(src: Source, geometry: SceneGeometry, window: Window) -> dict:
+    """The speed of a source that overtakes its own sound, and the Mach cones that pass the listener within the
+    output's frames, with their sonic booms."""
+    if geometry.arrivals(src.track) is None:
+        return {}
+    if not any(path.audible.any() for path in geometry.paths(src.track)):
+        return {"mach_max": round(fastest(geometry.scene, src.track), 3), "cones": [], "_silent": False}  # not culled
+    scene, cones = geometry.scene, []
+    for cone in geometry.cones(src.track):
+        frame = scene.frame_start + cone.received_s * scene.fps
+        if window.frames[0] <= frame < window.frames[1] + 1:
+            cones.append({"frame": round(frame, 2), "mach": round(cone.mach, 3), "distance_m": round(cone.distance_m, 2),
+                          "beside_m": round(cone.beside_m, 2)})
+            if src.params["boom_length_m"] is not None:
+                wave = Boom.of(cone, src.params["boom_length_m"], geometry.c)
+                cones[-1] |= {"boom_pa": round(wave.overpressure_pa, 1), "boom_ms": round(wave.duration_s * 1e3, 2)}
+    return {"mach_max": round(fastest(scene, src.track), 3), "cones": sorted(cones, key=lambda x: x["frame"])}
+
+
+def _merged(tracks: list[dict]) -> dict | None:
+    """The first voice's values per frame, and where that is silent (NaN: one of the paths of a source faster
+    than sound) those of the next one that is heard."""
+    if not tracks:
+        return None
+    out = dict(tracks[0])
+    for other in tracks[1:]:
+        silent = np.isnan(out["distance_m"])
+        if not silent.any():
+            break
+        out = {key: np.where(silent, other[key], x) for key, x in out.items()}
+    return out
+
+
 def _hidden(track: dict | None, window: Window) -> dict:
     """How visible the source is from the listener within the output's frames, and what the obstacles do to its
     level at 500 Hz, if that was baked."""
     if track is None or "visibility" not in track:
         return {}
     fa, fb = window.frames
-    v = track["visibility"][(track["frame"] >= fa) & (track["frame"] <= fb)]
+    inside = (track["frame"] >= fa) & (track["frame"] <= fb) & np.isfinite(track["visibility"])
+    v, db = track["visibility"][inside], track["occlusion_db"][inside]
     if not len(v):
         return {}
-    db = track["occlusion_db"][(track["frame"] >= fa) & (track["frame"] <= fb)]
     return {"visibility": [round(float(v.min()), 2), round(float(v.max()), 2)],
             "occlusion_db": [round(float(db.min()), 1) + 0.0, round(float(db.max()), 1) + 0.0],
             "occluded_frames": int(np.sum(v < 0.5))}

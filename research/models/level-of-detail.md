@@ -109,7 +109,7 @@ far field's shared unpitched cycle starts at another point than the full chain's
   (the bake ranks per sample, the render per 4 s chunk); it is then among the quieter sources of
   its group.
 - **No playback-rate clamp**: a far voice moving near the speed of sound reads at whatever rate the
-  geometry gives. Its retarded delay is solved by Newton steps like the full chain's (the fixed-point
+  geometry gives. One [faster than sound](supersonic.md) is never far. The retarded delay is solved by Newton steps like the full chain's (the fixed-point
   steps used until 0.1.3 do not converge for fast sources, [E07](../experiments/E07-retarded-time.md)).
 - **Loop phase at pitch ≠ 1** differs from the full chain (another random phase). Sums of loops with
   nearly the same tone beat differently, so per 0.4 s block band levels differ from a full render by

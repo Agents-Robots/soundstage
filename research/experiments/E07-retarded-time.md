@@ -32,7 +32,8 @@ padding warning exists for.
 
 Fixed-point iteration is fine for slow sources but wrong for fast ones (1.8 % pitch error, about a
 third of a semitone, at Mach 0.5). Newton's method with the spline velocity converges to about
-1e-9 s for any subsonic speed ([retarded time](../models/retarded-time.md)).
+1e-9 s for any subsonic speed ([retarded time](../models/retarded-time.md)). Above the speed of sound there are two solutions or none
+([E30](E30-faster-than-sound.md)).
 
 ## Reproduce
 

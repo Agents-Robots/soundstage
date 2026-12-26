@@ -51,9 +51,10 @@ SOUND = {
          "cone_outer_gain_db": ("cone_inner_deg", _directed), "cone_size_m": ("cone_inner_deg", _directed),
          "forward_axis": ("cone_inner_deg", _directed)}),
     "surroundings": Section("Motion, Obstacles, Echo", (
-        "doppler", "air_absorption", "occlusion", "occlusion_mode", "occlusion_radius", "ground_reflection",
-        "reverb_send_db"),
-        {"doppler": _PLACED, "air_absorption": _PLACED, "occlusion": _PLACED, "occlusion_mode": ("occlusion", True),
+        "doppler", "boom_length_m", "boom_db", "air_absorption", "occlusion", "occlusion_mode", "occlusion_radius",
+        "ground_reflection", "reverb_send_db"),
+        {"doppler": _PLACED, "boom_length_m": _PLACED, "boom_db": ("boom_length_m", lambda v: v is not None),
+         "air_absorption": _PLACED, "occlusion": _PLACED, "occlusion_mode": ("occlusion", True),
          "occlusion_radius": ("occlusion", True), "ground_reflection": _PLACED}),
     "names": Section("Group and Name", ("group", "id", "muted")),
 }

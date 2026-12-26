@@ -244,6 +244,8 @@ class FarField:
                           sync=bool(p["sync_to_picture"]) and p["mode"] == "once")
                 self.by_source.setdefault(i, []).append(len(self.voices))
                 self.voices.append(v)
+        self.tracks = np.array(sorted({v.track for v in self.voices}), dtype=np.int64)
+        self.teleport = self._teleports()
         self._reference_delays()
         # every buffer in one array, and the per-voice read parameters as arrays (for far_mix)
         starts, parts_, at = {}, [], 0
@@ -261,15 +263,6 @@ class FarField:
                                   for v in self.voices], dtype=np.float64)
         self.v_pitch = np.array([float(v.params["pitch"]) for v in self.voices], dtype=np.float64)
         self.v_phase = np.array([v.phase for v in self.voices], dtype=np.float64)
-        self.tracks = np.array(sorted({v.track for v in self.voices}), dtype=np.int64)
-        # teleports per track: speed between two baked samples above the teleport speed
-        self.teleport = np.zeros((max(len(self.times) - 1, 0), scene.src_pos.shape[1]), dtype=bool)
-        self.max_speed = float(s["teleport_speed"] or geometry.TELEPORT_FACTOR * self.c)
-        dt = np.diff(self.times)
-        for a in range(0, len(self.tracks), 512):
-            tr = self.tracks[a:a + 512]
-            speed = np.linalg.norm(np.diff(scene.src_pos[:, tr], axis=0), axis=2) / dt[:, None]
-            self.teleport[:, tr] = speed > self.max_speed
         seg = self.geo.segment
         self.cut = np.zeros(self.grid.count, dtype=bool)
         self.cut[1:] = seg[1:] != seg[:-1]
@@ -308,6 +301,22 @@ class FarField:
         moving = (f >= 0.0) & (f <= 1.0)
         return a + step * np.clip(f, 0.0, 1.0)[..., None], step * (moving / dt)[..., None]
 
+    def _teleports(self) -> np.ndarray:
+        """Whether each track (columns) teleports between two baked samples."""
+        pos, limit = self.scene.src_pos, geometry.teleport_speed(self.scene.settings)
+        out = np.zeros((max(len(self.times) - 1, 0), pos.shape[1]), dtype=bool)
+        for a in range(0, len(self.tracks) if len(out) else 0, 512):
+            tr = self.tracks[a:a + 512]
+            out[:, tr] = geometry.teleports(geometry.speeds(self.times, pos[:, tr]), limit, self.c)
+        return out
+
+    def _teleporting(self, te: np.ndarray, tracks: np.ndarray) -> np.ndarray:
+        """Whether the sources teleport at emission times te (n, B)."""
+        if not len(self.teleport):
+            return np.zeros(te.shape, dtype=bool)
+        k = np.clip(np.searchsorted(self.times, te, side="right") - 1, 0, len(self.times) - 2)
+        return self.teleport[k, tracks[None, :]]
+
     def retarded(self, t: np.ndarray, p: np.ndarray, tracks: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Retarded delay (n, B), emitting position (n, B, 3) and velocity there (n, B, 3) for reception
         times t, (n,) or one per track (n, B), at listener positions p, (n, 3) or (n, B, 3)."""
@@ -322,6 +331,7 @@ class FarField:
             slope = 1.0 + np.einsum("nbi,nbi->nb", rel, v) / (dist * self.c)
             tau = np.maximum(tau - (tau - dist / self.c) / np.maximum(slope, 0.05), 0.0)
         s, v = self._positions(t - tau, tracks)
+        v[self._teleporting(t - tau, tracks)] = 0.0  # no motion
         return np.linalg.norm(s - p, axis=2) / self.c, s, v
 
     def _reference_delays(self) -> None:
@@ -406,9 +416,7 @@ class FarField:
         else:
             lat_c = dc["lateral"].reshape(nc, b)
         te_c = tc[:, None] - tau_c
-        k_tel = np.clip(np.searchsorted(self.times, te_c, side="right") - 1, 0, max(len(self.times) - 2, 0))
-        bad_c = self.teleport[k_tel, tracks[None, :]] if len(self.teleport) else np.zeros((nc, b), dtype=bool)
-        v_c[np.linalg.norm(v_c, axis=2) > self.max_speed] = 0.0  # a teleport is no motion
+        bad_c = self._teleporting(te_c, tracks)
         toward_c = -np.einsum("nbi,nbi->nb", rel_c, v_c) / np.maximum(self.c * np.linalg.norm(rel_c, axis=2), 1e-12)
         speed_c = np.linalg.norm(v_c, axis=2) / self.c
         x = (J - j0) / COARSE

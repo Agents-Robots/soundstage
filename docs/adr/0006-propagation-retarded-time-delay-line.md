@@ -57,3 +57,5 @@ Later findings that refine the implementation, not the decision (Phase 2):
   ([fractional delay](../../research/models/fractional-delay.md), E03, E04).
 - The retarded-time solver adds Newton steps after two fixed-point steps; fixed-point iteration
   alone was 1.8 % off in pitch at Mach 0.5 ([retarded time](../../research/models/retarded-time.md), E07).
+- A source that approaches faster than sound has two emissions for one moment at the listener, or none. Each gets a delay
+  line read of its own ([ADR 0022](0022-sources-faster-than-sound.md)); the limit of 4 for the read rate holds for both.

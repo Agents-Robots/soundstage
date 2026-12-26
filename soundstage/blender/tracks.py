@@ -128,7 +128,8 @@ def padding_warning(shot: Shot, spatial: list[dict], tracks: Tracks, speed_of_so
     Sound heard before the first baked sample's sound has arrived was emitted before the baked range:
     how long before follows from the source's velocity at that sample (a source approaching at half
     the speed of sound was twice as far away as the held position says; faster than three quarters of it
-    counts as that, where the playback rate is clamped). The padding has to reach back to the earliest
+    counts as that, where the playback rate is clamped). Sources that approach faster than sound are left out:
+    what they emitted before is heard after they have passed. The padding has to reach back to the earliest
     such emission that falls while the source is active (from its ``frame``, the first
     trigger of a one-shot, to its ``end_frame``); a source that starts with the shot or later, or that
     never touched anything, needs none. Distances to the cameras of other shots do not count.
@@ -149,7 +150,7 @@ def padding_warning(shot: Shot, spatial: list[dict], tracks: Tracks, speed_of_so
         starts.append(np.inf if s["mode"] == "contact" else -np.inf if f is None
                       else min(f) if isinstance(f, list) else float(f))
         ends.append(np.inf if s.get("end_frame") is None or s["mode"] != "loop" else float(s["end_frame"]))
-    early = (late > 0) & (emitted >= np.array(starts)) & (emitted <= np.array(ends))
+    early = (late > 0) & (radial > -speed_of_sound) & (emitted >= np.array(starts)) & (emitted <= np.array(ends))
     need = np.where(early, (shot.start - emitted) / fps, 0.0).max(axis=0)
     over = np.nonzero(need > shot.pad / fps)[0]
     if not len(over):

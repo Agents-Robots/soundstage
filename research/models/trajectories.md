@@ -8,7 +8,8 @@ continuous functions of time that can be evaluated at any emission or reception 
 - **Positions** (sources and camera): cubic splines in time (scipy `CubicSpline`, not-a-knot),
   per **piece** and, within a piece, per **segment between kinks**.
   - A *piece* ends at a cut (camera switch) or a teleport (a jump faster than `teleport_speed`,
-    default 3 × the speed of sound). Pieces are separate trajectories; crossing from one to
+    default 3 × the speed of sound, or a single step faster than sound with less than half its speed
+    before and after). Pieces are separate trajectories; crossing from one to
     the next is a *jump* with a crossfade ([cuts and teleports](cuts-and-teleports.md)).
   - A *kink* is a sample where the velocity jumps: keyframed motion that starts, stops or turns
     instantly. There the acceleration `a_i` between the samples is a spike. With the accelerations two
@@ -21,7 +22,7 @@ continuous functions of time that can be evaluated at any emission or reception 
 
 ```mermaid
 flowchart LR
-    S["baked samples"] --> C{"speed between samples<br/>> teleport_speed?"}
+    S["baked samples"] --> C{"speed between samples<br/>> teleport_speed, or<br/>one step faster than sound?"}
     C -- yes --> PIECE["new piece<br/>(jump: crossfade)"]
     C -- no --> K{"spike in the<br/>acceleration?"}
     K -- yes --> SEG["new spline segment<br/>(position continuous)"]

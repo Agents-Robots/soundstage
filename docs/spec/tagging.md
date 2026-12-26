@@ -45,6 +45,8 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `cone_outer_gain_db` | float | −12.0 | Gain outside the outer cone. |
 | `cone_size_m` | float m \| null | null | Width of what the sound comes out of (a head, a loudspeaker's box). Long waves go around it, so the cone lowers the highs only. Null: all frequencies alike ([below](#directed-sounds)). |
 | `doppler` | float | 1.0 | Multiplies the scene's `doppler_factor` for this source. 0 for a recording of a real pass, whose pitch and level change already. |
+| `boom_length_m` | float m \| null | null | Length of what flies: gives it a [sonic boom](#faster-than-sound) when it is faster than sound. Null: none. |
+| `boom_db` | float | 0.0 | Level of the boom alone, added to `gain_db`. |
 | `air_absorption` | float | 1.0 | Multiplies the scene's `air_absorption`. |
 | `sync_to_picture` | bool | false | One-shots: remove the propagation delay at the trigger, so the onset lands on `frame`. Doppler during playback stays. |
 | `occlusion` | bool | true | Bake visibility for this source and the ways around what hides it, and apply occlusion ([model](../../research/models/occlusion.md)). |
@@ -127,6 +129,25 @@ of the horn's mouth. The outside level can then be low, −20 to −30 dB, since
 - A room hears a sound that turns away: the [reverb](signal-model.md#reverb-send) gets what goes in all directions together, so the voice moves
   from the person into the room.
 
+## Faster than sound
+
+A jet, a rocket or a bullet that comes in faster than sound is not heard coming. Once its Mach cone has passed the camera, two sounds are there
+at once: the flight away, and the approach backwards ([model](../../research/models/supersonic.md)). That follows from the
+motion and needs no setting. The sonic boom does:
+
+```python
+tag.add_sound(jet, "jet.wav", ref_distance=30, boom_length_m=15)
+```
+
+- `boom_length_m` is the length of what flies: 15 for a fighter, 60 for an airliner. For a bullet use 2.5 times its length, 0.07 for
+  one from a rifle ([E30](../../research/experiments/E30-faster-than-sound.md)). Length, speed and distance give the boom its strength and duration.
+- `boom_db` sets its level against the engines. At `ref_distance` beside the source and `gain_db` 0 its shocks are about at full scale, and
+  they fade by 4.5 dB per doubling of the distance, slower than other sounds.
+- Every sound with a length makes a boom of its own: of several sounds on one jet, give it to one.
+- Speeds above 3 times the speed of sound count as jumps until the scene's `teleport_speed` is raised.
+- Where the picture needs to hear the approach, make sound faster than the source: `speed_of_sound` 1500. All delays get
+  shorter with it, and Doppler weaker.
+
 ## Volume and pitch that change
 
 `gain_prop` and `pitch_prop` name a number in the scene that changes over the shot, by keyframes or a driver:
@@ -166,7 +187,7 @@ A dict on the scene. Missing keys take the default. Command-line `--set key=valu
 | `air_absorption` | 1.0 | Scales the air absorption coefficient (ISO 9613-1); 0 = off. |
 | `air_temperature_c` | 20.0 | Air temperature: for the absorption coefficient and the speed of sound. |
 | `air_humidity_pct` | 50.0 | Relative humidity for the absorption coefficient. |
-| `teleport_speed` | null | Speed (m/s) between two baked samples above which a source or the listener counts as teleported (no Doppler glide across the jump); null = 3 × `speed_of_sound`. |
+| `teleport_speed` | null | Speed (m/s) between two baked samples above which a source or the listener counts as teleported (no Doppler glide across the jump); null = 3 × `speed_of_sound`. A single step at the speed of sound or more, with less than half that speed before and after, is a jump too. |
 | `panner` | `"hybrid"` | `amplitude`, `hybrid`. |
 | `pan_law` | `"sine"` | `sine` (φ = (λ+1)π/4) or `power` (g² = (1 ± λ)/2, softer at the sides, as Blender's speakers). |
 | `pan_reference` | `"screen"` | `screen`: sources in the frame are panned to where a viewer sees them on the screen, through the lens (zooms move them); off-screen directions are stretched to the sides; distance, delay, Doppler and occlusion are unchanged ([signal-model.md](signal-model.md#panning)); needs a scene baked with format version 2, otherwise panning follows the camera with a warning. `camera`: direction relative to the camera, independent of the lens (as in games and Blender's speakers). |

@@ -79,7 +79,7 @@ own, with silence around it, and the resampler's filter rang into both ends. Hig
 
 ## Conclusion
 
-- The level change is exact for the source it models, to 0.02 dB, up to Mach 0.73. The largest physical error of
+- The level change is exact for the source it models, to 0.02 dB, up to Mach 0.73 (above Mach 1: [E30](E30-faster-than-sound.md)). The largest physical error of
   a pass was its absence: 3 dB from before to after the pass for a car, 19 dB for the podracers.
 - Exponent 1 would halve the error; the exponent is a statement about the source, not about the wave equation
   ([choices](../models/source-motion.md#choices)).
