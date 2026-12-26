@@ -74,8 +74,32 @@ def read(sound: Sound, key: str) -> object:
     return values(sound).get(key, default(key))
 
 
+def frames(sound: Sound) -> list[float]:
+    """The frames at which a sound starts; none for one that repeats."""
+    given = values(sound)
+    at = given.get("frame")
+    if at is None or given.get("mode", default("mode")) == "loop":
+        return []
+    return at if isinstance(at, list) else [at]
+
+
 def write(sound: Sound, key: str, value: object) -> None:
     """Set one key; None takes it back to the default."""
+    before = frames(sound)
+    put(sound, key, value)
+    if key in ("mode", "frame", "frame_gain_db"):
+        keep_levels(sound, before)
+
+
+def keep_levels(sound: Sound, before: list[float]) -> None:
+    """After a change of the frames, which were ``before``: every frame keeps its level, a new one has 0 dB."""
+    levels = values(sound).get("frame_gain_db")
+    if isinstance(levels, list):
+        level = dict(zip(before, levels))
+        put(sound, "frame_gain_db", [level.get(f, 0.0) for f in frames(sound)] or None)
+
+
+def put(sound: Sound, key: str, value: object) -> None:
     if sound.is_speaker:
         write_speaker(sound.obj, key, value)
         return

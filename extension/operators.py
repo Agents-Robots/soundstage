@@ -218,6 +218,21 @@ class SOUNDSTAGE_OT_replace_file(OfSound, FilesOfSound, bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SOUNDSTAGE_OT_add_variants(OfSound, FilesOfSound, bpy.types.Operator):
+    """Add further files, of which one is drawn at random each time that the sound starts"""
+
+    bl_idname = "soundstage.add_variants"
+    bl_label = "Add Variants"
+
+    def execute(self, context):
+        sound, paths = access.active(context.object), [access.relative(p) for p in self.paths()]
+        if not paths:
+            return self.nothing()
+        given = [access.read(sound, "sample"), *access.read(sound, "variants")]
+        access.write(sound, "variants", given[1:] + [p for p in paths if p not in given] or None)
+        return {"FINISHED"}
+
+
 class SOUNDSTAGE_OT_select_sound(bpy.types.Operator):
     """Show the settings of this sound"""
 
@@ -306,9 +321,7 @@ class SOUNDSTAGE_OT_add_frame(OfSound, bpy.types.Operator):
 
     def execute(self, context):
         sound, now = access.active(context.object), float(context.scene.frame_current)
-        frames = access.read(sound, "frame") or []
-        frames = frames if isinstance(frames, list) else [frames]
-        access.write(sound, "frame", sorted({*frames, now}))
+        access.write(sound, "frame", sorted({*access.frames(sound), now}))
         return {"FINISHED"}
 
 
@@ -325,7 +338,10 @@ class SOUNDSTAGE_OT_frames_from_strips(bpy.types.Operator):
         return obj is not None and obj.type == "SPEAKER" and access.editable(obj) and bool(emitters.strip_frames(obj)[0])
 
     def execute(self, context):
+        sound = access.Sound(context.object, access.SPEAKER)
+        before = access.frames(sound)
         access.forget(context.object, "sfx_frame")
+        access.keep_levels(sound, before)
         return {"FINISHED"}
 
 
@@ -607,8 +623,8 @@ def heard_line(level: tuple[float, float], speed: float) -> str:
 
 CLASSES = (
     SOUNDSTAGE_OT_add_sound, SOUNDSTAGE_OT_add_ambience, SOUNDSTAGE_OT_drop_sound, SOUNDSTAGE_FH_sound,
-    SOUNDSTAGE_OT_replace_file, SOUNDSTAGE_OT_select_sound, SOUNDSTAGE_OT_remove_sound, SOUNDSTAGE_OT_copy_sound,
-    SOUNDSTAGE_OT_mute_object, SOUNDSTAGE_OT_set_distance, SOUNDSTAGE_OT_add_frame, SOUNDSTAGE_OT_frames_from_strips,
+    SOUNDSTAGE_OT_replace_file, SOUNDSTAGE_OT_add_variants, SOUNDSTAGE_OT_select_sound, SOUNDSTAGE_OT_remove_sound,
+    SOUNDSTAGE_OT_copy_sound, SOUNDSTAGE_OT_mute_object, SOUNDSTAGE_OT_set_distance, SOUNDSTAGE_OT_add_frame, SOUNDSTAGE_OT_frames_from_strips,
     SOUNDSTAGE_OT_listen, SOUNDSTAGE_OT_set_environment, SOUNDSTAGE_OT_search_environment,
     SOUNDSTAGE_OT_impulse_response, SOUNDSTAGE_OT_render, SOUNDSTAGE_OT_cancel, SOUNDSTAGE_OT_remove_mix,
     SOUNDSTAGE_OT_play_in_time, SOUNDSTAGE_OT_sound_in_video, SOUNDSTAGE_OT_copy_log)

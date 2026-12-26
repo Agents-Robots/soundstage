@@ -15,8 +15,9 @@ a warm-up; ``power`` estimates the output power per control point for culling. A
 only its span: from the first read that reaches its sound to ``TAIL_S`` after the last, when its
 filters have rung out; outside it the renderer returns silence without running the chain.
 
-``make_renderers`` turns a source into one renderer, or one per trigger for one-shots whose
-triggers need their own reference delay (``sync_to_picture`` or a Doppler factor other than 1).
+``make_renderers`` prepares what a source plays (its files at their pitches, the starts, animated volume
+and pitch) and turns it into one renderer, or one per trigger for one-shots whose triggers need their own
+reference delay (``sync_to_picture`` or a Doppler factor other than 1).
 
 Spec: docs/spec/signal-model.md (processing chain, propagation, cuts).
 """
@@ -28,11 +29,12 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from soundstage.engine import filters, propagation, reverb, signals
+from soundstage.engine import emission, filters, propagation, reverb, signals
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import Path, SceneGeometry
 from soundstage.engine.scene import Scene, Source
 from soundstage.levels import motion_gains, motion_strength
+from soundstage.takes import Take, takes
 
 CROSSFADE_S = 0.010
 PRODUCE_BLOCK_S = 0.5
@@ -64,14 +66,9 @@ class RenderContext:
 
 
 class BedRenderer:
-    def __init__(self, ctx: RenderContext, source: Source, sample: np.ndarray):
+    def __init__(self, ctx: RenderContext, source: Source, dry: signals.DryGenerator):
         p = source.params
-        scene, rate = ctx.scene, ctx.rate
-        start = None if p["frame"] is None else (
-            [scene.sample_of(f) for f in p["frame"]] if isinstance(p["frame"], list) else scene.sample_of(p["frame"]))
-        end = scene.sample_of(p["end_frame"]) if p["end_frame"] is not None else None
-        self.source, self.grid = source, ctx.grid
-        self.dry = signals.DryGenerator(sample, p, rate, start, end, source.id)
+        self.source, self.grid, self.dry = source, ctx.grid, dry
         self.gain = float(filters.db_to_gain(p["gain_db"]))
         self.send = None
         if ctx.send is not None and p["reverb_send_db"] is not None:
@@ -119,10 +116,11 @@ class _Branch:
 
 
 class SpatialRenderer:
-    def __init__(self, ctx: RenderContext, source: Source, params: dict, path: Path, sample: np.ndarray,
-                 voice: str = "", shared: dict | None = None):
-        """``shared``: what the voices of one source have in common (the occlusion filter's fit, the
-        air absorption along the path, the prefiltered sample), computed by the first of them."""
+    def __init__(self, ctx: RenderContext, source: Source, params: dict, path: Path, dry: signals.DryGenerator,
+                 spectra: list[tuple[np.ndarray, np.ndarray]], voice: str = "", shared: dict | None = None):
+        """``spectra``: of what ``dry`` plays, for the culling estimate (``_spectra``). ``shared``: what the
+        voices of one source have in common (the occlusion filter's fit, the air absorption along the path),
+        computed by the first of them."""
         shared = {} if shared is None else shared
         scene, s, grid = ctx.scene, ctx.scene.settings, ctx.grid
         self.source, self.params, self.path, self.voice = source, params, path, voice
@@ -194,16 +192,8 @@ class SpatialRenderer:
             if p["occlusion_mode"] == "occlusion" and self.send is not None:
                 self.send_stages = [filters.GridOnePoleStage(grid, occ_cutoff, ctx.rate, path.jumps)]
 
-        f = p["frame"]
-        start = None if f is None else ([self._emission_index(x, scene) for x in f] if isinstance(f, list)
-                                        else self._emission_index(f, scene))
-        end = self._emission_index(p["end_frame"], scene) if p["end_frame"] is not None else None
-        prefilter = ctx.interp.prefilter() if ctx.interp.prefilter else None
-        if "dry" in shared:  # voices differ only in their trigger
-            self.dry = shared["dry"].triggered_at(start)
-        else:
-            self.dry = shared["dry"] = signals.DryGenerator(sample, p, self.fe, start, end, source.id, prefilter)
-        self.span = self._span(start) if p["mode"] == "once" else None
+        self.dry, self.spectra = dry, spectra
+        self.span = self._span() if p["mode"] == "once" else None
 
         # delay line of a segment: keep every emission sample a later read in the segment may need
         need = (grid.times - np.maximum(self.delays.left, self.delays.right)) * self.fe
@@ -216,9 +206,6 @@ class SpatialRenderer:
         self.next: int | None = None  # output sample where the state continues (None: fresh)
         self.info = self._info(scene)
 
-    def _emission_index(self, frame: float, scene: Scene) -> int:
-        return int(round(scene.seconds(frame) * self.fe))
-
     def _reference_delay(self, ctx: RenderContext, sync: bool) -> float:
         """tau0: the delay with which the trigger or loop start is heard; with ``sync`` the delay heard
         at the trigger's own frame, which then falls on it; without either the delay at the shot start."""
@@ -229,14 +216,13 @@ class SpatialRenderer:
         t = float(ctx.scene.seconds(f))
         return geo.delay_at(track, t) if sync else geo.travel_time(track, t)
 
-    def _span(self, start) -> tuple[int, int]:
+    def _span(self) -> tuple[int, int]:
         """Output samples [first, last) outside which a one-shot is silent: before the first control
         step whose reads can reach its first emission sample, and from ``TAIL_S`` after the last one
         whose reads can reach its filtered tail (reads go back in emission time after a cut)."""
         g, d = self.grid, self.delays
-        starts = start if isinstance(start, list) else [start]
-        e0 = min(starts) - self.dry.lead
-        e1 = max(starts) - self.dry.lead + len(self.dry.sample) + TAIL_S * self.fe
+        e0, e1 = self.dry.extent()
+        e1 += TAIL_S * self.fe
         # between control points a read moves at most RATE_MAX emission samples per emission sample
         reach = self.interp.halfwidth + 1 + propagation.RATE_MAX * g.step * self.interp.oversample
         hi = (g.times - np.minimum(np.minimum(d.left, d.right), d.centre)) * self.fe + reach
@@ -299,16 +285,17 @@ class SpatialRenderer:
         """Estimated output power per control point (both ears and the reverb send), for culling:
         the gains times the share of the sample's power each path's filters pass (its band
         spectrum, shifted by the pitch, weighted by their responses every ``FILTER_STEP`` control
-        points) times the dry signal's mean square around the emission time. ``cull.plan`` widens
-        it by one control point where it decides what to skip."""
+        points; of several spectra the one that passes most) times the dry signal's mean square
+        around the emission time. ``cull.plan`` widens it by one control point where it decides what
+        to skip."""
         te = (self.grid.times - self.delays.centre) * self.fe
         width = np.maximum(np.abs(np.gradient(te)), 1.0) if len(te) > 1 else np.ones(len(te))
         a = np.floor(te - width / 2).astype(np.int64)
         b = a + np.maximum(np.ceil(width).astype(np.int64), 1)
         n = len(te)
         idx = np.unique(np.append(np.arange(0, n, FILTER_STEP), n - 1))
-        f, w = signals.sample_bands(self.params["sample"])
-        f = f * self.params["pitch"]
+        f = np.concatenate([f for f, _ in self.spectra])
+        bounds = np.cumsum([len(f) for f, _ in self.spectra])[:-1]
         common = np.ones((len(idx), len(f)))
         for st in self.emission_stages:
             common *= st.power_response(f, idx)
@@ -317,7 +304,8 @@ class SpatialRenderer:
             r = common.copy()
             for st in stages:
                 r *= st.power_response(f, idx)
-            return np.interp(np.arange(n), idx, r @ w)
+            shares = [part @ w for part, (_, w) in zip(np.split(r, bounds, axis=1), self.spectra)]
+            return np.interp(np.arange(n), idx, np.max(shares, axis=0))
 
         g2 = self.gain_l ** 2 * passed(self.ear_l) + self.gain_r ** 2 * passed(self.ear_r)
         if self.send is not None:
@@ -389,6 +377,8 @@ class SpatialRenderer:
         frames = np.arange(scene.frame_start, scene.frame_end + 1)
         idx = np.clip(((frames - scene.frame_start) / scene.fps * g.rate - g.start) // g.step, 0, g.count - 1).astype(int)
         level = np.sqrt(self.gain_l ** 2 + self.gain_r ** 2)
+        if self.dry.automation is not None:
+            level = level * self.dry.automation.gain_at(g.times - d.centre)
         track = {
             "frame": frames.astype(float),
             "distance_m": path.distance[idx],
@@ -415,19 +405,54 @@ class SpatialRenderer:
         }
 
 
-def _voices(source: Source, k: float) -> list[tuple[dict, str]]:
-    p = source.params
-    triggers = p["frame"] if isinstance(p["frame"], list) else None
-    if p["mode"] == "once" and triggers and len(triggers) > 1 and (p["sync_to_picture"] or k != 1.0):
-        return [({**p, "frame": t}, f"#{i}") for i, t in enumerate(triggers)]
-    return [(p, "")]
+def _dry(ctx: RenderContext, source: Source, played: list[Take],
+         auto: emission.Automation | None) -> signals.DryGenerator:
+    """What ``source`` plays, at the emission rate, or for a bed at the output rate. Every file is
+    resampled once per pitch."""
+    p, scene, spatial = source.params, ctx.scene, source.spatial
+    rate = ctx.emission_rate if spatial else ctx.rate
+    prefilter = ctx.interp.prefilter() if spatial and ctx.interp.prefilter else None
+    warped = auto is not None and auto.pitch is not None
+    band = ctx.rate if spatial and not warped else None  # where the pitch is animated, reading the clip limits it
+
+    def index(frame: float) -> int:
+        return int(round(scene.seconds(frame) * rate)) if spatial else scene.sample_of(frame)
+
+    clips = {}
+    for take in played:
+        if (take.sample, take.pitch) not in clips:
+            x = signals.load_sample(take.sample, rate, pitch=take.pitch, stereo=not spatial, cyclic=signals.seamless(p),
+                                    band=band)
+            clips[take.sample, take.pitch] = signals.clip(x, p, rate, None if warped else prefilter)
+    return signals.DryGenerator(
+        [clips[take.sample, take.pitch] for take in played], p, rate,
+        starts=None if played[0].frame is None else [index(take.frame) for take in played],
+        end=None if p["end_frame"] is None else index(p["end_frame"]), source_id=source.id,
+        gains=[take.gain for take in played], automation=auto, prefilter=prefilter,
+        oversample=ctx.interp.oversample if spatial else 1)
 
 
-def make_renderers(ctx: RenderContext, source: Source, sample: np.ndarray) -> list:
+def _spectra(played: list[Take], auto: emission.Automation | None) -> list[tuple[np.ndarray, np.ndarray]]:
+    """Band spectra (Hz, share of the power) of what is played: every file at its lowest and highest pitch."""
+    lowest, highest = (1.0, 1.0) if auto is None or auto.pitch is None else (auto.pitch.min(), auto.pitch.max())
+    out = []
+    for file in dict.fromkeys(take.sample for take in played):
+        f, w = signals.sample_bands(file)
+        pitches = [take.pitch for take in played if take.sample == file]
+        out += [(f * pitch, w) for pitch in sorted({min(pitches) * lowest, max(pitches) * highest})]
+    return out
+
+
+def make_renderers(ctx: RenderContext, source: Source) -> list:
     """Renderers for one source (several voices for one-shots that need per-trigger references)."""
+    p, played, auto = source.params, takes(source.params), emission.automation(ctx.scene, source)
+    dry = _dry(ctx, source, played, auto)
     if not source.spatial:
-        return [BedRenderer(ctx, source, sample)]
+        return [BedRenderer(ctx, source, dry)]
     path = ctx.geometry.path(source.track)
-    k = ctx.scene.settings["doppler_factor"] * source.params["doppler"]
+    k = ctx.scene.settings["doppler_factor"] * p["doppler"]
+    if p["mode"] != "once" or len(played) == 1 or not (p["sync_to_picture"] or k != 1.0):
+        return [SpatialRenderer(ctx, source, p, path, dry, _spectra(played, auto))]
     shared: dict = {}
-    return [SpatialRenderer(ctx, source, params, path, sample, voice, shared) for params, voice in _voices(source, k)]
+    return [SpatialRenderer(ctx, source, {**p, "frame": take.frame}, path, dry.only(i), _spectra([take], auto), f"#{i}",
+                            shared) for i, take in enumerate(played)]

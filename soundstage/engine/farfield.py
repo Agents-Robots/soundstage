@@ -28,9 +28,10 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from soundstage.engine import filters, geometry, kernels, panning, signals
+from soundstage.engine import emission, filters, geometry, kernels, panning, signals
 from soundstage.engine.scene import Scene, Source
 from soundstage.levels import motion_gains, motion_strength
+from soundstage.takes import takes
 
 OVERSAMPLE = 2
 """The far field reads with the optimal-2x interpolator from buffers at twice the output rate."""
@@ -63,9 +64,9 @@ MIX_BLOCK = 1024
 
 def coherence(params: dict, panner: str) -> float:
     """Expected correlation of a source's near and far renders, for the crossfade law: the same dry
-    signal and phase at pitch 1 (the amplitude panner: identical but for the filters; the hybrid
-    panner's ITD and head shadow decorrelate the highs), unrelated loop phases otherwise."""
-    if params["pitch"] != 1.0:
+    signal for one-shots and for loops at pitch 1 (the amplitude panner: identical but for the filters;
+    the hybrid panner's ITD and head shadow decorrelate the highs), unrelated phases for other loops."""
+    if params["mode"] == "loop" and (params["pitch"] != 1.0 or params["pitch_jitter"]):
         return 0.0
     return 1.0 if panner == "amplitude" else 0.5
 
@@ -144,19 +145,28 @@ class Buffer:
     offset: int  # loops: where the cycle starts in ``data``; one-shots: the prefilter's lead
 
 
+def _speed_step(speed: float) -> float:
+    """``speed`` rounded up to a quarter octave, so that voices of similar pitch share a buffer; 1 up to
+    the pitch from which ``load_sample`` limits the band."""
+    return 1.0 if speed <= signals.BAND_MARGIN else 2.0 ** (math.ceil(4.0 * math.log2(speed) - 1e-9) / 4.0)
+
+
 class Buffers:
-    """Dry buffers shared by every far voice with the same sample, mode and loop crossfade."""
+    """Dry buffers shared by every far voice with the same sample, mode, loop crossfade and band: a pitch
+    is read as a speed, and what it lifts above the band of the output would fold back."""
 
     def __init__(self, rate: int):
         self.rate = rate * OVERSAMPLE
         self.prefilter = kernels.optimal2x_preemphasis()
         self.cache: dict[tuple, Buffer] = {}
 
-    def get(self, params: dict) -> Buffer:
+    def get(self, params: dict, speed: float) -> Buffer:
+        """The buffer of a voice whose pitch makes it at most ``speed`` times as fast."""
         loop = params["mode"] == "loop"
-        key = (params["sample"], loop, params["loop_crossfade"] if loop else 0.0)
+        band = self.rate / OVERSAMPLE / _speed_step(speed)
+        key = (params["sample"], loop, params["loop_crossfade"] if loop else 0.0, band)
         if key not in self.cache:
-            x = signals.load_sample(params["sample"], self.rate, cyclic=signals.seamless(params))
+            x = signals.load_sample(params["sample"], self.rate, cyclic=signals.seamless(params), band=band)
             m = len(self.prefilter) // 2
             if loop:
                 cycle = signals.loop_cycle(x, int(round(params["loop_crossfade"] * self.rate)))
@@ -176,13 +186,14 @@ class Voice:
 
     source: int  # index into the render's active sources
     track: int
-    params: dict
+    params: dict  # with the frame, file, level and pitch of this take
     group: str
     buffer: Buffer
     origin: float  # emission index (at the far rate) where the dry signal starts
     phase: float  # buffer position at ``origin``
     k: float  # Doppler factor
     sync: bool
+    automation: emission.Automation | None = None
     tau0: float = 0.0
     follow: np.ndarray | None = None  # smoothed visibility per band, carried between chunks
     stats: dict = field(default_factory=dict)
@@ -214,20 +225,22 @@ class FarField:
         self.by_source: dict[int, list[int]] = {}
         for i in indices:
             src = sources[i]
-            p = src.params
-            buf = self.buffers.get(p)
-            k = float(s["doppler_factor"] * p["doppler"])
-            triggers = (p["frame"] if isinstance(p["frame"], list) else [p["frame"]]) if p["mode"] == "once" else [p["frame"]]
-            for f in triggers:
-                origin = 0.0 if f is None else float(scene.seconds(f)) * self.fe
+            auto = emission.automation(scene, src)
+            for take in takes(src.params):
+                p = {**src.params, "frame": take.frame, "sample": take.sample, "pitch": take.pitch}
+                if take.gain != 1.0:
+                    p["gain_db"] += float(filters.gain_to_db(take.gain))
+                buf = self.buffers.get(p, take.pitch * (1.0 if auto is None or auto.pitch is None else auto.pitch.max()))
+                origin = 0.0 if take.frame is None else float(scene.seconds(take.frame)) * self.fe
                 phase = float(buf.offset)
                 if buf.period:
                     if p["loop_phase"] == "random":
                         phase = float(np.random.default_rng(signals.seed_for(src.id)).integers(0, int(buf.period)))
                     else:
                         phase = float(round(p["loop_phase"] * self.fe) % buf.period)
-                v = Voice(source=i, track=src.track, params={**p, "frame": f}, group=src.group, buffer=buf,
-                          origin=origin, phase=phase, k=k, sync=bool(p["sync_to_picture"]) and p["mode"] == "once")
+                v = Voice(source=i, track=src.track, params=p, group=src.group, buffer=buf, origin=origin, phase=phase,
+                          k=float(s["doppler_factor"] * p["doppler"]), automation=auto,
+                          sync=bool(p["sync_to_picture"]) and p["mode"] == "once")
                 self.by_source.setdefault(i, []).append(len(self.voices))
                 self.voices.append(v)
         self._reference_delays()
@@ -243,7 +256,8 @@ class FarField:
         self.v_len = np.array([len(v.buffer.data) for v in self.voices], dtype=np.int64)
         self.v_period = np.array([v.buffer.period for v in self.voices], dtype=np.float64)
         self.v_offset = np.array([float(v.buffer.offset) if v.buffer.period else 0.0 for v in self.voices])
-        self.v_origin = np.array([v.origin for v in self.voices], dtype=np.float64)
+        self.v_origin = np.array([v.origin if v.params["frame"] is None else self._played(v, v.origin)
+                                  for v in self.voices], dtype=np.float64)
         self.v_pitch = np.array([float(v.params["pitch"]) for v in self.voices], dtype=np.float64)
         self.v_phase = np.array([v.phase for v in self.voices], dtype=np.float64)
         self.tracks = np.array(sorted({v.track for v in self.voices}), dtype=np.int64)
@@ -270,6 +284,10 @@ class FarField:
         self.transmission = float(filters.db_to_gain(s["occlusion_gain_db"]))
         self.states: dict[tuple[str, int], dict[str, np.ndarray]] = {}  # (group, task) -> filter states
         self.send = ctx.send
+
+    def _played(self, v: Voice, e: np.ndarray | float) -> np.ndarray | float:
+        """Emission indices as samples of material, which an animated pitch makes faster or slower."""
+        return e if v.automation is None or v.automation.pitch is None else v.automation.position(e / self.fe) * self.fe
 
     # ---------------------------------------------------------------- geometry
 
@@ -436,6 +454,9 @@ class FarField:
                 common[:, col] *= self._ramp(pt.gate[block_of].astype(np.float64))
             if prm["cone_inner_deg"] < 360.0 or prm["cone_outer_deg"] < 360.0:
                 common[:, col] *= self._cone(v, te[:, col], pos[:, col] - p, prm)
+            if v.automation is not None:
+                common[:, col] *= v.automation.gain_at(e[:, col] / self.fe)
+                e[:, col] = self._played(v, e[:, col])
         level = 10.0 ** (np.array([prm["gain_db"] for prm in prms]) / 20.0)
         g = common * level * self._distance_gains(distance, prms) * moving
         if self.rear_cue:

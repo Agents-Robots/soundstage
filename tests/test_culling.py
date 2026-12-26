@@ -42,9 +42,9 @@ def test_rule_budget_is_per_group_and_beds_count_but_stay():
 def test_dry_energy_matches_the_window(wav):
     x = np.random.default_rng(1).standard_normal(10007) * np.linspace(0, 2, 10007)
     a = np.arange(0, 100000, 480)
-    for mode, start, end in (("loop", 1234, 90000), ("once", [300, 25000], None)):
+    for mode, starts, end in (("loop", [1234], 90000), ("once", [300, 25000], None)):
         p = {"mode": mode, "fade_in": 0.0, "fade_out": 0.0, "loop_crossfade": 0.0, "loop_phase": "random"}
-        g = signals.DryGenerator(x, p, RATE, start, end, "s")
+        g = signals.DryGenerator([signals.clip(x, p, RATE)] * len(starts), p, RATE, starts, end, "s")
         w = g.window(0, 100480)
         exact = np.array([np.sum(w[i:i + 480] ** 2) for i in a])
         assert g.energy(a, a + 480).sum() == pytest.approx(exact.sum(), rel=1e-4)

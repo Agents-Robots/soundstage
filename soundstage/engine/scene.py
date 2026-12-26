@@ -35,6 +35,7 @@ class Source:
     id: str
     track: int | None
     params: dict  # resolved tag parameters (docs/spec/tagging.md)
+    automation: int | None = None  # column in Scene.src_gain and Scene.src_pitch
 
     @property
     def spatial(self) -> bool:
@@ -61,6 +62,8 @@ class Scene:
     listener_frame: np.ndarray | None = None  # (N, 2) x / -z of the left and right frame edges (NaN: none)
     vis_frames: np.ndarray | None = None  # (M,) frames of the visibility samples
     src_visibility: np.ndarray | None = None  # (M, S, bands) open share of each band
+    src_gain: np.ndarray | None = None  # (N, G) animated volume, linear, relative to gain_db
+    src_pitch: np.ndarray | None = None  # (N, G) animated playback speed, relative to pitch
     warnings: list[str] = field(default_factory=list)
 
     @property
@@ -138,6 +141,15 @@ def check_arrays(arrays: dict[str, np.ndarray], manifest: dict, where: Path) -> 
         tracks = pos.shape[1] if pos.ndim == 3 else 0
         if vis.shape != (m, tracks, bands):
             raise SceneError(f"{where}: 'src_visibility' has shape {vis.shape}, expected ({m}, {tracks}, {bands})")
+    if ("src_gain" in arrays) != ("src_pitch" in arrays):
+        raise SceneError(f"{where}: 'src_gain' and 'src_pitch' go together")
+    if "src_gain" in arrays:
+        gain, pitch = arrays["src_gain"], arrays["src_pitch"]
+        if gain.ndim != 2 or gain.shape[0] != n or pitch.shape != gain.shape:
+            raise SceneError(f"{where}: 'src_gain' and 'src_pitch' have shapes {gain.shape} and {pitch.shape}, "
+                             f"expected ({n}, animated sources) for both")
+        if not (np.isfinite(gain).all() and np.isfinite(pitch).all() and (gain >= 0.0).all() and (pitch > 0.0).all()):
+            raise SceneError(f"{where}: 'src_gain' must be 0 or more and 'src_pitch' more than 0 everywhere")
 
 
 def load_scene(path: str | Path, overrides: dict | None = None) -> Scene:
@@ -174,7 +186,7 @@ def load_scene(path: str | Path, overrides: dict | None = None) -> Scene:
         if errors:
             raise SceneError(f"source {raw.get('id')}: " + "; ".join(errors))
         params = schema.resolve_source(params, default_id=raw.get("id"))
-        sources.append(Source(id=params["id"], track=raw.get("track"), params=params))
+        sources.append(Source(params["id"], raw.get("track"), params, raw.get("automation")))
 
     arrays_path = path.parent / manifest.get("arrays", "scene.npz")
     try:
@@ -185,9 +197,12 @@ def load_scene(path: str | Path, overrides: dict | None = None) -> Scene:
     check_arrays(arrays, manifest, arrays_path)
 
     n_tracks = arrays["src_pos"].shape[1] if arrays["src_pos"].ndim == 3 else 0
+    animated = arrays["src_gain"].shape[1] if "src_gain" in arrays else 0
     for s in sources:
         if s.spatial and (s.track is None or not 0 <= s.track < n_tracks):
             raise SceneError(f"source {s.id}: track {s.track} not in scene.npz")
+        if s.automation is not None and not 0 <= s.automation < animated:
+            raise SceneError(f"source {s.id}: automation {s.automation} not in scene.npz")
     return Scene(
         path=path,
         manifest=manifest,
@@ -204,6 +219,8 @@ def load_scene(path: str | Path, overrides: dict | None = None) -> Scene:
         src_cuts=arrays.get("src_cuts", np.zeros((0, 2))).reshape(-1, 2),
         vis_frames=arrays["vis_frames"].astype(np.float64) if "vis_frames" in arrays else None,
         src_visibility=arrays["src_visibility"].astype(np.float64) if "src_visibility" in arrays else None,
+        src_gain=arrays["src_gain"].astype(np.float64) if animated else None,
+        src_pitch=arrays["src_pitch"].astype(np.float64) if animated else None,
         warnings=list(manifest.get("warnings", [])),
     )
 
@@ -218,15 +235,19 @@ def build_manifest(
     substeps: int = 1,
     settings: dict | None = None,
 ) -> dict:
-    """A complete manifest from partial source entries; spatial sources get tracks in order."""
+    """A complete manifest from partial source entries; spatial sources get tracks in order. An entry may
+    name its column in ``src_gain`` and ``src_pitch`` as ``automation``."""
     resolved, track = [], 0
-    for i, entry in enumerate(sources):
+    for i, given in enumerate(sources):
+        entry = {k: v for k, v in given.items() if k != "automation"}
         errors = schema.validate_source(entry)
         if errors:
             raise SceneError(f"source {i}: " + "; ".join(errors))
         r = schema.resolve_source(entry, default_id=f"source:{i}")
         r["track"] = track if r["spatial"] else None
         track += 1 if r["spatial"] else 0
+        if "automation" in given:
+            r["automation"] = given["automation"]
         resolved.append(r)
     return {
         "format": FORMAT,

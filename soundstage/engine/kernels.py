@@ -324,6 +324,15 @@ def read_sinc(buf, pos, rate, table, zero_crossings, per_crossing, cutoff, out):
     return out
 
 
+_SINC_TABLE = sinc_table()
+
+
+def windowed_sinc(buf: np.ndarray, pos: np.ndarray, rate: np.ndarray) -> np.ndarray:
+    """``read_sinc`` with the engine's window and cutoff."""
+    return read_sinc(buf, pos, np.ascontiguousarray(rate), _SINC_TABLE, SINC_ZERO_CROSSINGS,
+                     SINC_TABLE_PER_CROSSING, SINC_CUTOFF, np.empty(len(pos)))
+
+
 @_jit
 def onepole_cascade(x, gains, state, out):
     """Cascade of TPT one-pole low-passes; ``gains`` (n, P) holds G = g/(1+g) per sample and pole."""

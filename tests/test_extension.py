@@ -116,7 +116,8 @@ SOUND = {
     "fade_out": 0.3, "sync_to_picture": True, "distance_model": "linear_clamped", "rolloff": 0.5, "ref_distance": 2.5,
     "max_distance": 80.0, "offset": [0.0, 0.5, 1.0], "cone_inner_deg": 90.0, "cone_outer_deg": 180.0,
     "cone_outer_gain_db": -20.0, "forward_axis": "Y", "doppler": 0.5, "air_absorption": 2.0, "occlusion": False,
-    "occlusion_mode": "occlusion", "occlusion_radius": 1.5, "reverb_send_db": -7.0, "group": "engines", "frame": 10.0}
+    "occlusion_mode": "occlusion", "occlusion_radius": 1.5, "reverb_send_db": -7.0, "group": "engines", "frame": 10.0,
+    "gain_jitter_db": 2.5, "pitch_jitter": 0.05}
 SCENE = {
     "speed_of_sound": 400.0, "doppler_factor": 0.5, "doppler_level": 0.5, "air_absorption": 2.0, "air_temperature_c": 5.0,
     "air_humidity_pct": 30.0, "teleport_speed": 700.0, "panner": "amplitude", "pan_law": "power", "pan_reference": "camera",
@@ -190,6 +191,45 @@ assert s["sfx_settings"].to_dict() == {{"cull_db": None}}
 settings.cull_db_on = True
 assert settings.cull_db == -40
 """)
+
+
+def test_every_frame_keeps_its_level(run, hum, wav, tmp_path):
+    """Levels of single frames and variants, on an object and on a speaker."""
+    tick, tock = (wav(name, 0.3 * np.random.default_rng(4).standard_normal(4800)) for name in ("tick.wav", "tock.wav"))
+    run(f"""
+save()
+empty("Thing")
+bpy.ops.object.speaker_add(location=(0, 5, 0))
+bpy.context.object.name = "Speaker"
+for name in ("Thing", "Speaker"):
+    s.frame_set(12)
+    select(bpy.data.objects[name])
+    ops.add_sound(**file({hum!r}), plays="once")
+    group, sound = bpy.data.objects[name].soundstage.sound, access.active(bpy.data.objects[name])
+    group.frames = "30, 10, 20"
+    group.frame_gain_db = "0, -3 -6.5"
+    assert group.frame_gain_db == "0, -3, -6.5" and access.frames(sound) == [10, 20, 30]
+    s.frame_set(15)
+    ops.add_frame()
+    assert group.frame_gain_db == "0, 0, -3, -6.5"
+    group.frames = "20, 30, 40"
+    assert group.frame_gain_db == "-3, -6.5, 0"
+    group.frame_gain_db = "-1"  # too few: the others are not changed
+    assert group.frame_gain_db == "-1, 0, 0"
+    group.mode = "loop"
+    assert group.frame_gain_db == "" and not access.problems(sound)
+    group.mode = "once"
+    group.frames = "10, 30"
+    group.frame_gain_db = "-2, 1"
+    ops.add_variants(directory={str(tmp_path)!r}, files=[{{"name": "tick.wav"}}, {{"name": "hum.wav"}}])
+    ops.add_variants(directory={str(tmp_path)!r}, files=[{{"name": "tock.wav"}}, {{"name": "tick.wav"}}])
+    assert group.variants == "//tick.wav; //tock.wav", group.variants
+    assert not access.problems(sound), access.problems(sound)
+save()
+""")
+    assert main(["bake", str(tmp_path / "shot.blend"), "--out", str(tmp_path / "bake")]) == 0
+    for source in json.loads((tmp_path / "bake" / "scene.json").read_text())["sources"]:
+        assert (source["frame"], source["frame_gain_db"], source["variants"]) == ([10, 30], [-2, 1], [str(tick), str(tock)])
 
 
 def test_the_button_and_the_command_line_make_the_same_sound(run, hum, tmp_path):

@@ -38,6 +38,8 @@ SOURCE: dict[str, Label] = {
         "once": ("At Frames", "Plays once at each of the given frames: doors, impacts, steps, calls")}),
     "frame": Label("Frames", "Frames at which the sound starts, separated by commas. The sound then needs its time to the "
                    "camera, one second for 343 m, unless Sync to Picture is on"),
+    "frame_gain_db": Label("Levels", "Change of the volume at each of the frames, in dB, separated by commas; empty: "
+                           "all alike"),
     "end_frame": Label("Until Frame", "The sound fades out from this frame on; off: it plays to the end of the shot"),
     "fade_in": Label("Fade In", "Time until the sound has its full level; off: none, or 0.05 s for a sound that "
                      "starts within the shot and repeats", "s", (0, 5), 0.5),
@@ -86,9 +88,12 @@ SOURCE: dict[str, Label] = {
         "occlusion": ("Echo as Well", "Another room: as of a radio behind a closed door")}),
     "reverb_send_db": Label("Echo", "More or less echo of the environment for this sound alone; off: the "
                             "usual share, and none for a sound without a place", "dB", (-24, 12), 0.0),
-    "variants": Label("Variants", "Further sound files; one is drawn at random for each frame"),
-    "gain_jitter_db": Label("Varies By", "Random change of the volume from one frame to the next", "dB", (0, 6)),
-    "pitch_jitter": Label("Pitch Varies By", "Random change of the pitch from one frame to the next", "", (0, 0.2)),
+    "variants": Label("Variants", "Further sound files, separated by semicolons. One is drawn at random each time that "
+                      "the sound starts, never the same twice in a row"),
+    "gain_jitter_db": Label("Varies By", "Random change of the volume, up or down by at most so much, another one each time "
+                            "that the sound starts", "dB", (0, 6)),
+    "pitch_jitter": Label("Pitch Varies By", "Random change of the pitch, up or down by at most this share, another one "
+                          "each time that the sound starts: 0.05 for steps and knocks", "", (0, 0.2)),
     "gain_prop": Label("Volume From", "Animated custom property of the object that changes the volume, in dB"),
     "pitch_prop": Label("Pitch From", "Animated custom property of the object that multiplies the pitch"),
 }

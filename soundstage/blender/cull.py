@@ -24,6 +24,7 @@ import numpy as np
 from soundstage.blender import samples
 from soundstage.blender.util import detail
 from soundstage.levels import BOUND_MARGIN_DB, distance_gain, motion_gains, motion_strength, skip_mask
+from soundstage.takes import takes
 
 ACTIVE_SLACK_S = 0.5
 """One-shots count as sounding this long before and after their sample (visibility smoothing)."""
@@ -44,21 +45,7 @@ class Culler:
         self.c = float(settings["speed_of_sound"])
         self.spatial = spatial
         self.groups = [s["group"] for s in spatial]
-        mean, peak, self.windows = [], [], []
-        for s in spatial:
-            m, p, length = samples.level(s["sample"])
-            mean.append(m)
-            peak.append(p)
-            if s["mode"] == "once":
-                frames = s["frame"] if isinstance(s["frame"], list) else [s["frame"]]
-                self.windows.append([(f / fps - ACTIVE_SLACK_S, f / fps + length / s["pitch"] + ACTIVE_SLACK_S)
-                                     for f in frames])
-            else:
-                lo = -np.inf if s["frame"] is None else s["frame"] / fps - ACTIVE_SLACK_S
-                hi = np.inf if s["end_frame"] is None else s["end_frame"] / fps + s["fade_out"] + ACTIVE_SLACK_S
-                self.windows.append([(lo, hi)])
-        g2 = np.array([10.0 ** (s["gain_db"] / 10.0) for s in spatial])
-        self.mean, self.peak = g2 * np.array(mean), g2 * np.array(peak)
+        self.windows = [_windows(s, fps) for s in spatial]
         self.motion = np.array([motion_strength(settings, spatial[j]) for j in occluding])
         self.cullable = np.zeros(len(spatial), dtype=bool)
         self.cullable[self.occluding] = True
@@ -80,11 +67,15 @@ class Culler:
         toward = np.einsum("ni,ni->n", listener_m - emitted_m, velocity) / np.maximum(d[self.occluding] * self.c, 1e-12)
         dg2[self.occluding] *= motion_gains(toward, np.zeros(len(toward)), self.motion)[0] ** 2
         te = t - d / self.c
-        on = np.array([any(lo <= tj <= hi for lo, hi in w) for tj, w in zip(te, self.windows)], dtype=np.float64)
-        power = self.mean * dg2 * on
+        emitted = np.zeros((len(te), 2))
+        for level, tj, plays in zip(emitted, te, self.windows):
+            for first, last, *power in plays:
+                if first <= tj <= last:
+                    level += power
+        power = emitted[:, 0] * dg2
         skip = np.zeros(len(power), dtype=bool)
         if self.budget is not None:
-            skip = skip_mask(self.peak * dg2 * on, self.groups, self.budget, cullable=self.cullable, totals=power)
+            skip = skip_mask(emitted[:, 1] * dg2, self.groups, self.budget, cullable=self.cullable, totals=power)
         far = np.zeros(len(power), dtype=bool)
         if self.detail is not None:
             limit = DETAIL_MARGIN * self.detail
@@ -113,6 +104,21 @@ class Culler:
             detail(f"level of detail: direct path only for {100 * direct:.0f} % of source samples "
                 f"(beyond {DETAIL_MARGIN:g} x detail_voices {self.detail} per group)")
         return culled, direct
+
+
+def _windows(source: dict, fps: float) -> list[tuple[float, float, float, float]]:
+    """From when to when (s) each take of a source sounds, and its mean square: mean, and highest in 10 ms."""
+    out = []
+    for take in takes(source):
+        mean, peak, length = samples.level(take.sample)
+        g2 = 10.0 ** (source["gain_db"] / 10.0) * take.gain ** 2
+        first = -np.inf if take.frame is None else take.frame / fps
+        if source["mode"] == "once":
+            last = first + length / take.pitch
+        else:
+            last = np.inf if source["end_frame"] is None else source["end_frame"] / fps + source["fade_out"]
+        out.append((first - ACTIVE_SLACK_S, last + ACTIVE_SLACK_S, mean * g2, peak * g2))
+    return out
 
 
 def fill(vis: np.ndarray) -> np.ndarray:

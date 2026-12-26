@@ -53,19 +53,10 @@ class Rendered:
     """What the statistics need to know of a finished schedule, per source."""
 
     infos: list[list[dict]]  # each voice's distances, rates and delays
-    length: list[float]  # of the sample at its pitch, in output samples
     keep: list[np.ndarray] | None = None  # the culling plan (voices, chunks); None: every chunk was rendered
     lod: dict | None = None
     loaded_at: float = 0.0  # time.perf_counter once the sources were set up
     cull_s: float = 0.0
-
-
-def build(ctx: RenderContext, src: Source) -> tuple[list, float]:
-    """A source's renderers, and the length of its sample in output samples."""
-    sample_rate = ctx.emission_rate if src.spatial else ctx.rate
-    sample = signals.load_sample(src.params["sample"], sample_rate, pitch=src.params["pitch"],
-                                 stereo=not src.spatial, cyclic=signals.seamless(src.params))
-    return make_renderers(ctx, src, sample), len(sample) * ctx.rate / sample_rate
 
 
 def plus(total: np.ndarray | None, x: np.ndarray | None) -> np.ndarray | None:
@@ -81,9 +72,8 @@ def plus(total: np.ndarray | None, x: np.ndarray | None) -> np.ndarray | None:
 def all_near(job: Job) -> Rendered:
     out, window, indices = job.out, job.out.window, range(len(job.sources))
     with job.pool(len(job.sources)) as pool:
-        built = list(pool.map(lambda src: build(job.ctx, src), job.sources))
-    voices = [v for v, _ in built]
-    done = Rendered([], [length for _, length in built])
+        voices = list(pool.map(lambda src: make_renderers(job.ctx, src), job.sources))
+    done = Rendered([])
     if job.cull_db is not None and job.sources and window.chunks:
         t0 = time.perf_counter()
         done.keep = cull_plan(job, voices)
@@ -206,9 +196,7 @@ class Tiers:
 
     def render(self) -> Rendered:
         job, out, window = self.job, self.out, self.window
-        rate = window.rate
-        done = Rendered(self.infos, [signals.sample_stats(src.params["sample"])[2] * rate / src.params["pitch"]
-                                     for src in self.sources], loaded_at=time.perf_counter())
+        done = Rendered(self.infos, loaded_at=time.perf_counter())
         with job.pool(64) as pool:
             self.start_runs(0, pool)
             for c0, c1 in window.preroll():  # only the reverb bus keeps what it gets
@@ -256,15 +244,16 @@ class Tiers:
         ctx, window, chunks = self.job.ctx, self.window, self.window.chunks
         src = self.sources[run.source]
         if not src.spatial:
-            return build(ctx, src)[0]
+            return make_renderers(ctx, src)
         start = window.preroll_start if run.first == 0 else chunks[run.first][0]
         end = chunks[run.last][1] + (self.fade if run.last + 1 < len(chunks) else 0)
         warm = start - int(math.ceil(WARMUP_S * window.rate)) - 4 * CONTROL_STEP
         j0 = max(ctx.grid.index_of(warm) - 3, 0)
         j1 = min(ctx.grid.index_of(min(end, window.end)) + 4, ctx.grid.count - 1)
         part = ctx.geometry.sub(j0, j1 - j0 + 1)
-        return build(RenderContext(scene=ctx.scene, grid=part.grid, geometry=part, interp=ctx.interp, panner=ctx.panner,
-                                   rate=ctx.rate, send=ctx.send, output_start=max(window.start, start)), src)[0]
+        return make_renderers(RenderContext(scene=ctx.scene, grid=part.grid, geometry=part, interp=ctx.interp,
+                                            panner=ctx.panner, rate=ctx.rate, send=ctx.send,
+                                            output_start=max(window.start, start)), src)
 
     def end_run(self, i: int) -> None:
         self.infos[i] += [_ranges(r.info) for r in self.alive.pop(i).renderers]

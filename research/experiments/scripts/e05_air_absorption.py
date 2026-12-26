@@ -236,7 +236,7 @@ def close_pass() -> list[list]:
     """A noise loop passing a static listener at 1.4 m and 52.8 m/s (issue #42), rendered at
     doppler_factor 1 and 2: the largest change of a section's corner between two control points
     (per cent), and the render's peak (dBFS). Diverged to 1e18 while h was interpolated."""
-    from soundstage.engine import geometry, panning, propagation, signals
+    from soundstage.engine import geometry, panning, propagation
     from soundstage.engine.control import ControlGrid
     from soundstage.engine.source import RenderContext, make_renderers
 
@@ -254,7 +254,7 @@ def close_pass() -> list[list]:
         ctx = RenderContext(scene=sc, grid=grid, geometry=geometry.SceneGeometry(sc, grid),
                             interp=propagation.interpolator_for("standard"),
                             panner=panning.PANNERS["hybrid"](sc.settings), rate=RATE, send=None, output_start=0)
-        r = make_renderers(ctx, sc.sources[0], signals.load_sample(noise, ctx.emission_rate))[0]
+        r = make_renderers(ctx, sc.sources[0])[0]
         g = r.emission_stages[0].coef[..., 0]
         step = float(np.abs(np.diff(np.log(g), axis=0)).max())
         y = render.render(sc).audio

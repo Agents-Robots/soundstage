@@ -19,6 +19,7 @@ from soundstage.engine import mix, signals
 from soundstage.engine.filters import gain_to_db
 from soundstage.engine.scene import Scene, Source
 from soundstage.levels import distance_gain
+from soundstage.takes import takes
 
 FAINT_DB = 40.0
 """A source whose peak stays this far below the loudest source's is named as hardly heard."""
@@ -45,7 +46,8 @@ def why_unheard(src: Source, stats: dict, settings: dict) -> str:
     p = src.params
     if stats["active_frames"] is None:
         return "it plays outside the rendered frames"
-    level = 10.0 * np.log10(max(signals.sample_stats(p["sample"])[1], 1e-20))
+    loudest = max(take.gain ** 2 * signals.sample_stats(take.sample)[1] for take in takes(p))
+    level = 10.0 * np.log10(max(loudest, 1e-20))
     if level < SILENT_FILE_DBFS:
         return "its file is silent"
     reasons = [(-level, f"its file is quiet, {level:.0f} dBFS where it is loudest"),

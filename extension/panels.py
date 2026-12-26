@@ -40,6 +40,8 @@ SOUND = {
     "timing": Section("Timing and Pitch", (
         "pitch", "loop_phase", "loop_crossfade", "end_frame", "fade_in", "fade_out", "sync_to_picture"),
         {"loop_crossfade": ("mode", "loop"), "sync_to_picture": _PLACED}),
+    "variation": Section("Variation", ("variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db"),
+                         {"frame_gain_db": ("mode", "once")}),
     "distance": Section("Distance and Direction", (
         "distance_model", "rolloff", "max_distance", "offset", "cone_inner_deg", "cone_outer_deg", "cone_outer_gain_db",
         "forward_axis"),
@@ -120,6 +122,10 @@ def draw_key(layout, group, key: str, field_: schema.Field) -> None:
         sub = row.row(align=True)
         sub.active = on
         sub.prop(group, key, text="")
+    elif field_.kind == "str_list":
+        row = layout.row(align=True)
+        row.prop(group, key)
+        row.operator("soundstage.add_variants", text="", icon="ADD")
     else:
         layout.prop(group, key)
 

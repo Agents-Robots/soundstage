@@ -98,18 +98,11 @@ def _read_hermite4(buf, pos, rate):
     return kernels.read_hermite4(buf, pos, np.empty(len(pos)))
 
 
-_SINC_TABLE = kernels.sinc_table()
-
-
-def _read_sinc(buf, pos, rate):
-    return kernels.read_sinc(buf, pos, np.ascontiguousarray(rate), _SINC_TABLE, kernels.SINC_ZERO_CROSSINGS,
-                             kernels.SINC_TABLE_PER_CROSSING, kernels.SINC_CUTOFF, np.empty(len(pos)))
-
-
 INTERPOLATORS: dict[str, Interpolator] = {
     "optimal2x": Interpolator("optimal2x", 2, 4, _read_optimal2x, kernels.optimal2x_preemphasis),
     "sinc": Interpolator("sinc", 1,
-                         math.ceil(kernels.SINC_ZERO_CROSSINGS * RATE_MAX / kernels.SINC_CUTOFF) + 1, _read_sinc),
+                         math.ceil(kernels.SINC_ZERO_CROSSINGS * RATE_MAX / kernels.SINC_CUTOFF) + 1,
+                         kernels.windowed_sinc),
     "hermite4": Interpolator("hermite4", 1, 3, _read_hermite4),
 }
 QUALITY = {"standard": "optimal2x", "high": "sinc"}

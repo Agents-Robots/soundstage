@@ -27,6 +27,10 @@ def test_minimal_entry_is_valid_and_resolves_every_key():
     ({"sample": "a.wav", "frame": [1, 2]}, "only allowed for mode 'once'"),
     ({"sample": "a.wav", "offset": [1, 2]}, "offset: expected three numbers"),
     ({"sample": "a.wav", "frame": 10, "end_frame": 5}, "end_frame: must not be before frame"),
+    ({"sample": "a.wav", "mode": "once", "frame": [20, 10], "end_frame": 5}, "end_frame: must not be before frame"),
+    ({"sample": "a.wav", "mode": "once", "frame": [1, 2], "frame_gain_db": [0]}, "one level per frame (2), got 1"),
+    ({"sample": "a.wav", "mode": "once", "frame": 1, "frame_gain_db": 3}, "frame_gain_db: expected a list"),
+    ({"sample": "a.wav", "frame": 1, "frame_gain_db": [0]}, "frame_gain_db: only for mode 'once'"),
 ])
 def test_invalid_entries_name_the_problem(entry, fragment):
     errors = schema.validate_source(entry)
@@ -44,6 +48,22 @@ def test_frame_list_is_sorted_floats():
     assert r["frame"] == [10.0, 20.0, 30.0]
 
 
+def test_the_level_of_a_frame_stays_with_it():
+    entry = {"sample": "a", "mode": "once", "frame": [30, 10, 20], "frame_gain_db": (-3, -1, -2), "end_frame": 12}
+    assert schema.validate_source(entry) == []
+    r = schema.resolve_source(entry)
+    assert r["frame"] == [10.0, 20.0, 30.0] and r["frame_gain_db"] == [-1.0, -2.0, -3.0]
+    assert schema.resolve_source({"sample": "a", "mode": "once", "frame": 5, "frame_gain_db": [-1]})["frame"] == 5
+
+
+def test_lists_given_as_text():
+    def parse(key, text):
+        return schema.parse_value(key, text, schema.SOURCE_KEYS)
+    assert parse("variants", "step 1.wav; step 2.wav;") == ["step 1.wav", "step 2.wav"]
+    assert parse("variants", '["a;b.wav"]') == ["a;b.wav"]
+    assert parse("frame_gain_db", "[0, -3.5]") == [0, -3.5] and parse("frame_gain_db", "none") is None
+
+
 def test_settings_defaults_and_parse_value():
     s = schema.resolve_settings({})
     assert s["sample_rate"] == 48000 and s["speed_of_sound"] == 343.0
@@ -55,8 +75,8 @@ def test_settings_defaults_and_parse_value():
 
 
 def test_unimplemented_reports_only_non_default_later_phase_keys():
-    entry = schema.resolve_source({"sample": "a", "pitch_jitter": 0.1, "occlusion": False, "gain_db": -3})
-    assert schema.unimplemented(entry, schema.SOURCE_KEYS) == ["pitch_jitter"]
+    entry = schema.resolve_source({"sample": "a", "pitch_prop": "rpm", "occlusion": False, "gain_db": -3})
+    assert schema.unimplemented(entry, schema.SOURCE_KEYS) == ["pitch_prop"]
 
 
 def test_an_empty_reverb_is_none():

@@ -90,8 +90,8 @@ def test_pcm24_output(make_scene, sine, tmp_path):
 
 
 def test_unimplemented_parameters_are_warned(make_scene, sine):
-    result = render.render(make_scene([{"sample": sine, "gain_jitter_db": 2.0}], [[0, 1, 0]]))
-    assert any("'gain_jitter_db' is not implemented" in w for w in result.warnings)
+    result = render.render(make_scene([{"sample": sine, "gain_prop": "rpm"}], [[0, 1, 0]]))
+    assert any("'gain_prop' is not implemented" in w for w in result.warnings)
 
 
 def test_metrics_of_a_full_scale_sine():
@@ -151,7 +151,7 @@ def test_one_shots_render_only_their_span(make_scene, wav, monkeypatch, doppler)
     monkeypatch.setattr(source.SpatialRenderer, "_main", lambda r, a, b: rendered.append(b - a) or main(r, a, b))
     spans = render.render(scene)
     in_spans = sum(rendered)
-    monkeypatch.setattr(source.SpatialRenderer, "_span", lambda r, start: (-(1 << 62), 1 << 62))
+    monkeypatch.setattr(source.SpatialRenderer, "_span", lambda r: (-(1 << 62), 1 << 62))
     rendered.clear()
     everywhere = render.render(scene)
     assert np.abs(spans.audio - everywhere.audio).max() <= 1e-12 * np.abs(everywhere.audio).max()

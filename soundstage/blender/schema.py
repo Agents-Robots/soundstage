@@ -23,7 +23,7 @@ REQUIRED = object()
 
 @dataclass(frozen=True)
 class Field:
-    kind: str  # "str", "float", "bool", "int", "vec3", "phase", "str_list", "choice", "frames"
+    kind: str  # "str", "float", "bool", "int", "vec3", "phase", "str_list", "choice", "frames", "db_list"
     default: object
     choices: tuple[str, ...] | None = None
     min: float | None = None
@@ -48,6 +48,7 @@ SOURCE_KEYS: dict[str, Field] = {
     "muted": Field("bool", False),
     "mode": Field("choice", "loop", choices=("loop", "once")),
     "frame": Field("frames", None, nullable=True),  # one-shots: a frame or a list of frames
+    "frame_gain_db": Field("db_list", None, nullable=True, phase=4),  # one-shots: level of each frame, on top of gain_db
     "end_frame": Field("float", None, nullable=True),
     "fade_in": Field("float", None, min=0.0, nullable=True),  # None: 0 (once), 0.05 (loop with frame)
     "fade_out": Field("float", 0.05, min=0.0),
@@ -123,7 +124,8 @@ SCENE_SETTINGS: dict[str, Field] = {
 IMPLEMENTED_PHASE = 3
 """Keys with a higher phase are validated and stored, but the engine ignores them (with a warning)."""
 
-IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "detail_voices", "doppler_level"})
+IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "detail_voices", "doppler_level",
+                               "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db"})
 """Phase 4 keys that are implemented (Phase 4 items are picked by need, in any order)."""
 
 BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_speakers", "occlusion_rate",
@@ -164,6 +166,9 @@ def _check(key: str, field: Field, value: object) -> str | None:
     if kind == "frames":
         if not (_is_number(value) or (isinstance(value, (list, tuple)) and value and all(_is_number(c) for c in value))):
             return f"{key}: expected a frame number or a non-empty list of frame numbers, got {value!r}"
+    if kind == "db_list":
+        if not (isinstance(value, (list, tuple)) and value and all(_is_number(c) for c in value)):
+            return f"{key}: expected a list of levels in dB, got {value!r}"
     if kind == "str_list":
         if not (isinstance(value, (list, tuple)) and all(isinstance(s, str) for s in value)):
             return f"{key}: expected a list of strings, got {value!r}"
@@ -196,8 +201,16 @@ def validate_source(entry: dict) -> list[str]:
     frame = entry.get("frame")
     if isinstance(frame, (list, tuple)) and entry.get("mode", "loop") == "loop":
         errors.append("frame: a list of frames is only allowed for mode 'once'")
-    elif entry.get("end_frame") is not None and frame is not None and entry["end_frame"] < frame:
+    elif entry.get("end_frame") is not None and frame is not None and entry["end_frame"] < (
+            min(frame) if isinstance(frame, (list, tuple)) else frame):
         errors.append("end_frame: must not be before frame")
+    levels = entry.get("frame_gain_db")
+    if levels is not None:
+        frames = len(frame) if isinstance(frame, (list, tuple)) else 1
+        if entry.get("mode", "loop") != "once":
+            errors.append("frame_gain_db: only for mode 'once'")
+        elif len(levels) != frames:
+            errors.append(f"frame_gain_db: needs one level per frame ({frames}), got {len(levels)}")
     return errors
 
 
@@ -211,7 +224,10 @@ def resolve_source(entry: dict, default_id: str | None = None) -> dict:
         out[key] = value
     out["offset"] = [float(c) for c in out["offset"]]
     if isinstance(out["frame"], (list, tuple)):
-        out["frame"] = sorted(float(f) for f in out["frame"])
+        order = sorted(range(len(out["frame"])), key=lambda i: out["frame"][i])
+        out["frame"] = [float(out["frame"][i]) for i in order]
+        if out["frame_gain_db"] is not None:
+            out["frame_gain_db"] = [float(out["frame_gain_db"][i]) for i in order]
     if out["id"] is None:
         out["id"] = default_id
     if out["fade_in"] is None:
@@ -284,9 +300,11 @@ def parse_value(key: str, text: str, fields: dict[str, Field] = SCENE_SETTINGS) 
         if switch(text) is None:
             raise ValueError(f"{key}: expected true/false, got {text!r}")
         return switch(text)
-    if field.kind in ("frames", "vec3", "str_list", "phase"):
+    if field.kind in ("frames", "db_list", "vec3", "str_list", "phase"):
         try:
             return json.loads(text)
         except ValueError:
+            if field.kind == "str_list":  # as the panel shows it: "step 1.wav; step 2.wav"
+                return [part.strip() for part in text.split(";") if part.strip()]
             return text  # "random"; anything else fails the validation
     return text

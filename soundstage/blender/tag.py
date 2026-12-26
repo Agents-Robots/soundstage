@@ -58,7 +58,7 @@ def add_sound(obj, sample: str, *, mode: str = "loop", frame=None, **params) -> 
         entry["frame"] = [float(f) for f in frame]
     elif frame is not None:
         entry["frame"] = float(frame)
-    for key in ("offset", "variants"):
+    for key in ("offset", "variants", "frame_gain_db"):
         if isinstance(entry.get(key), tuple):
             entry[key] = list(entry[key])
     errors = schema.validate_source(entry)

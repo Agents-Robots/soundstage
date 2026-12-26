@@ -4,8 +4,8 @@
   keep beds stereo.
 - Resample to the output rate with soxr; apply ``pitch`` as an extra ratio.
 - Build each source's dry signal over an output sample window: loops tiled with a correlation-adaptive
-  seam crossfade and a seeded start phase, one-shots placed at their trigger sample,
-  raised-cosine fades.
+  seam crossfade and a seeded start phase, one-shots placed at their trigger sample with the file and
+  level of each take, raised-cosine fades, animated volume and pitch.
 - Levels for culling: a sample's mean and peak mean square (``sample_stats``), a dry signal's
   energy over sample intervals (``DryGenerator.energy``).
 
@@ -17,14 +17,17 @@ Spec: docs/spec/signal-model.md#dry-timeline.
 from __future__ import annotations
 
 import copy
-import hashlib
 import os
 import threading
+from dataclasses import dataclass
 from functools import lru_cache
 
 import numpy as np
 import soundfile as sf
 import soxr
+
+from soundstage.engine import kernels
+from soundstage.takes import seed_for
 
 ENERGY_BLOCK_S = 0.001
 """Block length of the dry-signal energy table used for culling."""
@@ -32,6 +35,9 @@ RESAMPLE_WRAP = 4096
 """Samples of a seamless loop wrapped around its ends for the resampler (its filter is shorter)."""
 STATS_BLOCK_S = 0.010
 """Block length of the peak mean square in ``sample_stats``."""
+BAND_MARGIN = 1.1
+"""A sound is limited to the band of the output only if it reaches further beyond it than this factor:
+up to there, what folds back lies above 21 kHz, as with the Doppler shift of a source at 30 m/s."""
 BANDS_PER_OCTAVE = 3
 """Resolution of ``sample_bands``, the spectrum the culling estimate weights filter responses with."""
 _soxr_lock = threading.Lock()
@@ -72,12 +78,15 @@ def _resample_cycle(x: np.ndarray, src_rate: float, target: float) -> np.ndarray
     return y[start: start + m]
 
 
-def load_sample(path: str, rate: int, *, pitch: float = 1.0, stereo: bool = False, cyclic: bool = False) -> np.ndarray:
+def load_sample(path: str, rate: int, *, pitch: float = 1.0, stereo: bool = False, cyclic: bool = False,
+                band: float | None = None) -> np.ndarray:
     """Decoded sample at ``rate`` (pitch applied): shape (n,) mono, or (n, 2) if ``stereo``.
 
     Mono output averages all channels. Stereo output keeps the first two channels; a mono file is
     copied to both channels at -3.01 dB. ``cyclic``: the file is one period of a seamless loop, not a
-    sound with silence around it, which the resampler would let ring into its ends.
+    sound with silence around it, which the resampler would let ring into its ends. ``band``: the result
+    has only what a file of this rate can hold, for signals that are read at the output rate later,
+    without a filter that keeps ultrasound (of a file at 96 kHz, or lifted by the pitch) from folding back.
     """
     data, src_rate = _decode(path, os.path.getmtime(path))
     if stereo:
@@ -87,9 +96,12 @@ def load_sample(path: str, rate: int, *, pitch: float = 1.0, stereo: bool = Fals
             data = data[:, :2]
     else:
         data = data.mean(axis=1)
+    convert = _resample_cycle if cyclic and len(data) else resample
     target = rate / pitch
+    if band is not None and band / pitch * BAND_MARGIN < min(src_rate, target):
+        data, src_rate = convert(data, src_rate, band / pitch), band / pitch
     if abs(target - src_rate) > 1e-9:
-        data = _resample_cycle(data, src_rate, target) if cyclic and len(data) else resample(data, src_rate, target)
+        data = convert(data, src_rate, target)
     return np.ascontiguousarray(data, dtype=np.float64)
 
 
@@ -131,11 +143,6 @@ def sample_bands(path: str) -> tuple[np.ndarray, np.ndarray]:
     """Power-weighted centre frequencies (Hz) and power shares of a sample's mono downmix in
     1/``BANDS_PER_OCTAVE``-octave bands at its own rate (pitch not applied)."""
     return _bands(path, os.path.getmtime(path))
-
-
-def seed_for(source_id: str) -> int:
-    """Stable random seed from a source id (NFR-2)."""
-    return int.from_bytes(hashlib.sha256(source_id.encode()).digest()[:8], "little")
 
 
 def raised_cosine(n: int) -> np.ndarray:
@@ -192,80 +199,168 @@ def _envelope(n0: int, n1: int, start: int | None, fade_in: int, end: int | None
     return env
 
 
+@dataclass(frozen=True)
+class Clip:
+    """A file made ready to play: one period of a loop, or a one-shot. Its energy is that before the
+    prefilter (which the interpolator undoes), as prefix sums per block: all that culling needs of it."""
+
+    data: np.ndarray  # (n,) or (n, 2), float32: rounding 150 dB down, half the memory
+    lead: int  # samples that a one-shot starts early because of the prefilter
+    length: int  # before the prefilter
+    block: int
+    energy: np.ndarray  # of the samples before each block
+
+    def energy_to(self, x: np.ndarray) -> np.ndarray:
+        """Energy of the samples [0, x), x in [0, length], linear within a block."""
+        if not self.length:
+            return np.zeros(np.shape(x))
+        k = np.minimum(x // self.block, len(self.energy) - 2).astype(np.int64)
+        frac = (x - k * self.block) / np.minimum(self.block, self.length - k * self.block)
+        return self.energy[k] + frac * (self.energy[k + 1] - self.energy[k])
+
+
+def clip(sample: np.ndarray, params: dict, rate: int, prefilter: np.ndarray | None = None) -> Clip:
+    """``sample`` as a source with ``params`` plays it at ``rate``. ``prefilter``: a symmetric FIR applied
+    to a one-shot, which then starts ``len // 2`` samples early, or circularly to the period of a loop."""
+    lead = 0
+    if params["mode"] == "once":
+        plain = data = sample
+        if prefilter is not None:
+            data = np.convolve(sample, prefilter)  # full: starts len // 2 before the trigger
+            lead = len(prefilter) // 2
+    else:
+        plain = data = loop_cycle(sample, int(round(params["loop_crossfade"] * rate)))
+        if prefilter is not None:
+            m = len(prefilter) // 2
+            data = np.convolve(np.concatenate([data[-m:], data, data[:m]]) if m else data, prefilter, mode="valid")
+    sq = plain * plain if plain.ndim == 1 else (plain * plain).sum(axis=1)
+    block = max(1, int(round(ENERGY_BLOCK_S * rate)))
+    per_block = np.add.reduceat(sq, np.arange(0, len(sq), block)) if len(sq) else np.zeros(0)
+    return Clip(data.astype(np.float32), lead, len(sq), block, np.concatenate([[0.0], np.cumsum(per_block)]))
+
+
 class DryGenerator:
-    """Dry signal of one source, produced window by window (loop cycle and phase computed once).
+    """Dry signal of one source, produced window by window from its prepared clips.
 
     Sample indices are at ``rate`` (the emission rate for spatial sources, the output rate for beds)
-    with index 0 at the first frame; ``start``/``end`` are the indices of the tag's
-    ``frame``/``end_frame`` (None if unset); for one-shots ``start`` may be a list of triggers.
+    with index 0 at the first frame. A one-shot has a start, a clip and a gain per trigger; a loop one
+    clip, one gain, and a start or None; ``end`` is where the fade of a loop with ``end_frame`` begins.
+
+    ``automation``: volume and pitch over time (``emission.Automation``). Where the pitch is animated the
+    clips are not prefiltered: they are read at varying speed first, and ``prefilter`` is applied to what
+    that gives. ``oversample`` is ``rate`` over the output rate: what a higher pitch lifts above the band of
+    the output is filtered out.
     """
 
-    def __init__(self, sample: np.ndarray, params: dict, rate: int, start, end: int | None, source_id: str,
-                 prefilter: np.ndarray | None = None):
-        """``prefilter``: a symmetric FIR applied once to the sample (one-shots, which then start
-        ``len // 2`` samples early) or circularly to the loop cycle (exactly periodic)."""
-        self.params, self.rate = params, rate
-        self.start, self.end = start, end
-        self.lead = 0
+    def __init__(self, clips: list[Clip], params: dict, rate: int, starts: list[int] | None, end: int | None,
+                 source_id: str, gains: list[float] | None = None, automation=None,
+                 prefilter: np.ndarray | None = None, oversample: int = 1):
+        self.clips, self.rate, self.starts, self.end = clips, rate, starts, end
+        self.gains = gains or [1.0] * len(clips)
+        self.automation, self.oversample = automation, oversample
+        self.warped = automation is not None and automation.pitch is not None
+        self.prefilter = prefilter if self.warped else None
         self.fade_in = int(round(params["fade_in"] * rate))
         self.fade_out = int(round(params["fade_out"] * rate))
         self.once = params["mode"] == "once"
-        if self.once:
-            plain = sample  # before the prefilter, which the interpolator undoes: what ``energy`` measures
-            if prefilter is not None:
-                sample = np.convolve(sample, prefilter)  # full: starts len // 2 before the trigger
-                self.lead = len(prefilter) // 2
-            self.sample = sample.astype(np.float32)  # float32: rounding 150 dB down, half the memory
-        else:
-            plain = cycle = loop_cycle(sample, int(round(params["loop_crossfade"] * rate)))
-            if prefilter is not None:
-                m = len(prefilter) // 2
-                wrapped = np.concatenate([cycle[-m:], cycle, cycle[:m]]) if m else cycle
-                cycle = np.convolve(wrapped, prefilter, mode="valid")
-            self.cycle = cycle.astype(np.float32)  # only the cycle is kept, not the whole sample
-            period = len(self.cycle)
+        if not self.once:
+            period = clips[0].length
             if params["loop_phase"] == "random":
                 self.phase = int(np.random.default_rng(seed_for(source_id)).integers(0, period))
             else:
                 self.phase = int(round(params["loop_phase"] * rate)) % period
-        self._energy_blocks(plain)
 
-    def triggered_at(self, start) -> DryGenerator:
-        """The same signal from other triggers, sharing the prepared sample (the voices of a one-shot)."""
+    def only(self, i: int) -> DryGenerator:
+        """The same source with its trigger ``i`` alone, sharing the clips."""
         other = copy.copy(self)
-        other.start = start
+        other.starts, other.clips, other.gains = [self.starts[i]], [self.clips[i]], [self.gains[i]]
         return other
 
     def window(self, n0: int, n1: int) -> np.ndarray:
         """Samples [n0, n1)."""
-        if self.once:
-            sample = self.sample
-            out = np.zeros((n1 - n0,) + sample.shape[1:])
-            for start in (self.start if isinstance(self.start, list) else [self.start]):
-                trigger = start - self.lead
-                a, b = max(trigger, n0), min(trigger + len(sample), n1)
+        if self.warped:
+            m = 0 if self.prefilter is None else len(self.prefilter) // 2
+            out = self._read_warped(n0 - m, n1 + m)
+            if m:
+                out = np.convolve(out, self.prefilter, mode="valid")
+        elif self.once:
+            out = np.zeros((n1 - n0,) + self.clips[0].data.shape[1:])
+            for start, item, gain in zip(self.starts, self.clips, self.gains):
+                trigger = start - item.lead
+                a, b = max(trigger, n0), min(trigger + len(item.data), n1)
                 if a < b:
-                    seg = sample[a - trigger: b - trigger]
+                    seg = item.data[a - trigger: b - trigger]
+                    if gain != 1.0:
+                        seg = seg * np.float64(gain)
                     if self.fade_in > 0:
-                        env = _envelope(a, b, start, self.fade_in, None, 0)
-                        seg = seg * (env[:, None] if seg.ndim == 2 else env)
+                        seg = _shaped(seg, _envelope(a, b, start, self.fade_in, None, 0))
                     out[a - n0: b - n0] += seg
-            return out
-        origin = self.start if self.start is not None else 0
-        out = self.cycle[(np.arange(n0, n1) - origin + self.phase) % len(self.cycle)]
-        env = _envelope(n0, n1, self.start, self.fade_in, self.end, self.fade_out)
-        return out * (env[:, None] if out.ndim == 2 else env)
+        else:
+            origin = self.starts[0] if self.starts else 0
+            cycle = self.clips[0].data
+            out = cycle[(np.arange(n0, n1) - origin + self.phase) % len(cycle)]
+            out = _shaped(out, self._loop_envelope(n0, n1))
+        if self.automation is not None and self.automation.gain is not None:
+            out = _shaped(out, self.automation.gain_at(np.arange(n0, n1) / self.rate))
+        return out
 
-    def _energy_blocks(self, signal: np.ndarray) -> None:
-        """Energy per ``ENERGY_BLOCK_S`` block of the signal before the prefilter, as prefix sums: all
-        that ``energy`` needs of it, so the signal itself is not kept."""
-        sq = signal * signal if signal.ndim == 1 else (signal * signal).sum(axis=1)
-        self._n = len(sq)
-        self._block = max(1, int(round(ENERGY_BLOCK_S * self.rate)))
-        nb = -(-len(sq) // self._block)
-        per_block = np.add.reduceat(sq, np.arange(0, len(sq), self._block)) if len(sq) else np.zeros(0)
-        self._prefix = np.concatenate([[0.0], np.cumsum(per_block)])
-        self._block_len = np.minimum(self._block, len(sq) - np.arange(nb) * self._block)
+    def _loop_envelope(self, n0: int, n1: int) -> np.ndarray:
+        env = _envelope(n0, n1, self.starts[0] if self.starts else None, self.fade_in, self.end, self.fade_out)
+        return env if self.gains[0] == 1.0 else env * self.gains[0]
+
+    def _played(self, n):
+        """Samples of material played from the start of the bake to sample ``n``, with an animated pitch."""
+        return self.automation.position(np.asarray(n) / self.rate) * self.rate
+
+    def _read_warped(self, n0: int, n1: int) -> np.ndarray:
+        """Samples [n0, n1) of a source whose pitch is animated, before the prefilter and the volume."""
+        at = self._played(np.arange(n0, n1))
+        speed = self.automation.pitch_at(np.arange(n0, n1) / self.rate)
+        reach = self._warp_reach(speed.max())
+        out = np.zeros((n1 - n0,) + self.clips[0].data.shape[1:])
+        if not self.once:
+            data, pos = self.clips[0].data, at - (self._played(self.starts[0]) if self.starts else 0.0) + self.phase
+            first = int(np.floor(pos[0])) - reach
+            turns = data[np.arange(first, int(np.ceil(pos[-1])) + reach + 1) % len(data)]
+            return _shaped(self._read(turns, pos - first, speed), self._loop_envelope(n0, n1))
+        for start, item, gain in zip(self.starts, self.clips, self.gains):
+            pos = at - self._played(start)
+            a, b = np.searchsorted(pos, [-reach, item.length + reach])
+            if a < b:
+                first, last = max(int(pos[a]) - reach, 0), max(int(pos[b - 1]) + reach + 1, 0)
+                seg = self._read(item.data[first:last], pos[a:b] - first, speed[a:b]) * gain
+                if self.fade_in > 0:
+                    seg = _shaped(seg, _envelope(n0 + a, n0 + b, start, self.fade_in, None, 0))
+                out[a:b] += seg
+        return out
+
+    def _warp_reach(self, speed: float) -> int:
+        """Samples of material on each side that a read at ``speed`` needs."""
+        return int(np.ceil(kernels.SINC_ZERO_CROSSINGS / kernels.SINC_CUTOFF * max(1.0, self._sinc_rate(speed)))) + 1
+
+    def _sinc_rate(self, speed):
+        """The rate for which ``kernels.read_sinc`` cuts off at the band of the output."""
+        return speed if self.oversample == 1 else speed * self.oversample * kernels.SINC_CUTOFF
+
+    def _read(self, data: np.ndarray, pos: np.ndarray, speed: np.ndarray) -> np.ndarray:
+        columns = data.astype(np.float64).reshape(len(data), -1).T
+        read = [kernels.windowed_sinc(np.ascontiguousarray(x), pos, self._sinc_rate(speed)) for x in columns]
+        return np.stack(read, axis=1).reshape((len(pos),) + data.shape[1:])
+
+    def extent(self) -> tuple[int, int]:
+        """The samples [first, last) outside which a one-shot is silent."""
+        if not self.warped:
+            return (min(start - item.lead for start, item in zip(self.starts, self.clips)),
+                    max(start - item.lead + len(item.data) for start, item in zip(self.starts, self.clips)))
+        reach = self._warp_reach(self.automation.pitch.max())
+        around = 1 if self.prefilter is None else len(self.prefilter) // 2 + 1
+
+        def reached(position: float) -> float:
+            return self.automation.time_of(position / self.rate) * self.rate
+
+        begins = [float(self._played(start)) for start in self.starts]
+        return (int(np.floor(reached(min(begins) - reach))) - around,
+                int(np.ceil(reached(max(p + item.length for p, item in zip(begins, self.clips)) + reach))) + around)
 
     def energy(self, a: np.ndarray, b: np.ndarray) -> np.ndarray:
         """Energy (sum of squares over the channels) in the sample intervals [a, b), for culling.
@@ -274,36 +369,43 @@ class DryGenerator:
         it is an upper bound where they act. Measured before the interpolator's prefilter.
         """
         a, b = np.asarray(a, dtype=np.int64), np.asarray(b, dtype=np.int64)
-        n = self._n
+        lo, hi = (self._played(a), self._played(b)) if self.warped else (a, b)
+        out = self._energy(lo, hi, self._played if self.warped else lambda n: n)
+        if self.warped:  # in the time it plays, not in that of the material
+            out = out * (b - a) / np.maximum(hi - lo, 1e-9)
+        if self.automation is not None and self.automation.gain is not None:
+            out = out * self.automation.gain_at(0.5 * (a + b) / self.rate) ** 2
+        return out
 
-        def cum(x):  # energy of samples [0, x), x in [0, n]
-            if not n:
-                return np.zeros(x.shape)
-            k = np.minimum(x // self._block, len(self._block_len) - 1)
-            frac = (x - k * self._block) / self._block_len[k]
-            return self._prefix[k] + frac * (self._prefix[k + 1] - self._prefix[k])
-
+    def _energy(self, lo: np.ndarray, hi: np.ndarray, at) -> np.ndarray:
+        """Energy of the material between ``lo`` and ``hi``; ``at`` gives the place in it of a sample index."""
         if self.once:
-            out = np.zeros(a.shape)
-            for start in (self.start if isinstance(self.start, list) else [self.start]):
-                out += cum(np.clip(b - start, 0, n)) - cum(np.clip(a - start, 0, n))
+            out = np.zeros(lo.shape)
+            for start, item, gain in zip(self.starts, self.clips, self.gains):
+                start, n = at(start), item.length
+                out += (item.energy_to(np.clip(hi - start, 0, n)) - item.energy_to(np.clip(lo - start, 0, n))) * gain ** 2
             return out
-        lo, hi = a, b
-        if self.start is not None:
-            lo, hi = np.maximum(lo, self.start), np.maximum(hi, self.start)
+        item, origin = self.clips[0], at(self.starts[0]) if self.starts else 0
+        if self.starts:
+            lo, hi = np.maximum(lo, origin), np.maximum(hi, origin)
         if self.end is not None:
-            stop = self.end + self.fade_out
+            stop = at(self.end + self.fade_out)
             lo, hi = np.minimum(lo, stop), np.minimum(hi, stop)
-        shift = self.phase - (self.start if self.start is not None else 0)
 
         def periodic(x):
-            x = x + shift
-            return (x // n) * self._prefix[-1] + cum(x % n)
+            x = x + self.phase - origin
+            return (x // item.length) * item.energy[-1] + item.energy_to(x % item.length)
 
-        return periodic(hi) - periodic(lo)
+        return (periodic(hi) - periodic(lo)) * self.gains[0] ** 2
 
 
-def dry_timeline(sample: np.ndarray, params: dict, rate: int, start: int | None, end: int | None,
+def _shaped(x: np.ndarray, gain: np.ndarray) -> np.ndarray:
+    return x * (gain[:, None] if x.ndim == 2 else gain)
+
+
+def dry_timeline(sample: np.ndarray, params: dict, rate: int, start: int | list[int] | None, end: int | None,
                  n0: int, n1: int, source_id: str) -> np.ndarray:
-    """Dry signal of one source over samples [n0, n1) (see ``DryGenerator``)."""
-    return DryGenerator(sample, params, rate, start, end, source_id).window(n0, n1)
+    """Dry signal over samples [n0, n1) of one source that plays ``sample`` at every start (see ``DryGenerator``)."""
+    starts = [start] if isinstance(start, int) else start
+    item = clip(sample, params, rate)
+    return DryGenerator([item] * len(starts or [None]), params, rate, starts, end, source_id).window(n0, n1)

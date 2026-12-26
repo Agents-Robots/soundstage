@@ -8,6 +8,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from soundstage.engine import farfield
 from soundstage.engine.scene import build_manifest, load_scene, write_scene
 
 RATE = 48000
@@ -44,11 +45,12 @@ def make_scene(tmp_path):
     ``listener`` (N, 4, 4) replaces the static listener at the origin; ``cuts`` are frames where
     the listener changes (camera switches); ``src_fwd`` (N, S, 3) gives emitter forward vectors;
     ``visibility`` is (frames (M,), values (M, S, bands)) for occlusion (bands 250, 1000, 4000 Hz);
-    ``frame`` gives the listener's frame edges (x / -z left, right), constant (2,) or per sample (N, 2).
+    ``frame`` gives the listener's frame edges (x / -z left, right), constant (2,) or per sample (N, 2);
+    ``gains`` and ``pitches`` (N, G) are what the sources' "automation" columns point to.
     """
 
     def make(sources, positions=None, *, frame_start=1, frame_end=60, fps=30, fps_base=1.0, settings=None,
-             substeps=1, listener=None, cuts=(), src_fwd=None, visibility=None, frame=None):
+             substeps=1, listener=None, cuts=(), src_fwd=None, visibility=None, frame=None, gains=None, pitches=None):
         manifest = build_manifest(sources=sources, frame_start=frame_start, frame_end=frame_end,
                                   fps=fps, fps_base=fps_base, substeps=substeps, settings=settings)
         frames = frame_start + np.arange((frame_end + 1 - frame_start) * substeps + 1) / substeps
@@ -62,6 +64,10 @@ def make_scene(tmp_path):
             index[frames >= c] += 1
         arrays = {"frames": frames, "listener_matrix": static_listener(len(frames)) if listener is None else listener,
                   "listener_index": index, "cuts": np.asarray(cuts, dtype=np.float64), "src_pos": pos}
+        for name, values in (("src_gain", gains), ("src_pitch", pitches)):
+            if gains is not None or pitches is not None:
+                shape = np.shape(gains if gains is not None else pitches)
+                arrays[name] = np.asarray(np.ones(shape) if values is None else values, dtype=np.float32)
         if src_fwd is not None:
             arrays["src_fwd"] = np.asarray(src_fwd, dtype=np.float64)
         if frame is not None:
@@ -99,6 +105,18 @@ def click(wav):
     x = np.zeros(RATE // 2)
     x[0] = 1.0
     return wav("click.wav", x)
+
+
+@pytest.fixture
+def tiers(monkeypatch):
+    """Force the tiers: ``set(fn)`` with fn(source index, chunk index) -> near."""
+
+    def set_tiers(fn):
+        def assign(energy, groups, spatial, spans, n_chunks, detail):
+            return np.array([[(not sp) or fn(i, c) for c in range(n_chunks)] for i, sp in enumerate(spatial)])
+        monkeypatch.setattr(farfield, "assign_tiers", assign)
+
+    return set_tiers
 
 
 def rms_db(x: np.ndarray) -> float:

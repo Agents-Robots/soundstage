@@ -35,10 +35,20 @@ def parse_frames(text: str) -> list[float]:
     return sorted({float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", text)})
 
 
-def frames_text(frames: object) -> str:
-    if frames is None:
+def parse_levels(text: str) -> list[float]:
+    """Levels from a text field, in the order of the frames: "0, -3 -1.5"."""
+    return [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", text)]
+
+
+def numbers_text(numbers: object) -> str:
+    if numbers is None:
         return ""
-    return ", ".join(f"{f:g}" for f in (frames if isinstance(frames, list) else [frames]))
+    return ", ".join(f"{x:g}" for x in (numbers if isinstance(numbers, list) else [numbers]))
+
+
+def parse_files(text: str) -> list[str]:
+    """Files from a text field, separated by semicolons."""
+    return [access.relative(path.strip()) for path in text.split(";") if path.strip()]
 
 
 UNITS = {"m": "LENGTH", "m/s": "VELOCITY", "s": "TIME_ABSOLUTE"}
@@ -121,7 +131,7 @@ def _properties(key: str, field: schema.Field, label: labels.Label, read: Callab
                 set_(self, frames)
 
         return {
-            "frames": StringProperty(**words, get=lambda self: frames_text(read(self.id_data, key)), set=set_frames),
+            "frames": StringProperty(**words, get=lambda self: numbers_text(read(self.id_data, key)), set=set_frames),
             key: FloatProperty(name="From Frame", description="Frame at which the repeating sound begins; off: it runs "
                                f"since before the shot.\nIn scripts: {key}", precision=1, step=100, get=first,
                                set=lambda self, value: set_(self, exact(value))),
@@ -129,6 +139,12 @@ def _properties(key: str, field: schema.Field, label: labels.Label, read: Callab
                 name="Starts Later", description="The repeating sound begins within the shot, not before it",
                 get=lambda self: read(self.id_data, key) is not None,
                 set=lambda self, on: set_(self, float(bpy.context.scene.frame_current) if on else None))}
+    if field.kind == "db_list":
+        return {key: StringProperty(**words, get=lambda self: numbers_text(read(self.id_data, key)),
+                                    set=lambda self, text: set_(self, parse_levels(text) or None))}
+    if field.kind == "str_list":
+        return {key: StringProperty(**words, get=lambda self: "; ".join(read(self.id_data, key)),
+                                    set=lambda self, text: set_(self, parse_files(text) or None))}
     if field.kind == "str":
         path = {"subtype": "FILE_PATH", "options": {"PATH_SUPPORTS_BLEND_RELATIVE"}} if key == "sample" else \
             {"subtype": "DIR_PATH", "options": {"PATH_SUPPORTS_BLEND_RELATIVE"}} if key == "samples_root" else {}

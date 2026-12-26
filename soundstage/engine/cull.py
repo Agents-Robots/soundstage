@@ -7,8 +7,8 @@ there and not only on average over a 4 s chunk; a voice skips a chunk when every
 
 1. ``before_setup``: an upper bound per source and block from the baked positions alone: the
    straight-line distance at every baked sample, mapped to its reception time by the travel time,
-   the distance law, the level change of a moving source, gain, send and the sample's highest 10 ms
-   mean square. Cone, occlusion, pan and filters can only lower it. Sources whose bounds stay
+   the distance law, the level change of a moving source, gain (animated or not), send and the
+   sample's highest 10 ms mean square. Cone, occlusion, pan and filters can only lower it. Sources whose bounds stay
    ``BOUND_MARGIN_DB`` below the budget in every block are not set up at all, which saves their setup
    time and memory.
 2. ``plan``: for the voices that were set up, the estimate from the renderers (gains on the control
@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from soundstage.engine import signals
+from soundstage.engine import emission
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import TELEPORT_FACTOR
 from soundstage.engine.reverb import SendLaw
@@ -33,22 +33,19 @@ BLOCK_S = 0.4
 """Length of the blocks the culling rule is applied to (EBU R 128 momentary-loudness window)."""
 
 
-def _activity(src: Source, scene: Scene, t: np.ndarray, length_s: float, slack: float) -> np.ndarray:
-    """Where the source emits (1) at emission times ``t`` (s), widened by ``slack`` seconds."""
-    p = src.params
-    if p["mode"] == "once":
-        triggers = p["frame"] if isinstance(p["frame"], list) else [p["frame"]]
-        on = np.zeros(len(t), dtype=bool)
-        for f in triggers:
-            t0 = float(scene.seconds(f))
-            on |= (t >= t0 - slack) & (t <= t0 + length_s + slack)
-        return on.astype(np.float64)
-    on = np.ones(len(t), dtype=bool)
-    if p["frame"] is not None:
-        on &= t >= float(scene.seconds(p["frame"])) - slack
-    if p["end_frame"] is not None:
-        on &= t <= float(scene.seconds(p["end_frame"])) + p["fade_out"] + slack
-    return on.astype(np.float64)
+def _emitted(src: Source, scene: Scene, t: np.ndarray, slack: float) -> tuple[np.ndarray, np.ndarray]:
+    """Mean square of what the source plays at emission times ``t`` (s), without its ``gain_db``: that of the
+    files, and their highest in 10 ms, from ``slack`` seconds before each take to ``slack`` after it."""
+    mean, peak = np.zeros(len(t)), np.zeros(len(t))
+    for take in emission.sounding(scene, src):
+        on = (t >= take.start - slack) & (t <= take.end + slack)
+        mean += take.mean * on
+        peak += take.peak * on
+    auto = emission.automation(scene, src)
+    if auto is not None:
+        g2 = auto.gain_at(t) ** 2
+        mean, peak = mean * g2, peak * g2
+    return mean, peak
 
 
 def _per_chunk(r: np.ndarray, value: np.ndarray, edges_s: np.ndarray, reduce: str) -> np.ndarray:
@@ -111,11 +108,10 @@ def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, i
     estimate = np.zeros((len(sources), len(spans)))
     for i, src in enumerate(sources):
         p = src.params
-        ms_mean, ms_peak, length_s = signals.sample_stats(p["sample"])
-        act = _activity(src, scene, t, length_s / p["pitch"], slack)
+        mean, peak = _emitted(src, scene, t, slack)
         g2 = 10.0 ** (p["gain_db"] / 10.0)
         if not src.spatial:  # reception time = emission time; counts towards its group's total
-            estimate[i] = g2 * ms_mean * _per_chunk(t, act, edges_s, "mean") * lengths
+            estimate[i] = g2 * _per_chunk(t, mean, edges_s, "mean") * lengths
             continue
         rel = scene.src_pos[:, src.track] - lpos
         d = np.linalg.norm(rel, axis=1)
@@ -127,10 +123,9 @@ def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, i
             send_db = (p["reverb_send_db"] or 0.0) + s["reverb_send_db"]
             pw = pw + 10.0 ** ((p["gain_db"] + send_db) / 10.0) * (moving_send * distance_gain(
                 d, p["distance_model"], p["ref_distance"], p["max_distance"], send.room_rolloff) * send.factor(d)) ** 2
-        pw = pw * act
         r = t + d / c
-        bound[i] = ms_peak * _per_chunk(r, pw, edges_s, "max") * lengths
-        estimate[i] = ms_mean * _per_chunk(r, pw, edges_s, "mean") * lengths
+        bound[i] = _per_chunk(r, pw * peak, edges_s, "max") * lengths
+        estimate[i] = _per_chunk(r, pw * mean, edges_s, "mean") * lengths
     return bound, estimate
 
 

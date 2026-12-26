@@ -17,6 +17,7 @@ from soundstage import presets
 from soundstage.blender import emitters, samples, schema, tag, util
 from soundstage.blender.tracks import Shot
 from soundstage.blender.util import log
+from soundstage.console import count
 
 MIX_PROP = "soundstage_mix"
 """Custom property of the sequencer strip that holds the scene's own mix (the Blender extension sets it)."""
@@ -84,6 +85,23 @@ def find_sample(path: str, sound_dir: Path) -> tuple[str | None, str | None]:
         return None, str(e)
 
 
+def find_sounds(source: dict, settings: dict, base: str | None, sound_dir: Path, converted: set[str]) -> list[str]:
+    """Put the files that the engine reads in the place of a source's sample and variants; what is wrong
+    with them. ``converted`` takes note of the files that were converted, so that each is named once."""
+    files, problems = [], []
+    for sample in (source["sample"], *source["variants"]):
+        given = resolve_sample_path(sample, settings["samples_root"], base)
+        file, problem = find_sample(given, sound_dir)
+        if problem is not None:
+            problems.append(problem)
+        elif file != given and given not in converted:
+            converted.add(given)
+            log(f"converted {os.path.basename(given)} to WAV")
+        files.append(file)
+    source["sample"], *source["variants"] = files
+    return problems
+
+
 def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_range: tuple[int, int],
                     scale: float, base: str | None = None) -> tuple[list[dict], list[emitters.Emitter], list[str]]:
     """Validated, resolved sources with their emitters, and warnings; muted ones are left out. Exits listing
@@ -110,12 +128,7 @@ def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_
             source = schema.resolve_source(entry, default_id=f"{em.label}:{index}")
             if source["muted"]:
                 continue
-            given = resolve_sample_path(source["sample"], settings["samples_root"], base)
-            source["sample"], problem = find_sample(given, out / "sounds")
-            if problem is None and source["sample"] != given and given not in converted:
-                converted.add(given)
-                log(f"converted {os.path.basename(given)} to WAV")
-            problems = [] if problem is None else [problem]
+            problems = find_sounds(source, settings, base, out / "sounds", converted)
             if source["id"] in seen:
                 problems.append(f"duplicate id {source['id']!r}")
             if problems:
@@ -203,5 +216,7 @@ def describe(source: dict) -> str:
         f = f if isinstance(f, list) else [f]
         when = f"once at frame {f[0]:g}" if len(f) == 1 else \
             f"at frames {', '.join(f'{x:g}' for x in f[:4])}" + (f" and {len(f) - 4} more" if len(f) > 4 else "")
-    return (f"{source['id']}: {os.path.basename(source['sample'])}, {when}"
-            + ("" if source["spatial"] else ", without a place (bed)"))
+    variants = len(source["variants"])
+    return (f"{source['id']}: {os.path.basename(source['sample'])}"
+            + (f" or one of {count(variants, 'variant')}" if variants else "")
+            + f", {when}" + ("" if source["spatial"] else ", without a place (bed)"))

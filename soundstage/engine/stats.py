@@ -10,7 +10,7 @@ import os
 
 import numpy as np
 
-from soundstage.engine import filters, propagation, signals
+from soundstage.engine import emission, filters, propagation
 from soundstage.engine.control import CONTROL_STEP
 from soundstage.engine.output import Output, Window
 from soundstage.engine.scene import Scene, Source
@@ -27,7 +27,7 @@ def of_sources(scene: Scene, selected: list[Source], active: list[Source], done:
     chunk_s = np.array([(c1 - c0) / window.rate for c0, c1 in window.chunks])
     total_s = (window.end - window.start) / window.rate
     for i, src in enumerate(active):
-        st = stats[src.id] = _entry(src, done.length[i], scene, window)
+        st = stats[src.id] = _entry(src, scene, window)
         if not np.isfinite(out.frame_peak[i]).all():
             non_finite.append(src.id)
         peaks = out.frame_peaks(i)
@@ -54,8 +54,7 @@ def of_sources(scene: Scene, selected: list[Source], active: list[Source], done:
         st |= _hidden(st["_track"], window)
     for src in selected:
         if src.id not in stats:
-            length = signals.sample_stats(src.params["sample"])[2] * window.rate / src.params["pitch"]
-            stats[src.id] = _entry(src, length, scene, window) | {"culled_s": round(total_s, 2), "_silent": True}
+            stats[src.id] = _entry(src, scene, window) | {"culled_s": round(total_s, 2), "_silent": True}
     if non_finite:
         warnings.append(f"non-finite samples came from {', '.join(non_finite)}")
     if before_bake:
@@ -79,30 +78,25 @@ def of_culling(sources: list[dict], active: int, done: Rendered, out: Output, cu
             "skipped_entirely": sum(bool(st.get("_silent")) for st in sources), "rendered_share": share}
 
 
-def _entry(src: Source, length: float, scene: Scene, window: Window) -> dict:
+def _entry(src: Source, scene: Scene, window: Window) -> dict:
     return {
         "id": src.id,
         "group": src.group,
         "sample": os.path.basename(src.params["sample"]),
         "mode": src.params["mode"],
         "spatial": src.spatial,
-        "active_frames": _active_frames(src, length, scene, *window.frames),
+        "active_frames": _active_frames(src, scene, *window.frames),
         "peak_dbfs": None,  # these two: render.measure_sources
         "audible_frames": 0,
         "_frame_peaks": np.zeros(0),
     }
 
 
-def _active_frames(src: Source, length: float, scene: Scene, fa: int, fb: int) -> list[float] | None:
-    """The part of the frames [fa, fb] in which the source plays; ``length`` of its sample in output samples."""
-    p, fps, rate = src.params, scene.fps, scene.sample_rate
-    if p["mode"] == "once":
-        triggers = p["frame"] if isinstance(p["frame"], list) else [p["frame"]]
-        a, b = triggers[0], triggers[-1] + length / rate * fps
-    else:
-        a = p["frame"] if p["frame"] is not None else fa
-        b = p["end_frame"] + p["fade_out"] * fps if p["end_frame"] is not None else fb
-    a, b = max(a, fa), min(b, fb)
+def _active_frames(src: Source, scene: Scene, fa: int, fb: int) -> list[float] | None:
+    """The part of the frames [fa, fb] in which the source plays."""
+    plays = emission.sounding(scene, src)
+    a = max(scene.frame_start + min(x.start for x in plays) * scene.fps, fa)
+    b = min(scene.frame_start + max(x.end for x in plays) * scene.fps, fb)
     return [round(a, 2), round(b, 2)] if a <= b else None
 
 

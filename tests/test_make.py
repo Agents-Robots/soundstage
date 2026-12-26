@@ -97,6 +97,33 @@ def test_make_does_not_write_a_stem_over_a_sound(shot, wav, tmp_path, capsys):
     assert open(sound, "rb").read() == before
 
 
+def test_a_sound_with_variants(shot, wav, hum, tmp_path, capsys):
+    steps = [wav(f"step{i}.wav", 0.2 * np.random.default_rng(i).standard_normal(RATE // 10)) for i in range(3)]
+    sf.write(tmp_path / "step3.aiff", 0.2 * np.random.default_rng(3).standard_normal(RATE // 10), RATE)
+    subprocess.run(["ffmpeg", "-loglevel", "error", "-i", steps[0], str(tmp_path / "step4.m4a")], check=False)
+    more = [*steps[1:], str(tmp_path / "step3.aiff")]
+    if (tmp_path / "step4.m4a").exists():
+        more.append(str(tmp_path / "step4.m4a"))
+    lines = f"""
+o = speaker('Shoe', {steps[0]!r}, sfx_mode='once', sfx_variants={'; '.join(more)!r}, sfx_pitch_jitter=0.05)
+o['sfx_frame'], o['sfx_frame_gain_db'] = [30, 10, 20, 40], [-6.0, 0.0, -3.0, -9.0]
+"""
+    assert main(["make", str(shot(lines))]) == 0
+    said = capsys.readouterr()
+    assert f"step0.wav or one of {len(more)} variants, at frames 10, 20, 30, 40" in said.out and not said.err
+    source = manifest(tmp_path / "shot.wav.soundstage")["sources"][0]
+    assert source["frame"] == [10, 20, 30, 40] and source["frame_gain_db"] == [0, -3, -6, -9]
+    assert len(source["variants"]) == len(more) and all(os.path.isabs(v) for v in source["variants"])
+
+    # a variant that is not there, and one that the mix would be written over
+    assert main(["make", str(shot(lines.replace("step2.wav", "step9.wav"), "missing"))]) == 1
+    assert "step9.wav" in capsys.readouterr().err
+    over = shot(f"speaker('Fan', {hum!r}, sfx_loop=True, sfx_variants='//over.wav')", "over")
+    shutil.copy(hum, tmp_path / "over.wav")
+    assert main(["make", str(over)]) == 1
+    assert "over.wav" in capsys.readouterr().err
+
+
 def test_scripts_that_end_in_sys_exit(shot, hum, tmp_path, capsys):
     blend, script = shot(f"speaker('Fan', {hum!r}, sfx_loop=True)"), tmp_path / "tags.py"
     script.write_text("import sys, bpy\nbpy.data.speakers[0].volume = 0.5\nsys.exit(0)\n")

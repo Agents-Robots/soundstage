@@ -4,25 +4,13 @@ import numpy as np
 import pytest
 from scipy.signal import welch
 
-from soundstage.engine import farfield, render
+from soundstage.engine import render
 from soundstage.engine.scene import load_scene
 
 from conftest import RATE, frequency, rms_db
 
 PLAIN = {"panner": "amplitude", "air_absorption": 0.0, "cull_db": None}
 C, V = 343.0, 34.3
-
-
-@pytest.fixture
-def tiers(monkeypatch):
-    """Force the tiers: ``set(fn)`` with fn(source index, chunk index) -> near."""
-
-    def set_tiers(fn):
-        def assign(energy, groups, spatial, spans, n_chunks, detail):
-            return np.array([[(not sp) or fn(i, c) for c in range(n_chunks)] for i, sp in enumerate(spatial)])
-        monkeypatch.setattr(farfield, "assign_tiers", assign)
-
-    return set_tiers
 
 
 @pytest.fixture

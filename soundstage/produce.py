@@ -96,8 +96,9 @@ def produce(job: Job) -> int:
         mix.check_output(out, scene.sample_rate)
         written = {p.resolve(): p for p in [out, *(mix.stem_path(out, g) for g in stem_names(scene) if job.stems)]}
         for src in scene.sources:
-            if p := written.get(Path(src.params["sample"]).resolve()):
-                raise ValueError(f"{p} is the sound of {src.id}: name another output with -o")
+            for sound in (src.params["sample"], *src.params["variants"]):
+                if p := written.get(Path(sound).resolve()):
+                    raise ValueError(f"{p} is the sound of {src.id}: name another output with -o")
         plot = plot_module() if job.plot else None
     except (SceneError, ValueError) as e:
         show("error", str(e))

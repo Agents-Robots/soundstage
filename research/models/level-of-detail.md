@@ -66,10 +66,10 @@ faster, and the render within 0.03 dB of the one from a bake with every path.
 
 **Crossfade between tiers.** Both tiers render the first 100 ms of a chunk where a source changes
 tier, crossfaded with `a² + b² + 2ρab = 1` (the law of the loop seam, E02). The correlation ρ of the
-two renders is known from the source: at pitch 1 both read the same loop cycle at the same phase
-(ρ = 1 with the amplitude panner; 0.5 with the hybrid panner, whose ITD and head shadow decorrelate
-the highs), otherwise the far field's shared unpitched cycle starts at another point than the full
-chain's resampled one (ρ = 0).
+two renders is known from the source. A one-shot starts at the same moment in both, at any pitch, and
+a loop at pitch 1 reads the same cycle at the same phase: ρ = 1 with the amplitude panner, 0.5 with
+the hybrid panner, whose ITD and head shadow decorrelate the highs. For a loop at another pitch the
+far field's shared unpitched cycle starts at another point than the full chain's resampled one: ρ = 0.
 
 ## Choices
 
