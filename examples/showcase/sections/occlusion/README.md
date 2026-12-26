@@ -71,7 +71,7 @@ its start is heard as moving at 400 m/s for a frame.
 | `occlusion.<pass>.bed` | `town_bed.wav` | busker passes only: `spatial=False`, `gain_db=-24`, ends with the busker |
 
 The `_off` passes carry the same entries with `occlusion=False`. The section gain is +9 dB: the
-reference pass `busker` has −18.5 LUFS, the section's true peak is −3.5 dBTP (`busker_off`).
+reference pass `busker` has −19.0 LUFS, the section's true peak is −3.4 dBTP (`busker_off`).
 
 ## Picture aids
 
@@ -102,16 +102,19 @@ reference pass `busker` has −18.5 LUFS, the section's true peak is −3.5 dBTP
 Probes: pink noise on the motorbike's engine and at the accordion, tagged like the sources
 (`occlusion.probe.<pass>.noise`, `loop_phase=0`). Levels of the default pass relative to the `_off`
 pass at the same time, in octave bands, which removes distance, air and direction. For the busker,
-the direct sound is the probe's own group stem; the reverberation is the `reverb` stem.
+the direct sound is the probe's own group stem; the reverberation is the `reverb` stem. Behind a house the expected level
+is computed from the houses' measures (`section.py`): how much longer the ways over the roof and past the sides are than
+the line of sight, ISO 9613-2 for each, −25 dB scattered into the shadow and what the house lets through
+(`kit/hearing.py`).
 
 | What | Expected | Measured |
 |---|---|---|
-| `bike`: behind each house (heard at 0.99, 3.39, 5.95 s; the fourth at 7.90 s, during the fade-out, which both passes share) | −12.1 dB at 250 Hz, −13.6 dB at 1 kHz, −21.1 dB at 4 kHz, ± 1.5 dB | −11.9 to −12.2, −13.2 to −13.7, −19.7 to −20.8 dB (the fourth house the least) |
+| `bike`: behind each house (heard at 0.99, 3.39, 5.95 s; the fourth at 7.90 s, during the fade-out, which both passes share) | at 250 Hz −14.5, −15.3, −15.3 and −11.2 dB; at 1 kHz −19.2, −19.8, −19.8 and −16.0 dB; at 4 kHz −22.7, −23.1, −23.1 and −20.5 dB, ± 2 dB (the filter leaves the formula by up to 1.5 dB) | −12.8, −13.5, −14.1, −9.3 dB; −20.0, −20.6, −20.8, −15.8 dB; −22.7, −22.9, −23.1, −18.5 dB |
 | `bike`: highest level in each opening | 0 dB ± 1 dB at 1 kHz and 4 kHz in all three; at 250 Hz 0 dB ± 1 dB in the middle gap and at least −3 dB in the outer two | −0.07 to −0.01 dB in all bands |
 | `bike`: baked visibility | 0 behind the houses' middles and 1 in the gaps' middles, all bands; three openings; 1 kHz passes 0.5 within 0.3 s of the line of sight heard | as expected; within 0.03 s |
-| `bike`: an edge at 4 kHz, −3 to −15 dB | faster falling than rising (followers of 60 ms and 150 ms) | 135 ms falling, 165 ms rising |
+| `bike`: an edge at 4 kHz, −3 to −15 dB | faster falling than rising (followers of 60 ms and 150 ms) | 180 ms falling, 188 ms rising |
 | `bike_off`: probe level | the distance law (−14.8 dB at the closest point relative to 10 m), 200 Hz to 1 kHz, within ± 0.5 dB, no step above 0.3 dB | ± 0.12 dB, steps 0.19 dB |
-| `busker`: first 2 s | fully hidden: the values above, ± 1.5 dB | −12.3, −13.8, −21.3 dB |
+| `busker`: first 2 s | fully hidden, the way around the corner: −15.0, −18.5, −23.0 dB in the window furthest from it, ± 2 dB | −13.1, −19.7, −22.5 dB |
 | `busker`: from 6.5 s to the end of the tune | 0 dB ± 0.5 dB | 0.00 dB |
 | `busker`: visibility at 1 kHz passes 0.5 | 4.2 s into the pass, ± 0.4 s | 4.15 s |
 | `busker` and `busker_off`: the `reverb` stem (probe and accordion) | equal within 0.5 dB throughout | 0.00 dB |

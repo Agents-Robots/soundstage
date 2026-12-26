@@ -1,6 +1,7 @@
 """Visibility bake (FR-25) in Blender scenes (marker ``blender``)."""
 
 import json
+import math
 import subprocess
 from pathlib import Path
 
@@ -35,12 +36,19 @@ def box(name, loc, size):
     o.scale = size
     return o
 
+def linear(o):
+    data = o.animation_data
+    for curve in data.action.layers[0].strips[0].channelbag(data.action_slot).fcurves:
+        for key in curve.keyframe_points:
+            key.interpolation = "LINEAR"
+
 def emitter(name, keys):
     e = bpy.data.objects.new(name, None)
     s.collection.objects.link(e)
     for f, loc in keys:
         e.location = loc
         e.keyframe_insert("location", frame=f)
+    linear(e)
     tag.add_sound(e, {sample!r})
     return e
 
@@ -81,7 +89,6 @@ emitter("Src", [(1, (-20, 20, 0)), (60, (0, 20, 0))])
 def test_visibility_follows_the_emitted_sound(tmp_path, sine):
     _, vis = bake(tmp_path, """
 s.frame_end, s.render.fps = 120, 30
-bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 box("Wall", (0, 10, 0), (10, 1, 6))
 emitter("Far", [(1, (-400, 343, 0)), (121, (0, 343, 0))])
 """, sine)
@@ -128,9 +135,47 @@ emitter("Src", [(1, (0, 20, 0)), (60, (0, 20, 0))])
         assert main(args + [a for s in sets for a in ("--set", s)]) == 0
         audio, _ = sf.read(wav)
         level[name] = rms_db(audio[RATE // 2: RATE])
-    # 1 kHz behind the wall: -12 dB broadband (250 Hz band) and the one-pole from the upper bands
-    # (cutoff 1528 Hz): -12.12 - 1.54 = -13.66 dB; the "open" transmission is flat within 0.01 dB
-    assert level["occluded"] - level["open"] == pytest.approx(-13.67, abs=0.3)
+    ways = np.load(tmp_path / "bake" / "scene.npz")["src_detour"][:, 0]
+    over, side = 2 * math.hypot(9.5, 3) + 1 - 20, 2 * math.hypot(9.5, 5) + 1 - 20
+    np.testing.assert_allclose(ways[0], [over, side, side, np.inf], rtol=0.02)
+    # 1 kHz behind the wall: over it and round both sides, scattered, and through it at -30 dB; open: all passes.
+    # The filter meets the model at 62.5, 500 and 4000 Hz and lies up to 1.5 dB beside it in between
+    power = sum(1 / (3 + 40 * way * 1000 / 343) for way in (over, side, side)) + 10 ** -2.5 + 1e-3 / (1 + (1 / 1.5) ** 2)
+    assert level["occluded"] - level["open"] == pytest.approx(10 * math.log10(power), abs=1.5)
+
+
+def test_ways_around_are_baked_where_the_line_of_sight_is_closed(tmp_path, sine):
+    bake(tmp_path, """
+tag.set_scene_settings(s, cull_db=None, detail_voices=None)
+box("Wall", (0, 10, 0), (10, 1, 6))
+emitter("Src", [(1, (-20, 20, 0)), (60, (0, 20, 0))])
+for name, at, size in (("Low", (0, -30, -2.1), (10, 10, 0.2)), ("High", (0, -30, 2.1), (10, 10, 0.2)),
+                       ("West", (-5, -30, 0), (0.2, 10, 4.4)), ("East", (5, -30, 0), (0.2, 10, 4.4)),
+                       ("South", (0, -35, 0), (10, 0.2, 4.4)), ("North", (0, -25, 0), (10, 0.2, 4.4))):
+    box(name, at, size)
+emitter("Indoors", [(1, (0, -30, 0)), (60, (0, -30, 0))])
+""", sine)
+    manifest = json.loads((tmp_path / "bake" / "scene.json").read_text())
+    arrays = np.load(tmp_path / "bake" / "scene.npz")
+    track = {source["id"]: source["track"] for source in manifest["sources"]}
+    v, ways = (arrays[key][:, track["Src:0"]] for key in ("src_visibility", "src_detour"))
+    assert ways.dtype == np.float32 and ways.shape == (len(v), 4)
+    open_ = (ways == 0.0).all(axis=1)
+    assert open_[0] and not open_[-1] and np.all(open_ | (ways > 0.0).all(axis=1))
+    assert np.all(v[open_] >= 0.2) and np.isfinite(ways[~open_][:, :3]).all()
+    left = ways[~open_, 1]  # the source goes on behind the wall, away from its left edge
+    assert left[0] < 0.2 and np.all(np.diff(left) > 0.0)
+    assert np.isinf(arrays["src_detour"][:, track["Indoors:0"]]).all()  # a closed room
+
+
+def test_a_source_sunk_into_flat_ground_is_not_shut_in(tmp_path, sine):
+    _, vis = bake(tmp_path, """
+cam.location = (0, 0, 1.7)
+bpy.ops.mesh.primitive_plane_add(size=400, location=(0, 0, 0))
+emitter("Sunk", [(1, (-5, 20, -0.03)), (60, (-5, 20, -0.03))])
+emitter("Cellar", [(1, (5, 20, -2)), (60, (5, 20, -2))])
+""", sine)
+    assert vis["Sunk:0"].min() == 1.0 and vis["Cellar:0"].max() == 0.0
 
 
 def test_moving_collection_instance_occludes(tmp_path, sine):
@@ -242,11 +287,11 @@ emitter("BehindBarrier", [(1, (40, 60, 3.4)), (60, (40, 60, 3.4))])
 
 def test_fast_vehicle_is_not_occluded_by_its_own_body(tmp_path, sine):
     _, vis = bake(tmp_path, """
-bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 car = box("Car", (0, 0, 0), (4.5, 2, 1.5))
 for f, x in ((1, -60.0), (60, 60.0)):  # 60 m/s past the camera, 15 m in front
     car.location = (x, 15, 0)
     car.keyframe_insert("location", frame=f)
+linear(car)
 tag.add_sound(car, {sample!r})
 """.replace("{sample!r}", repr(sine)), sine)
     assert vis["Car:0"].min() == 1.0
@@ -301,13 +346,13 @@ emitter("BehindText", [(1, (0, 40, 0)), (60, (0, 40, 0))])
 def test_the_cameras_vehicle_does_not_occlude(tmp_path, sine, unit_m):
     # the same scene in metres and in Blender units of 100 m (scale_length): sizes compare in metres
     manifest, vis = bake(tmp_path, f"""
-bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 s.unit_settings.scale_length = {unit_m}
 u = 1 / {unit_m}
 car = box("CameraCar", (0, 0, 0), (2 * u, 5 * u, 1 * u))
 for f, y in ((1, 0.0), (60, 60.0)):
     car.location = (0, y * u, 0)
     car.keyframe_insert("location", frame=f)
+linear(car)
 cam.parent = car
 cam.location = (0, 0, 1.5 * u)  # on the roof, outside the car's box
 cam.rotation_euler = (0, 0, 0)  # looking down

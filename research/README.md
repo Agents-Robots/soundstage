@@ -36,7 +36,7 @@ flowchart LR
 | [Loops and one-shots](models/loops-and-one-shots.md) | Dry signal, loop seams, voices |
 | [Contacts](models/contacts.md) | When a body lands, how fast, and how loud that is |
 | [Starter sounds](models/starter-sounds.md) | The sounds that come with SoundStage, computed from the physics of their sources |
-| [Occlusion](models/occlusion.md) | Fresnel-zone visibility, occluders, transmission filter, obstruction vs occlusion |
+| [Occlusion](models/occlusion.md) | Fresnel-zone visibility, the ways around an obstacle and what they cost, occluders, transmission, obstruction vs occlusion |
 | [Ground reflection](models/ground-reflection.md) | Interference with the sound off the ground, by what the ground is made of; how the bake finds it |
 | [Reverb](models/reverb.md) | EFX presets, synthetic impulse responses, the send and its distance law |
 | [Mixing and loudness](models/mixing-and-loudness.md) | Stems, loudness and true peak, normalization, limiter, report |
@@ -60,7 +60,7 @@ flowchart LR
 | [E10](experiments/E10-performance.md) | Render performance | 50 sources × 5 min in 42 s, 63 s with occlusion, reverb and stems (target 300 s) |
 | [E11](experiments/E11-blender-raycast.md) | Ray casting in Blender (Phase 3) | Box BVH 5 µs per ray against 0.3–6 ms for `scene.ray_cast` (44 ms on a 24 000-object city); triangle BVH out of memory |
 | [E12](experiments/E12-reverb.md) | Synthetic EFX reverb | Decay per octave band within 0.8 % (median) of the curve over all 113 presets; DRR −6.02 dB per doubling |
-| [E13](experiments/E13-occlusion.md) | Occlusion response | Hidden: −12.1 dB and the transmission low-pass within 0.15 dB; attack/release 136/330 ms; low band bends around an edge |
+| [E13](experiments/E13-occlusion.md) | Occlusion response (from the visibility alone) | Hidden: −12.1 dB and the transmission low-pass within 0.15 dB; attack/release 136/330 ms; low band bends around an edge |
 | [E14](experiments/E14-loudness-and-limiter.md) | Loudness report and limiter | LUFS, LRA and true peak equal to ffmpeg's meter; limiter holds −1 dBTP (−0.99 ideal) |
 | [E15](experiments/E15-option-costs.md) | Execution time per option and source count | Render ≈ 3.7 s + 190 ms per source, bake ≈ 7.3 s + 380 ms (60 s shot); `doppler_factor` ≠ 1 2.5×, `occlusion_rate` linear in the per-source bake cost, `frame_set` 35 ms at 16 000 objects |
 | [E16](experiments/E16-culling.md) | Culling against budget and source count | Default −40 dB: render 4–9 % and bake 3–6 % faster, error of the shot 4–10 dB below the budget; −20 dB: 1.3–1.7×; `doppler_factor` 0.5: 1.9–2.0×. Distant sources that fill an area carry a similar power share per octave of distance, so few can be skipped; memory (27 MB per source) is not reduced |
@@ -74,6 +74,7 @@ flowchart LR
 | [E24](experiments/E24-starter-sounds.md) | The starter sounds against their models and recordings | Plate modes 24 of 24 within published bounds; loops without a seam; octave levels of steps, ball and engine 0.8 to 2.8 dB from the mean of CC0 recordings, which differ by 2.0 to 3.3 dB among themselves |
 | [E25](experiments/E25-reverb-balance.md) | Direct sound against reverberation: the send, and the presets against measured places | The send of the first engine made the balance depend on `ref_distance` (26 dB between 1 and 30 m), now it depends on the distance alone; against 270 recorded places the presets are 4.5 dB too wet indoors and 13.5 dB in the open air, where the engine takes 2.5 times their critical distance; mixes chosen by ear have 10 dB less reverb than their places, and so has the engine's |
 | [E26](experiments/E26-ground-reflection.md) | The ground's reflection: formula, filter, level and cost | Within 0.4 dB of the exact interference over real grounds up to 8 kHz; over grass the first dip lies at 600 Hz where a delayed copy would put it at 2 kHz; the A-weighted level changes by −1 to +2.5 dB, single bands by +6 to −27 dB; half as much render time again |
+| [E27](experiments/E27-behind-obstacles.md) | What comes around an obstacle: the ways, their attenuation, what they cost | Behind a house −18 dB at 500 Hz and −23 dB at 4 kHz in the middle, −9.5 and −17 dB just behind its corner, where every hidden source had −12.6 and −21; 5 to 9 dB (rms) from Fresnel's integrals behind a rising wall, 7 to 13 before; the rays find the shortest way around up to four houses within 1 dB in 95 % of all places; 1 ms per hidden source and sample |
 
 ## Conventions
 
@@ -84,7 +85,7 @@ flowchart LR
 - **Experiments are reproducible**: every number in an experiment page comes from a script in
   [experiments/scripts/](experiments/scripts/), run from the repository root in the venv
   (`.venv/bin/python research/experiments/scripts/eNN_*.py`); scripts print the tables and write
-  figures to [figures/](figures/). E01, E09, E11, E13, E15, E16, E18, E23 and one part of E26 need Blender on `PATH` (E19 and E20 need E18's scenes), E14 needs ffmpeg,
+  figures to [figures/](figures/). E01, E09, E11, E13, E15, E16, E18, E23, E27 and one part of E26 need Blender on `PATH` (E19 and E20 need E18's scenes), E14 needs ffmpeg,
   one part of E24 the recordings that `examples/showcase/sounds/fetch.py` gets, and E25 downloads its impulse responses.
 - **Corrections stay visible**: when a measurement turns out wrong, the page says what was wrong and
   shows the corrected result, instead of silently replacing it.

@@ -19,8 +19,11 @@ beams, holograms), text objects and objects that travel with the listener (the c
 not occlude. Static boxes go into one BVH tree; moving ones into a small tree
 rebuilt per sample. A moving instance whose matrix relative to its instancer is the same at every
 snapshot (a part of a keyed collection-instance empty) is moved by its instancer's matrix; only the
-others are looked up in the depsgraph's instances, a walk over every instance of the scene. A box that contains the listener or the source (an engine inside its car, a
-camera inside a cockpit) does not occlude that source's paths.
+others are looked up in the depsgraph's instances, a walk over every instance of the scene. A box that
+contains the listener or the source (an engine inside its car, a camera inside a cockpit) does not
+occlude that source's paths, nor does a flat ground that the source has sunk into by a few centimetres.
+
+Behind an obstacle the level comes from the ways around it (detours.py), whose rays are cast here too.
 
 Runs inside Blender (bpy, mathutils, Blender's numpy).
 """
@@ -50,6 +53,7 @@ HISTORY = 128  # moving-occluder samples kept for their retarded positions (12.8
 MAX_RECAST = 16  # rays continued past reflecting occluders
 SPLIT_FILL = 0.5  # a mesh is split into its parts when its largest part fills less of its box
 BY_INSTANCER = True  # moving instances rigid with their instancer: by its matrix (False: depsgraph walk, tests)
+SUNKEN_M = 0.05  # m: a flat ground reaches this far down (and up) for what stands on it and sinks in a little
 CARRIED_MIN_M = 2.0  # m: least size a carried object may sway relative to the listener, and must travel beyond
 
 
@@ -237,6 +241,7 @@ class Occluders:
                 tris.append(None)
         self.static_keys = static  # occluder index -> (instancer, persistent id, object name, island)
         self.tree, self.static_owner = _tree(boxes, verts, tris)
+        self.sunken = SUNKEN_M / scale
         self.static_all = _box_arrays(boxes)  # every static occluder's box: containment and reflector tests
         self.static_solid = np.array([v is None for v in verts])  # occluders represented by their box
         self.moving_order = sorted(moving, key=lambda k: (k[0] or "", k[1], k[2], k[3]))  # plain objects: no instancer
@@ -322,39 +327,49 @@ class Occluders:
 
     def blocked(self, a: np.ndarray, b: np.ndarray, listener: np.ndarray | None = None,
                 sources: np.ndarray | None = None, by: list | None = None) -> np.ndarray:
-        """Segments a -> b (R, 3) that hit an occluder. With the path's ``listener`` and ``sources``
-        (R, 3), an occluder does not block a path when its box contains the listener or the source
-        (the emitter's own body, the camera's cockpit, a box too coarse to tell), or when it lies
-        beyond both (a ground under both, a wall behind both: it reflects); the ray goes on past it.
-        ``by`` (a list of R entries) receives the name of the object that blocks each segment."""
-        hit = np.zeros(len(a), dtype=bool)
+        """Segments a -> b (R, 3) that hit an occluder (see ``hits``)."""
+        return np.isfinite(self.hits(a, b, listener, sources, by))
+
+    def hits(self, a: np.ndarray, b: np.ndarray, listener: np.ndarray | None = None, sources: np.ndarray | None = None,
+             by: list | None = None, around: bool = False) -> np.ndarray:
+        """How far from a the segments a -> b (R, 3) hit an occluder, infinite where they do not. With the
+        path's ``listener`` and ``sources`` (R, 3), an occluder does not block a path when its box contains
+        the listener or the source (the emitter's own body, the camera's cockpit, a box too coarse to
+        tell), or when it lies beyond both (a ground under both, a wall behind both: it reflects); the ray
+        goes on past it. ``by`` (a list of R entries) receives the name of the object that blocks each
+        segment. With ``around``, for ways that leave the line of sight, what lies beyond both blocks them
+        too, and the distance is that of the nearest occluder rather than of any."""
+        hit = np.full(len(a), np.inf)
+        start, along = a.tolist(), (b - a).tolist()  # lists: a Vector from an array takes longer than its ray
+        source = [tuple(s) for s in sources.tolist()] if sources is not None else None
         for tree, owner, boxes, solid, keys in (
                 (self.tree, self.static_owner, self.static_all, self.static_solid, self.static_keys),
                 (self.moving_tree, self.moving_owner, self.moving_boxes, None, self.moving_keys)):
             if tree is None:
                 continue
             passes: dict = {}
-            for i in np.nonzero(~hit)[0]:
-                d = Vector(b[i] - a[i])
-                length = d.length * 0.999
+            for i in range(len(a)) if around else np.nonzero(np.isinf(hit))[0]:
+                d = Vector(along[i])
+                length = min(d.length * 0.999, hit[i])
                 if length <= 1e-6:
                     continue
-                direction, origin, gone = d.normalized(), Vector(a[i]), 0.0
+                direction, origin, gone = d.normalized(), Vector(start[i]), 0.0
                 for _ in range(MAX_RECAST):
                     loc, _, face, dist = tree.ray_cast(origin, direction, length - gone)
                     if loc is None:
                         break
                     if listener is None:
-                        hit[i] = True
+                        hit[i] = gone + dist
                         break
                     j = int(owner[face])
-                    key = (j, sources[i].tobytes())
+                    key = (j, source[i])
                     if key not in passes:
                         boxed = solid is None or bool(solid[j])  # its box stands for it (not "mesh")
-                        passes[key] = (boxed and (_inside(boxes, j, listener[i]) or _inside(boxes, j, sources[i]))
-                                       or _reflector(boxes, j, listener[i], sources[i]))
+                        passes[key] = (boxed and (_inside(boxes, j, listener[i], self.sunken)
+                                                  or _inside(boxes, j, sources[i], self.sunken))
+                                       or (not around and _reflector(boxes, j, listener[i], sources[i])))
                     if not passes[key]:
-                        hit[i] = True
+                        hit[i] = gone + dist
                         if by is not None:
                             by[i] = _label(keys[j])
                         break
@@ -482,8 +497,14 @@ def _box_arrays(boxes: list) -> dict | None:
     return {"c": c, "u": u, "h": h}
 
 
-def _inside(boxes: dict, j: int, point: np.ndarray) -> bool:
-    return bool(np.all(np.abs(boxes["u"][j] @ (point - boxes["c"][j])) <= boxes["h"][j]))
+def _inside(boxes: dict, j: int, point: np.ndarray, least: float) -> bool:
+    """Whether box j holds the point; upwards and downwards it reaches at least ``least`` from its middle.
+    In plain floats: asked once or more per ray, and ten times as fast as numpy with three numbers."""
+    x, y, z = (point - boxes["c"][j]).tolist()
+    for (ux, uy, uz), half in zip(boxes["u"][j].tolist(), boxes["h"][j].tolist()):
+        if abs(ux * x + uy * y + uz * z) > max(half, least * abs(uz)):
+            return False
+    return True
 
 
 def fresnel_points(listener: np.ndarray, source: np.ndarray, scale: float, min_radius_m: float,
@@ -559,10 +580,11 @@ def direct_visibility(occluders: Occluders, listener: np.ndarray, sources: np.nd
     return np.repeat(open_.astype(np.float64)[:, None], len(BANDS_HZ), axis=1)
 
 
-def visibility(occluders: Occluders, listener: np.ndarray, sources: np.ndarray, radii_m: list[float],
-               scale: float, speed_of_sound: float = SPEED_OF_SOUND, blockers: list | None = None) -> np.ndarray:
-    """Visibility (S, bands) of sources (S, 3) from the listener (3,), positions in Blender units.
-    ``blockers`` (a list of S Counters) counts, per source, the blocked paths by object name."""
+def visibility(occluders: Occluders, listener: np.ndarray, sources: np.ndarray, radii_m: list[float], scale: float,
+               speed_of_sound: float = SPEED_OF_SOUND, blockers: list | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """Visibility (S, bands) of sources (S, 3) from the listener (3,), positions in Blender units, and whose
+    direct path is closed (S,). ``blockers`` (a list of S Counters) counts, per source, the blocked paths by
+    object name."""
     n_pts = 1 + len(BANDS_HZ) * POINTS_PER_BAND
     pts = np.concatenate([fresnel_points(listener, s, scale, r, speed_of_sound)
                           for s, r in zip(sources, radii_m)])  # (S*n, 3)
@@ -587,4 +609,4 @@ def visibility(occluders: Occluders, listener: np.ndarray, sources: np.ndarray, 
     for b in range(len(BANDS_HZ)):
         cols = [0] + list(range(1 + b * POINTS_PER_BAND, 1 + (b + 1) * POINTS_PER_BAND))
         out[:, b] = open_[:, cols].mean(axis=1)
-    return out
+    return out, ~open_[:, 0]

@@ -33,8 +33,9 @@ def _occlusion_scene(make_scene, sample, vis_value, settings=None, **source):
 
 def test_fully_occluded_source_drops_by_the_transmission_and_is_low_passed(make_scene, wav):
     noise = wav("noise.wav", np.random.default_rng(4).standard_normal(RATE * 2) * 0.1)
-    out = render.render(_occlusion_scene(make_scene, noise, 0.0, loop_phase=0.0)).audio[:, 0]
-    ref = render.render(_occlusion_scene(make_scene, noise, 1.0, loop_phase=0.0)).audio[:, 0]
+    settings = {"occlusion_gain_db": -12.0}
+    out = render.render(_occlusion_scene(make_scene, noise, 0.0, settings, loop_phase=0.0)).audio[:, 0]
+    ref = render.render(_occlusion_scene(make_scene, noise, 1.0, settings, loop_phase=0.0)).audio[:, 0]
     late = slice(int(2.0 * RATE), int(3.0 * RATE))
     h = _band_db(ref[late], out[late], np.array([200.0, 1500.0, 6000.0]))
     assert h[0] == pytest.approx(-12.0, abs=0.3)  # occlusion_gain_db

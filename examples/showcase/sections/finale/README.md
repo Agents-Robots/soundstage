@@ -133,9 +133,9 @@ values are computed from the baked positions and visibility. Measured values fro
 | Bell onsets | click on the strike frames | strikes 1 to 3 from the drone 1.158 s late (397 m), the fourth from the square 0.276 s (95 m), ± 1 ms | within 0.08 ms |
 | Bell level | the same, both channels' power | the fourth strike above the third, 250 Hz to 1 kHz: distance law and the engine's air absorption, 12.6 dB ± 1 | 12.0 dB |
 | Ambulance pitch | 1 kHz sine on the light bar | from the geometry: 1057 Hz at 9.3 s, 950 Hz at 18.8 s, ± 0.5 %; through 1000 Hz at 14.22 s ± 0.03 | 1056.9, 950.3 Hz; 14.20 s |
-| Ambulance behind the houses | pink noise, with and without `occlusion` (direct sound) | every steady 0.3 s window of the street shot against the baked visibility, ± 1.5 dB; hidden −12.1 / −13.6 / −21.1 dB at 250 Hz / 1 kHz / 4 kHz | max error 0.44 dB; hidden −12.2 / −13.7 / −20.9 dB |
+| Ambulance behind the houses | pink noise, with and without `occlusion` (direct sound) | every steady 0.3 s window of the street shot against the baked visibility, ± 1.5 dB; hidden, by ISO 9613-2 for the ways around the houses: −18.2 / −21.8 / −24.0 dB at 250 Hz / 1 kHz / 4 kHz, ± 2 dB | max error 0.24 dB; hidden −16.9 / −22.5 / −24.0 dB |
 | Ambulance's line of sight | baked visibility | in the open from 12.69 to 16.31 s (emission), the lane seen through the square's south side, ± 0.25 s | 12.90 to 16.30 s |
-| Busker in `corner` | pink noise, with and without `occlusion` | against the baked visibility at 21 s (−8.4 / −12.0 / −22.1 dB: the 250 Hz band bends round the corner) and 30.5 s (−1.5 dB in all bands), ± 1.5 dB | −8.4 / −11.9 / −21.6; −1.5 dB |
+| Busker in `corner` | pink noise, with and without `occlusion` | against the baked visibility at 21 s (−5.0 / −7.3 / −9.7 dB: the way round the corner is only a little longer) and 30.5 s (−1.5 / −0.4 / 0.0 dB), ± 1.5 dB | −5.0 / −7.3 / −9.7; −1.6 / −0.4 / 0.0 dB |
 | Busker in sight | baked visibility, 4 kHz band | half visible when the line from the camera passes the corner: 26.0 s ± 0.5 | 26.2 s |
 | Busker's reverb | the same, `reverb` stem | unchanged by the occlusion (`obstruction`), ± 0.5 dB | 0.00 dB |
 | Train horn in `crossing` | 1 kHz sine at the train's front | from the geometry: 1095.7 Hz at 31.3 s, 919.9 Hz at 40.7 s, ± 0.5 % | 1095.8, 919.8 Hz |
@@ -145,16 +145,16 @@ values are computed from the baked positions and visibility. Measured values fro
 | Scooter behind the camera | pink noise, against a render with the rear cue off | at 54.01 s (rho 0.98), third octaves: −2.08 dB at 1 kHz, −9.20 dB at 12 kHz (the rear low-pass at the engine's oversampled rate), ± 0.7 dB | −2.08, −9.20 dB |
 | Firework bursts | click on the flash frames | onsets at distance / c: 0.79 s (270 m) to 1.11 s (380 m), ± 1 ms; baked visibility at least 0.99 | all within 1 ms; 1.000 |
 | Stems | | the eight groups of R8 | all eight |
-| Loudness and peak | | −18 LUFS ± 2, at most −1 dBTP; first and last 0.2 s of the pass below −60 dBFS | −19.4 LUFS, −1.0 dBTP; silent |
+| Loudness and peak | | −18 LUFS ± 2, at most −1 dBTP; first and last 0.2 s of the pass below −60 dBFS | −18.8 LUFS, −1.0 dBTP; silent |
 | What the scene took (R10) | | 31 sources in the bake; render time under 15 s | 31; 13 calls in 21 lines; 5.2 s |
 
 ## Limits
 
 One reverb for the whole pass: the drone, the square and the train's cab share `city_streets`.
 Engines keep one speed: the ambulance and the train neither brake nor accelerate. The cab does
-not muffle the outside (an object travelling with the camera does not occlude). Occlusion is graded
-by the Fresnel zone: the busker around the corner is never fully hidden at 250 Hz, and he clears
-gradually over the last 5 s of the walk.
+not muffle the outside (an object travelling with the camera does not occlude). Occlusion is graded:
+the busker around the corner is 5 dB down at 250 Hz and 10 dB at 4 kHz, and he clears gradually over
+the last 5 s of the walk.
 
 ## Needs ears
 

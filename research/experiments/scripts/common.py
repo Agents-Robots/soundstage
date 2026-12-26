@@ -52,7 +52,8 @@ def listener_at(positions: np.ndarray) -> np.ndarray:
 def scene(sources: list[dict], positions, *, frame_end: int = 60, fps: int = 30, listener=None, cuts=(),
           settings: dict | None = None, directory: Path | None = None, visibility=None, frame=None, ground=None):
     """A loaded synthetic scene; ``positions`` (S, 3) static or (N, S, 3) per baked frame;
-    ``visibility`` is (frames (M,), values (M, S, bands 250/1000/4000 Hz)) for occlusion; ``frame``
+    ``visibility`` is (frames (M,), values (M, S, bands 250/1000/4000 Hz)) for occlusion, with a third entry
+    (M, S, 4) for the detours around the obstacles in metres; ``frame``
     the listener's frame edges (x / -z of left and right), constant (2,) or per baked frame (N, 2);
     ``ground`` is the plane below every source: (nx, ny, nz, height in m, flow resistivity in kPa s/m^2)."""
     directory = directory or Path(tempfile.mkdtemp(dir=SCRATCH.name))
@@ -70,6 +71,8 @@ def scene(sources: list[dict], positions, *, frame_end: int = 60, fps: int = 30,
     if visibility is not None:
         arrays["vis_frames"] = np.asarray(visibility[0], dtype=np.float64)
         arrays["src_visibility"] = np.asarray(visibility[1], dtype=np.float32)
+        if len(visibility) == 3:
+            arrays["src_detour"] = np.asarray(visibility[2], dtype=np.float32)
         manifest["occlusion"] = {"bands_hz": [250.0, 1000.0, 4000.0]}
     if ground is not None:
         arrays["ground_frames"] = frames

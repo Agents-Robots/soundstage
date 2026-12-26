@@ -46,7 +46,7 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `doppler` | float | 1.0 | Multiplies the scene's `doppler_factor` for this source. 0 for a recording of a real pass, whose pitch and level change already. |
 | `air_absorption` | float | 1.0 | Multiplies the scene's `air_absorption`. |
 | `sync_to_picture` | bool | false | One-shots: remove the propagation delay at the trigger, so the onset lands on `frame`. Doppler during playback stays. |
-| `occlusion` | bool | true | Bake visibility for this source and apply occlusion ([model](../../research/models/occlusion.md)). |
+| `occlusion` | bool | true | Bake visibility for this source and the ways around what hides it, and apply occlusion ([model](../../research/models/occlusion.md)). |
 | `occlusion_radius` | float m | 0.25 | Size of the source: the smallest radius of the visibility points around the path (soft edges for large sources). |
 | `occlusion_mode` | `"obstruction"` \| `"occlusion"` | `"obstruction"` | `obstruction`: only the direct sound is occluded, the reverb send stays (a car behind a pillar, same space). `occlusion`: the send is occluded too (behind a closed door, another space). |
 | `ground_reflection` | bool | true | The sound also arrives by way of the [ground](#ground), where there is one. false for a recording from the open that contains it. |
@@ -161,8 +161,8 @@ A dict on the scene. Missing keys take the default. Command-line `--set key=valu
 | `pad_seconds` | 3.0 | Padding before and after the shot (covers ~1 km of propagation; less for a source that approaches fast, because it was farther away when it made the sound; the bake warns and names the padding that is enough) (bake). |
 | `listener` | null | Object name to use instead of the active camera (bake). |
 | `quality` | `"standard"` | Fractional-delay interpolation: `standard` (2× oversampled, 6-point polynomial) or `high` (anti-aliased windowed sinc at the output rate: band-limits extreme Doppler; slightly slower below about 30 sources, 20–25 % faster above, [E15](../../research/experiments/E15-option-costs.md)). |
-| `occlusion_gain_db` | −12.0 | Transmission through an occluder: gain of a fully occluded source at low frequencies. |
-| `occlusion_cutoff_hz` | 1500 | Transmission low-pass: a fully occluded source is a further −3 dB here. |
+| `occlusion_gain_db` | −30.0 | Transmission: what passes *through* an obstacle at low frequencies. What comes around it adds to this ([model](../../research/models/occlusion.md)); −12 stands for thin walls and open windows. |
+| `occlusion_cutoff_hz` | 1500 | Transmission low-pass: at this frequency a further 3 dB less passes through. |
 | `occlusion_rate` | 10.0 | Visibility samples per second in the bake; 0 = no visibility (bake). |
 | `occluder_min_size` | 2.0 m | Objects whose bounding-box diagonal is smaller do not occlude (bake). |
 | `ground` | null | What the ground is made of: `snow`, `moss`, `soil`, `grass`, `gravel`, `dirt`, `asphalt`, `concrete`, `water`, or a flow resistivity in kPa·s/m². All wide, flat meshes then [reflect sound](#ground). null = only objects with `sfx_ground` do (bake). |

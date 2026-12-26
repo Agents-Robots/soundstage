@@ -29,7 +29,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from soundstage.engine import emission, filters, geometry, ground, kernels, panning, signals
+from soundstage.engine import barrier, emission, filters, geometry, ground, kernels, panning, signals
 from soundstage.engine.scene import Scene, Source
 from soundstage.levels import motion_gains, motion_strength
 from soundstage.takes import takes
@@ -281,7 +281,8 @@ class FarField:
         self.bus_air = [None if air.bypass(np.array([d])) else
                         np.ascontiguousarray(kernels.svf_coefficients(air.params(np.array([d]))[0]))
                         for d in band_distances()]  # (sections, 5) per band; None: no filtering
-        self.occ_gain = float(filters.tpt_gain(np.array([float(s["occlusion_cutoff_hz"])]), self.rate)[0])
+        self.occ_pole_hz = float(s["occlusion_cutoff_hz"]) if ctx.geometry.passed is None else barrier.ANCHORS_HZ[1]
+        self.occ_gain = float(filters.tpt_gain(np.array([self.occ_pole_hz]), self.rate)[0])
         self.transmission = float(filters.db_to_gain(s["occlusion_gain_db"]))
         self.states: dict[tuple[str, int], dict[str, np.ndarray]] = {}  # (group, task) -> filter states
         self.send = ctx.send
@@ -465,16 +466,7 @@ class FarField:
         sounds = np.any(g != 0.0, axis=0)
         if self.scene.src_ground is not None:
             g = g * self._ground_gain(t, voices, sounds)
-        open_w = np.ones((n, b))
-        sc = self.scene
-        if sc.src_visibility is not None and sc.vis_frames is not None and len(sc.vis_frames):
-            vt = sc.seconds(sc.vis_frames)
-            for col, v in enumerate(voices):
-                if v.params["occlusion"] and sounds[col]:
-                    vis = np.stack([np.interp(t, vt, sc.src_visibility[:, v.track, band])
-                                    for band in range(sc.src_visibility.shape[2])], axis=1)
-                    open_w[:, col] = self._follow(v, vis).mean(axis=1)
-        occ_w = (1.0 - open_w) * self.transmission
+        open_w, occ_w = self._occlusion(t, voices, sounds)
         gl, gr = self.ctx.panner.pan_gains(lateral)
         air = np.array([prm["air_absorption"] for prm in prms])
         lo, frac = band_weights(distance * air)
@@ -567,17 +559,30 @@ class FarField:
             out[:, col] = np.interp(t, at[a:b], ground.broadband_gain(f * prm["pitch"], share, bounce, self.c))
         return out
 
-    def _follow(self, v: Voice, vis: np.ndarray) -> np.ndarray:
-        """Visibility (n, bands) smoothed with the occlusion attack and release, state carried."""
-        dt = self.grid.step / self.grid.rate
-        down, up = math.exp(-dt / filters.OCCLUSION_ATTACK_S), math.exp(-dt / filters.OCCLUSION_RELEASE_S)
-        prev = vis[0] if v.follow is None else v.follow
-        out = np.empty_like(vis)
-        for band in range(vis.shape[1]):
-            x = np.concatenate([[prev[band]], vis[:, band]])
-            out[:, band] = kernels.follow(np.ascontiguousarray(x), down, up, np.empty(len(x)))[1:]
-        v.follow = out[-1].copy()
-        return out
+    def _occlusion(self, t: np.ndarray, voices: list[Voice], sounds: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """The voices' weights (n, B) in the open and the occluded buses at times t, following the baked
+        visibility with its attack and release (state carried). With the ways around the obstacles baked, the
+        two are a shelf: what all frequencies keep, and what the low ones have on top of it (less than nothing
+        where the high ones get through better)."""
+        sc, passed = self.scene, self.geo.passed
+        open_w, occ_w = np.ones((len(t), len(voices))), np.zeros((len(t), len(voices)))
+        baked = sc.src_visibility if passed is None else passed
+        if baked is None or sc.vis_frames is None or not len(sc.vis_frames):
+            return open_w, occ_w
+        vt, dt = sc.seconds(sc.vis_frames), self.grid.step / self.grid.rate
+        for col, v in enumerate(voices):
+            if not (v.params["occlusion"] and sounds[col]):
+                continue
+            x = np.stack([np.interp(t, vt, baked[:, v.track, band]) for band in range(baked.shape[2])], axis=1)
+            x = barrier.follow(x, dt, v.follow)
+            v.follow = x[-1].copy()
+            if passed is None:
+                open_w[:, col] = x.mean(axis=1)
+                occ_w[:, col] = (1.0 - open_w[:, col]) * self.transmission
+            else:
+                low, open_w[:, col] = barrier.ends(x, self.occ_pole_hz)
+                occ_w[:, col] = low - open_w[:, col]
+        return open_w, occ_w
 
     def render(self, parts: list[Part], c0: int, c1: int, spans, pool) -> tuple[dict, dict, dict]:
         """The far voices' contributions over output samples [c0, c1): per group stereo (n, 2) and

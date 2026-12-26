@@ -121,7 +121,7 @@ SCENE_SETTINGS: dict[str, Field] = {
     "pad_seconds": Field("float", 3.0, min=0.0),
     "listener": Field("str", None, nullable=True),
     "quality": Field("choice", "standard", choices=QUALITIES, phase=2),
-    "occlusion_gain_db": Field("float", -12.0, phase=3),
+    "occlusion_gain_db": Field("float", -30.0, phase=3),  # through what hides the source
     "occlusion_cutoff_hz": Field("float", 1500.0, min=20.0, max=20000.0, phase=3),
     "reverb": Field("str", None, nullable=True, phase=3),  # EFX preset name or impulse-response file
     "reverb_send_db": Field("float", 0.0, phase=3),

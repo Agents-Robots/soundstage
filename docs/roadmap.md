@@ -73,8 +73,9 @@ Done when:
 - Short guide for agents that build scenes: how to tag sounds in generator scripts.
 
 Done when:
-- a source moving behind an occluder drops by `occlusion_gain_db` with its spectrum low-passed,
-  smoothly (no step above the bound);
+- a source moving behind an occluder drops by what the ways around it are longer (ISO 9613-2), more in the
+  treble than in the bass, or by `occlusion_gain_db` where there is no way around, smoothly (no step above
+  the bound);
 - stems sum to the master within float rounding;
 - the report's LUFS matches pyloudnorm on the written file, true peak within 0.1 dB of a 4×
   oversampled reference;

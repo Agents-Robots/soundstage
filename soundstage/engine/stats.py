@@ -113,12 +113,15 @@ def _ranges(infos: list[dict]) -> dict:
 
 
 def _hidden(track: dict | None, window: Window) -> dict:
-    """How visible the source is from the listener within the output's frames, if that was baked."""
+    """How visible the source is from the listener within the output's frames, and what the obstacles do to its
+    level at 500 Hz, if that was baked."""
     if track is None or "visibility" not in track:
         return {}
     fa, fb = window.frames
     v = track["visibility"][(track["frame"] >= fa) & (track["frame"] <= fb)]
     if not len(v):
         return {}
+    db = track["occlusion_db"][(track["frame"] >= fa) & (track["frame"] <= fb)]
     return {"visibility": [round(float(v.min()), 2), round(float(v.max()), 2)],
+            "occlusion_db": [round(float(db.min()), 1) + 0.0, round(float(db.max()), 1) + 0.0],
             "occluded_frames": int(np.sum(v < 0.5))}

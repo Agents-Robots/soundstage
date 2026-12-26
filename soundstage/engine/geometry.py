@@ -24,13 +24,14 @@ Spec: docs/spec/signal-model.md#coordinate-frames, #trajectories-and-control-rat
 
 from __future__ import annotations
 
+import functools
 from dataclasses import dataclass, field
 
 import numpy as np
 from scipy.interpolate import CubicSpline
 from scipy.spatial.transform import Rotation, RotationSpline
 
-from soundstage.engine import panning
+from soundstage.engine import barrier, panning
 from soundstage.engine.control import CONTROL_STEP, ControlGrid  # noqa: F401  (CONTROL_STEP re-exported)
 
 R_MIN = 0.25
@@ -290,6 +291,7 @@ class Path:
     piece: np.ndarray  # source piece (by emission time)
     audible: np.ndarray  # False where the retarded time has no solution (after a teleport away)
     visibility: np.ndarray | None = None  # (n, bands) open share per band from the bake (None: not baked)
+    passed: np.ndarray | None = None  # (n, 3) gain past obstacles at barrier.ANCHORS_HZ (None: no ways around baked)
     jumps: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))  # control indices starting a jump
     before_bake: np.ndarray | None = None  # per control point: seconds from emission to the baked range (0: inside it)
     bounce: Bounce | None = None  # None: no ground was baked for this source
@@ -392,7 +394,8 @@ class SceneGeometry:
             segment=self.segment,
             piece=piece,
             audible=ok,
-            visibility=self.visibility(track),
+            visibility=self._sampled(self.scene.src_visibility, track),
+            passed=self._sampled(self.passed, track),
             jumps=jumps,
             before_bake=self.before_bake(track, tau),
             bounce=self.bounce(track, tau, piece, s),
@@ -482,13 +485,23 @@ class SceneGeometry:
         change = np.maximum(*(np.abs(extra(k, first) - extra(k, second)) for k in (first, second)))
         return change < GROUND_GLIDE * np.diff(at)  # False for NaN: no ground at one of them
 
-    def visibility(self, track: int) -> np.ndarray | None:
+    @functools.cached_property
+    def passed(self) -> np.ndarray | None:
+        """What arrives past the obstacles at the baked visibility samples: gains (M, tracks, 3) at
+        ``barrier.ANCHORS_HZ``; None for a scene file without the ways around them."""
         sc = self.scene
-        if sc.src_visibility is None or sc.vis_frames is None or len(sc.vis_frames) == 0:
+        if sc.src_visibility is None or sc.src_detour is None:
+            return None
+        return barrier.gains(sc.src_visibility, sc.src_detour, sc.visibility_bands, sc.settings["occlusion_gain_db"],
+                             sc.settings["occlusion_cutoff_hz"], self.c)
+
+    def _sampled(self, values: np.ndarray | None, track: int) -> np.ndarray | None:
+        """A source's values (M, tracks, B) at the visibility samples, linear between them at the control points."""
+        sc = self.scene
+        if values is None or sc.vis_frames is None or len(sc.vis_frames) == 0:
             return None
         times = sc.seconds(sc.vis_frames)
-        v = sc.src_visibility[:, track]
-        return np.stack([np.interp(self.t, times, v[:, b]) for b in range(v.shape[1])], axis=1)
+        return np.stack([np.interp(self.t, times, values[:, track, b]) for b in range(values.shape[2])], axis=1)
 
     def delay_at(self, track: int, t: float) -> float:
         """Retarded delay at one reception time (for reference delays outside the grid)."""

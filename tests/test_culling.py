@@ -92,6 +92,17 @@ def test_far_sources_are_skipped_before_setup(make_scene, noise):
     assert not any("never audible" in w for w in result.warnings)
 
 
+def test_a_loud_source_in_the_shadow_does_not_count_as_loud(make_scene, noise):
+    # 70 dB above the other one in the open; in a closed room at least 30 dB of that are gone
+    sources, pos = [{"sample": noise}, {"sample": noise, "id": "far"}], [[0, 2, 0], [0, 6400, 0]]
+    ways = np.zeros((2, 2, 4))
+    ways[:, 0] = np.inf
+    scene = make_scene(sources, pos, frame_end=300, settings={"pan_reference": "camera", "air_absorption": 0.0},
+                       visibility=([1, 300], np.stack([np.zeros((2, 3)), np.ones((2, 3))], axis=1), ways))
+    result = render.render(scene)
+    assert result.culling["skipped_before_setup"] == 0 and result.culling["rendered_share"] == 1.0
+
+
 def test_one_shot_voices_skip_their_silent_chunks(make_scene, click):
     # doppler 0.5 renders one voice per trigger over the whole shot; culling skips where each is silent
     frames = [30 * k + 1 for k in range(19)]

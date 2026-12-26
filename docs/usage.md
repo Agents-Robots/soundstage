@@ -253,8 +253,10 @@ an object or on the collection that is instanced:
 | arches, gates, L-shaped or hollow buildings (one part with an opening) | `"mesh"` (its real triangles) |
 
 Per source: `occlusion=False` to switch it off, `occlusion_mode="occlusion"` for a source in another
-room (behind a closed door: its reverb is muffled too). Scene: `occlusion_gain_db`,
-`occlusion_cutoff_hz` set how much passes through walls (render-time, no new bake).
+room (behind a closed door: its reverb is muffled too). How deep the shadow of an obstacle is follows from
+its size and where the source and the camera are: a parked car takes a few decibels off, the middle of a
+house 15 to 20. The report has it per source (`occlusion_db`). Scene: `occlusion_gain_db`, `occlusion_cutoff_hz` set how much passes *through* walls
+(render-time, no new bake); −12 instead of −30 dB keeps everything hidden within earshot.
 
 **Ground**: outdoors, sound also comes off the ground, and that is part of what makes a car on a road or a
 plane over a field sound as if it were there: more weight over asphalt, a hollow middle over grass that moves as the

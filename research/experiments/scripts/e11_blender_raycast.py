@@ -140,7 +140,7 @@ listener = np.array([size / 2, size / 2 + SPACING / 2, 1.7])
 sources = np.c_[rng.uniform(0, size, 50), rng.uniform(0, size, 50), np.full(50, 1.0)]
 t0 = time.perf_counter()
 occ.update(dg)
-v = occlusion.visibility(occ, listener, sources, [0.25] * 50, 1.0)
+v, _ = occlusion.visibility(occ, listener, sources, [0.25] * 50, 1.0)
 out["visibility_50_sources_ms"] = (time.perf_counter() - t0) * 1000
 out["visible_share"] = float(v.mean())
 print("E11JSON" + json.dumps(out))

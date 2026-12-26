@@ -12,7 +12,7 @@ flowchart LR
     T --> N["near: full chain<br/>(renderer per run of near chunks)"]
     T --> F["far: shared dry buffer, read with<br/>pitch, Doppler, delay; gain and pan"]
     F --> BUS["buses per group:<br/>distance band × open/occluded"]
-    BUS --> FIL["air absorption per band,<br/>transmission low-pass"]
+    BUS --> FIL["air absorption per band,<br/>occlusion"]
     N --> MIX["group bus"]
     FIL --> MIX
 ```
@@ -47,12 +47,18 @@ current filter, a voice anywhere between two bands √2 apart stays within 0.73 
 up to 6.5 kHz where the loss is below 20 dB, against 2.2 dB an octave apart
 ([E05](../experiments/E05-air-absorption.md)). The reverb send is split the same way, into one mono
 bus per band filtered by the band's air absorption, so distant sources reach the reverb as dull as
-they are heard. Occlusion is linear in the visibility v
-(`g = v + (1 − v) T(f)`, [occlusion](occlusion.md)), so the same split into an open bus (v) and an
-occluded bus (`(1 − v)` times the transmission gain, low-passed once) is exact for a broadband v.
+they are heard.
+
+Occlusion takes two buses, open and occluded, and one low-pass for the second. The full chain's shelf is a
+low-pass plus a part that passes unfiltered, with a pole of its own per source. With one pole common to all, at 500 Hz, a
+voice gives the open bus the shelf's gain above the pole and the occluded bus the difference to its gain below it.
+Its level is then right at 62.5 Hz and 4 kHz, and up to 5 dB off between ([occlusion](occlusion.md)). In scene files
+without the ways around, where `g = v + (1 − v) T(f)` with one transmission `T` for all, the split into `v` and `(1 − v)`
+is exact for a broadband `v`.
 
 **Tiers.** The ranking uses the culling estimate from the baked positions (distance law, gain,
-sample level, activity), so it costs nothing per source beyond reading its positions. A near source
+sample level, what obstacles leave at 500 Hz, activity), so that the full chain goes to what is heard and not to what
+is loud behind a house. It costs nothing per source beyond reading its positions. A near source
 stays near while it ranks within 1.5 × `detail_voices` (hysteresis). A near renderer is built for its
 run of near chunks only, on its part of the control grid, so render memory follows the number of near
 voices alive at a time.
@@ -95,7 +101,8 @@ far field's shared unpitched cycle starts at another point than the full chain's
   6.5 kHz where the loss is below 20 dB; from 20 to 60 dB both follow ISO within 2.8 dB to 16 kHz.
   Above 16 kHz the far field's filters (at the output rate) take up to 7 dB more than ISO (E05).
 - **The send's occlusion low-pass** (`occlusion` mode) is left out; its broadband gain stays.
-- **One broadband visibility** per voice (the mean of the baked bands), and the transmission
+- **One pole for the shadow of every source**, at 500 Hz, up to 5 dB off between 62.5 Hz and 4 kHz. In scene files
+  without the ways around: one broadband visibility per voice (the mean of the baked bands), and the transmission
   low-pass at its fixed cutoff instead of the per-source fitted one. Sources ranked beyond
   2 × `detail_voices` at a bake sample have the direct path only: 0 or 1, without the gradual
   shadow edge of the Fresnel rings. A near source can rank that low at a sample of its near chunk

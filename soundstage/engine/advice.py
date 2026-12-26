@@ -61,7 +61,7 @@ def why_unheard(src: Source, stats: dict, settings: dict) -> str:
         reasons.append((loss, f"{loss:.0f} dB are lost over the distance (closest {near:g} m, ref_distance "
                               f"{p['ref_distance']:g} m); {LARGER_REFERENCE}"))
     if stats.get("visibility", (0.0, 1.0))[1] < HIDDEN:
-        reasons.append((-settings["occlusion_gain_db"], "it is hidden behind other objects all the time"))
+        reasons.append((-stats["occlusion_db"][1], "it is hidden behind other objects all the time"))
     return max(reasons)[1]
 
 

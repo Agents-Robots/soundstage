@@ -19,7 +19,7 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0007](0007-stereo-ear-model.md) | Stereo target with a hybrid ear model; binaural optional | Accepted |
 | [0008](0008-cinematic-air-physics.md) | Cinematic air physics with overridable constants | Accepted |
 | [0009](0009-processing-chain.md) | Per-source processing chain with replaceable models | Accepted |
-| [0010](0010-occlusion-fresnel-visibility-box-occluders.md) | Occlusion from Fresnel-zone visibility against bounding boxes, baked in Blender | Accepted |
+| [0010](0010-occlusion-fresnel-visibility-box-occluders.md) | Occlusion from Fresnel-zone visibility against bounding boxes, baked in Blender | Accepted (level inside the shadow refined by 0019) |
 | [0011](0011-reverb-efx-presets-synthetic-ir.md) | Reverb: EFX presets synthesized into impulse responses, one send bus | Accepted (send law superseded by 0014) |
 | [0012](0012-speakers-and-instanced-tags-as-sources.md) | Speaker objects and tags inside instances are sources | Accepted |
 | [0013](0013-two-render-tiers.md) | Two render tiers: the full chain for the loudest sources, a far field for the rest | Accepted |
@@ -28,3 +28,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0016](0016-extension-runs-the-command-line.md) | The Blender extension edits the tags and runs the command line | Accepted |
 | [0017](0017-reverb-send-by-sound-power.md) | A source feeds the reverb by its sound power, environments are given by their critical distance | Accepted |
 | [0018](0018-ground-reflection.md) | The ground reflects: a plane per source found in the bake, a spherical-wave coefficient in the render | Accepted |
+| [0019](0019-ways-around-obstacles.md) | Behind an obstacle, the length of the ways around it counts | Accepted |

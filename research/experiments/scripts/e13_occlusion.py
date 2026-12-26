@@ -8,6 +8,7 @@ Writes research/figures/e13_occlusion.png.
 import json
 import math
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -19,7 +20,7 @@ from soundstage.engine import filters
 
 from common import RATE, REPO, render, sample, save, scene, table
 
-PLAIN = {"panner": "amplitude", "air_absorption": 0.0, "doppler_factor": 0.0}
+PLAIN = {"panner": "amplitude", "air_absorption": 0.0, "doppler_factor": 0.0, "occlusion_gain_db": -12.0}
 FREQS = (125, 250, 500, 1000, 2000, 4000, 8000)
 BANDS = (250.0, 1000.0, 4000.0)
 
@@ -86,7 +87,6 @@ for o in list(bpy.data.objects):
     bpy.data.objects.remove(o)
 s = bpy.context.scene
 s.frame_start, s.frame_end, s.render.fps = 1, 120, 30
-bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 cam = bpy.data.objects.new("Camera", bpy.data.cameras.new("Camera"))
 s.collection.objects.link(cam)
 s.camera = cam
@@ -98,6 +98,10 @@ s.collection.objects.link(e)
 for f, x in ((1, -20.0), (121, 0.0)):
     e.location = (x, 20, 0)
     e.keyframe_insert("location", frame=f)
+data = e.animation_data
+for curve in data.action.layers[0].strips[0].channelbag(data.action_slot).fcurves:
+    for key in curve.keyframe_points:
+        key.interpolation = "LINEAR"
 tag.add_sound(e, {sample!r}, loop_phase=0.0)
 bpy.ops.wm.save_as_mainfile(filepath={path!r})
 """
@@ -105,18 +109,20 @@ bpy.ops.wm.save_as_mainfile(filepath={path!r})
 
 def blender_part(noise: str) -> dict:
     tmp = Path(tempfile.mkdtemp(prefix="e13_"))
-    venv = REPO / ".venv" / "bin"
+    soundstage = [sys.executable, "-m", "soundstage.cli"]
     (tmp / "scene.py").write_text(SCENE.format(repo=str(REPO), sample=noise, path=str(tmp / "wall.blend")))
     subprocess.run(["blender", "-b", "--factory-startup", "--python-exit-code", "1", "--python", str(tmp / "scene.py")],
                    check=True, capture_output=True)
-    subprocess.run([str(venv / "soundstage"), "bake", str(tmp / "wall.blend"), "--out", str(tmp / "bake"),
-                    "--substeps", "1", "--pad", "0.2"], check=True, capture_output=True)
-    arrays = np.load(tmp / "bake" / "scene.npz")
+    subprocess.run([*soundstage, "bake", str(tmp / "wall.blend"), "--out", str(tmp / "bake"),
+                    "--substeps", "1", "--pad", "0.2"], check=True, capture_output=True, cwd=REPO)
+    arrays = dict(np.load(tmp / "bake" / "scene.npz"))
+    del arrays["src_detour"]  # this page is about the visibility alone; the ways around have E27
+    np.savez(tmp / "bake" / "scene.npz", **arrays)
     manifest = json.loads((tmp / "bake" / "scene.json").read_text())
-    for name, extra in (("occluded", []), ("open", ["--set", "occlusion_gain_db=0", "--set", "occlusion_cutoff_hz=20000"])):
-        subprocess.run([str(venv / "soundstage"), "render", str(tmp / "bake" / "scene.json"), "-o",
+    for name, extra in (("occluded", ["--set", "occlusion_gain_db=-12"]), ("open", ["--set", "occlusion_gain_db=0", "--set", "occlusion_cutoff_hz=20000"])):
+        subprocess.run([*soundstage, "render", str(tmp / "bake" / "scene.json"), "-o",
                         str(tmp / f"{name}.wav"), "--set", "air_absorption=0", "--set", "panner=amplitude", *extra],
-                       check=True, capture_output=True)
+                       check=True, capture_output=True, cwd=REPO)
     occ, _ = sf.read(tmp / "occluded.wav")
     opn, _ = sf.read(tmp / "open.wav")
     t_vis = (arrays["vis_frames"] - 1) / 30

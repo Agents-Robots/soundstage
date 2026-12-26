@@ -24,6 +24,7 @@ from section import (  # noqa: E402
     BUSKER_Z,
     CAM_BIKE,
     CORNER_HOUSE,
+    CORNER_HOUSE_H,
     CORNER_X,
     ENGINE_Z,
     FADE_IN_S,
@@ -125,7 +126,7 @@ def corner_set(rnd: random.Random) -> None:
              coll=coll)
     walls = ["wall_1", "wall_2", "wall_3", "wall_4", "wall_5"]
     x0, x1, y0, y1 = CORNER_HOUSE[0], CORNER_HOUSE[2], CORNER_HOUSE[1], CORNER_HOUSE[3]
-    house("occlusion.corner.house", x1 - x0, y1 - y0, 10.5, "wall_3", 1, (X + (x0 + x1) / 2, y0, 0), coll=coll)
+    house("occlusion.corner.house", x1 - x0, y1 - y0, CORNER_HOUSE_H, "wall_3", 1, (X + (x0 + x1) / 2, y0, 0), coll=coll)
     x = x0
     for i in range(5):  # on to the west, the north side
         w = rnd.choice((10, 12, 14))

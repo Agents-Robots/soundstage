@@ -6,8 +6,10 @@ measure like?
 
 ## Setup
 
-`e13_occlusion.py`, default settings (`occlusion_gain_db` −12, `occlusion_cutoff_hz` 1500), amplitude
-panner, no air absorption, no Doppler.
+`e13_occlusion.py`, `occlusion_gain_db` −12 and `occlusion_cutoff_hz` 1500 (the defaults of the time), amplitude
+panner, no air absorption, no Doppler. The scene files have no ways around the obstacle (the script takes them out of the
+baked one): this is what the engine does with visibility alone. With them, everything but the time constants and the open shares
+is different: [E27](E27-behind-obstacles.md).
 
 - Engine only: a noise source 10 m in front of the camera whose visibility drops at frame 30.5 from
   1 to the given per-band values (250 Hz, 1 kHz, 4 kHz); transfer function of the render against
@@ -16,7 +18,7 @@ panner, no air absorption, no Doppler.
   of the 10 ms RMS envelope.
 - Baked (Blender): camera at the origin looking along +Y, a 10 m × 1 m × 6 m wall at y = 10 m, a noise
   source at y = 20 m moving from x = −20 m to 0 at 5 m/s, visibility at 10 Hz; rendered with the
-  default transmission and with transmission 0 dB / 20 kHz; attenuation per octave band in 50 ms
+  transmission above and with 0 dB / 20 kHz; attenuation per octave band in 50 ms
   windows.
 
 ## Results
@@ -72,17 +74,21 @@ As designed: the follower's time constants 60 ms and 150 ms give 2.2 τ = 132 ms
 
 | band Hz | partly visible s | attenuation behind the wall dB |
 |---|---|---|
-| 250 | 1.5–2.5 | -12.25 |
-| 1000 | 1.8–2.2 | -13.78 |
-| 4000 | 1.9–2.1 | -21.31 |
+| 250 | 1.2–2.7 | -12.25 |
+| 1000 | 1.7–2.3 | -13.78 |
+| 4000 | 1.8–2.1 | -21.31 |
 
-The 250 Hz band's Fresnel zone (radius 2.7 m at the midpoint) starts closing 0.4 s before the line
-of sight and is fully closed 0.6 s after; the 4 kHz zone (0.7 m) closes within 0.2 s, the time
+The 250 Hz band's Fresnel zone (radius 2.7 m at the midpoint) starts closing 0.7 s before the line
+of sight and is fully closed 0.8 s after; the 4 kHz zone (0.7 m) closes within 0.3 s, close to the time
 resolution of 10 Hz visibility. The low band bends around the edge; the high band is cut off sharply.
 
 ![baked visibility and rendered attenuation per band](../figures/e13_occlusion.png)
 
 ## Corrections
+
+- **The source did not move at 5 m/s.** Keys inserted by a script are eased, whatever the preferences say
+  ([Blender integration](../models/blender-integration.md)), so it passed the edge faster. With linear keys the bands close more
+  slowly: 1.2–2.7 s instead of 1.5–2.5 s at 250 Hz. The attenuations are the same.
 
 The first version of the engine and bake had two defects that this experiment showed:
 

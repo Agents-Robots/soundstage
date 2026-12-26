@@ -44,7 +44,8 @@ def make_scene(tmp_path):
     Baked samples run from ``frame_start`` to ``frame_end + 1`` with ``substeps`` per frame.
     ``listener`` (N, 4, 4) replaces the static listener at the origin; ``cuts`` are frames where
     the listener changes (camera switches); ``src_fwd`` (N, S, 3) gives emitter forward vectors;
-    ``visibility`` is (frames (M,), values (M, S, bands)) for occlusion (bands 250, 1000, 4000 Hz);
+    ``visibility`` is (frames (M,), values (M, S, bands)) for occlusion (bands 250, 1000, 4000 Hz), or
+    (frames, values, detours (M, S, 4) in metres) with the ways around the obstacles;
     ``ground`` is (nx, ny, nz, height, flow resistivity) for all sources and the whole shot, or (frames (M,),
     values (M, S, 5)), NaN where there is none;
     ``frame`` gives the listener's frame edges (x / -z left, right), constant (2,) or per sample (N, 2);
@@ -78,6 +79,8 @@ def make_scene(tmp_path):
         if visibility is not None:
             arrays["vis_frames"] = np.asarray(visibility[0], dtype=np.float64)
             arrays["src_visibility"] = np.asarray(visibility[1], dtype=np.float32)
+            if len(visibility) == 3:
+                arrays["src_detour"] = np.asarray(visibility[2], dtype=np.float32)
             manifest["occlusion"] = {"bands_hz": [250.0, 1000.0, 4000.0]}
         if ground is not None:
             at, planes = ground if len(ground) == 2 else (frames, np.tile(ground, (len(frames), n_tracks, 1)))

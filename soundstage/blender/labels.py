@@ -160,9 +160,10 @@ SCENE: dict[str, Label] = {
     "quality": Label("Quality", "Precision of moving sounds", choices={
         "standard": ("Standard", "Enough for nearly every shot"),
         "high": ("High", "Cleaner treble with extreme Doppler; takes about a quarter longer in small scenes")}),
-    "occlusion_gain_db": Label("Lowers By", "Change of the level of a sound that is fully hidden behind an obstacle", "dB", (-40, 0)),
-    "occlusion_cutoff_hz": Label("Dulls From", "A fully hidden sound loses treble above this frequency", "Hz",
-                                 (100, 8000)),
+    "occlusion_gain_db": Label("Lowers By", "Change of the level of a sound that passes through what hides it; what comes "
+                               "around the obstacle is computed", "dB", (-60, 0)),
+    "occlusion_cutoff_hz": Label("Dulls From", "A sound that passes through what hides it loses treble above this frequency",
+                                 "Hz", (100, 8000)),
     "reverb": Label("Environment", "The place around the camera: its echo is added to all sounds"),
     "reverb_send_db": Label("Echo", "More or less echo for all sounds", "dB", (-24, 12)),
     "reverb_room_rolloff": Label("Echo Falls Off", "How fast the echo of a sound falls with its distance; off: as the "

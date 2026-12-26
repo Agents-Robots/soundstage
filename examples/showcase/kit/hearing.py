@@ -1,5 +1,6 @@
 """What the engine's ear model does with a direction, for expected values in checks (stdlib only):
-pan law, screen-relative lateral, head shadow, rear cue (docs/spec/signal-model.md, "Panning").
+pan law, screen-relative lateral, head shadow, rear cue (docs/spec/signal-model.md, "Panning"); and what
+an obstacle leaves of a sound ("Occlusion").
 
 A camera is given by its position, its compass yaw (0 = +Y, 90 = -X, as ``base.aim``) and its pitch
 (up positive), with no roll. The defaults are the engine's.
@@ -20,6 +21,8 @@ SCREEN_EDGE_DEG = 16.5
 SPEAKER_DEG = 30.0
 REAR_DEFAULTS = (-2.0, 6000.0)
 REAR_OFF = {"rear_gain_db": 0.0, "rear_cutoff_hz": None}
+SCATTERED_DB = -25.0
+THROUGH_DEFAULTS = (-30.0, 1500.0)
 
 
 def camera_space(p, cam, yaw_deg: float, pitch_deg: float) -> tuple[float, float, float]:
@@ -94,3 +97,25 @@ def rear_db(f: float, rho: float, gain_db: float = REAR_DEFAULTS[0], cutoff_hz: 
     s = (z - 1) / (z + 1)
     lp = g / (s + g)
     return 20 * math.log10(abs(1 + rho * (lp - 1))) + gain_db * rho
+
+
+def tight_m(a: tuple[float, float], b: tuple[float, float], corners) -> float:
+    """Length of the band drawn tight from a to b over the corners that lie to the left of the line."""
+    d = math.dist(a, b)
+    ux, uy = (b[0] - a[0]) / d, (b[1] - a[1]) / d
+    points = sorted((ux * (x - a[0]) + uy * (y - a[1]), ux * (y - a[1]) - uy * (x - a[0])) for x, y in corners)
+    band = [(0.0, 0.0)]
+    for p in [*(p for p in points if p[1] > 0), (d, 0.0)]:
+        while len(band) > 1 and ((band[-1][0] - band[-2][0]) * (p[1] - band[-2][1])
+                                 >= (band[-1][1] - band[-2][1]) * (p[0] - band[-2][0])):
+            band.pop()
+        band.append(p)
+    return sum(math.dist(p, q) for p, q in zip(band, band[1:]))
+
+
+def behind_db(f: float, detours_m, through_db: float = THROUGH_DEFAULTS[0], cutoff_hz: float = THROUGH_DEFAULTS[1]) -> float:
+    """Level at f behind an obstacle that hides the source, for ways around it that are ``detours_m`` longer than
+    the straight line: ISO 9613-2 for each, what is scattered into the shadow, what passes through."""
+    around = sum(1 / (3 + 20 * 2 * d * f / C) for d in detours_m)
+    through = 10 ** (through_db / 10) / (1 + (f / cutoff_hz) ** 2)
+    return 10 * math.log10(min(1.0, around + 10 ** (SCATTERED_DB / 10) + through))

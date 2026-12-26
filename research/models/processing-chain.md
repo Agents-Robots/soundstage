@@ -22,13 +22,13 @@ flowchart LR
     subgraph reception["reception side (per ear, output rate)"]
         RD["read delays per ear<br/>(Doppler, sync, ITD, clamp)"] --> FD["fractional-delay read"]
         DL --> FD
-        FD --> OCC["occlusion low-pass"]
+        FD --> OCC["occlusion shelf"]
         OCC --> HS["head shadow"]
         HS --> G["× gain · distance · motion · cone · rear · occlusion<br/>× pan law"]
         DL --> SR["centre read (no ITD)"]
         SR --> SG["× gain · send · distance (room rolloff, send law) · motion · cone<br/>(occlusion in occlusion mode)"]
     end
-    V["visibility per band<br/>(baked)"] --> OCC
+    V["visibility per band,<br/>ways around (baked)"] --> OCC
     V --> G
     P --> RD
     P --> AIR
@@ -57,7 +57,7 @@ flowchart LR
 | Pan law | [panning](panning.md) | `panning.PAN_LAWS` |
 | Filter structures | [time-varying filters](time-varying-filters.md) | `engine/kernels.py` |
 | Cuts and teleports | [cuts and teleports](cuts-and-teleports.md) | `source._Branch`, `control.ControlGrid` (jump-aware) |
-| Occlusion | [occlusion](occlusion.md) | bake: `blender/occlusion.py`; engine: `filters.occlusion_filter`, `filters.fit_onepole_cutoff`, `filters.GridOnePoleStage` |
+| Occlusion | [occlusion](occlusion.md) | bake: `blender/occlusion.py`, `blender/detours.py`; engine: `engine/barrier.py`, and for scene files without the ways around `filters.occlusion_filter`, `filters.fit_onepole_cutoff`, `filters.GridOnePoleStage` |
 | Reverb send and bus | [reverb](reverb.md) | `source.SpatialRenderer` (send), `reverb.SendLaw`, `reverb.ReverbBus`, `reverb.synthesize` |
 | Stems, normalization, limiter, report | [mixing and loudness](mixing-and-loudness.md) | `render.render` (buses), `mix.finish`, `mix.true_peak_limiter`, `report.metrics` |
 

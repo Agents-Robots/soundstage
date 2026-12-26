@@ -578,8 +578,8 @@ Fields:
   max] (propagation distance), `delay_ms` [min, max] (propagation delay as read, after the Doppler
   factor), `rate` [min, max] (playback rate: above 1 approaching, below 1 receding), `motion_db`
   [min, max] ([level change](signal-model.md#level-of-moving-sources) from the source's own motion);
-  with baked visibility `visibility` [min, max] (per frame, mean of the bands) and `occluded_frames`
-  (frames with visibility below 0.5); with culling `culled_s`, the seconds of the rendered range in
+  with baked visibility `visibility` [min, max] (per frame, mean of the bands), `occluded_frames`
+  (frames with visibility below 0.5) and `occlusion_db` [min, max] (what obstacles do to its level at 500 Hz); with culling `culled_s`, the seconds of the rendered range in
   which the source was skipped. Sources skipped before setup have no distance, delay, rate or
   visibility fields. Sounds [at contacts](tagging.md#sounds-at-contacts) have `contacts`: `frame`, `speed` (m/s) and
   the touched object (`with`) of each contact in the shot.

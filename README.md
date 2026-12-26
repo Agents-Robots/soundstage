@@ -137,8 +137,9 @@ frames. The final check is by ear.
   in the animation or simulation, and the level follows the speed
   ([E23](research/experiments/E23-contacts.md)). Repeated sounds vary in recording, level and pitch. Volume
   and pitch follow keyframes, such as the throttle of an engine.
-- **Environment**: occlusion behind buildings and vehicles, baked by ray casting in Blender
-  (quieter, duller, low frequencies bending around edges); reverb from 113 named environments
+- **Environment**: occlusion behind buildings and vehicles: rays cast in Blender find how much of the direct
+  path is open and, behind an obstacle, the ways around it; the longer the way, the quieter and duller the sound
+  ([E27](research/experiments/E27-behind-obstacles.md)); reverb from 113 named environments
   (hangar, city street, forest, space station …) or an impulse response; the reflection of the ground, from
   snow to asphalt, with the interference that depends on heights and distance
   ([E26](research/experiments/E26-ground-reflection.md)). How much of it is
@@ -176,7 +177,7 @@ curves are computed from the plane's baked path and the speed of sound alone.*
 | Distance and air | Inverse distance law (OpenAL 1.1); ISO 9613-1 | −24.15 dB over four doublings (−24.08); −48.6 dB around 8 kHz at 686 m (−48.8) |
 | Motion and level | The field of a moving monopole (Morse and Ingard 1968) | Within 0.02 dB of the exact field, at passes of 30 to 250 m/s ([E22](research/experiments/E22-source-motion.md)) |
 | Direction and the head | Constant-power panning (sine law); Woodworth's time difference, at half its size because loudspeakers add their own; head shadow of Brown and Duda (1998) | The near ear leads by 0.318 ms (0.321) |
-| Occlusion | Open share of the first Fresnel zone per band (Tsingos and Gascuel 1997) | −13.6 dB at 1 kHz behind a house (−13.6) |
+| Occlusion | Open share of the first Fresnel zone per band (Tsingos and Gascuel 1997); the ways around an obstacle by ISO 9613-2 | −20.6 dB at 1 kHz behind a house (−19.8, from its measures) |
 | Reverb | EFX presets as impulse responses of decaying noise (Moorer 1979; Välimäki et al. 2017) | A chapel decays in 4.64 s (4.62) |
 | Loudness | ITU-R BS.1770-4, EBU R 128 | Integrated loudness within 0.06 LU of the EBU test values and of ffmpeg's meter ([E14](research/experiments/E14-loudness-and-limiter.md)) |
 
@@ -270,6 +271,7 @@ and 52 GB).
 | objects in the scene, animated or not | Blender's frame step costs 0.7 ms at 1000 objects, 9 ms at 4000 and 35 ms at 16 000, and the bake steps about 8000 times for a 60 s shot: 16 000 objects add 4.5 minutes, even with one source |
 | `occlusion_rate` (default 10 Hz) | per-source time ≈ 0.1 s + 0.03 s per Hz: 0 Hz is 0.35×, 40 Hz is 2.9× |
 | `substeps` (default 4) | 1 is 0.7×, 8 is 1.4×, 16 is 2.3× |
+| sources behind obstacles | about 1 ms per hidden source and visibility sample for the ways around ([E27](research/experiments/E27-behind-obstacles.md)): 0.6 s for a source hidden for 60 s at 10 Hz |
 | `pad_seconds` (default 3) | proportional to the baked length: 10 s is 1.24× |
 | sources instanced by geometry nodes | +7 s |
 | `occluder_min_size`, sources in collection instances | no measurable effect |

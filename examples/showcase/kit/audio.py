@@ -13,6 +13,7 @@ limiter (S1), except where a section names a ceiling for its impacts (``Section.
 
 from __future__ import annotations
 
+import fnmatch
 import json
 import os
 import platform
@@ -55,9 +56,11 @@ class Scenes:
 
 
 def render_frames(scene: Scene, first: int, last: int, solo: list[str], stems: bool = False):
-    """Render frames [first, last] of the selected sources; a selection that matches nothing is
-    digital silence of the right length."""
-    if not any(render.matches(s, pat) for s in scene.sources for pat in solo):
+    """Render frames [first, last] of the sources whose ids ``solo`` names; a selection that matches nothing
+    is digital silence of the right length."""
+    # by id: a pattern of --solo also names the sounds of objects, and those may bear the name of another pass
+    solo = [s.id for s in scene.sources if any(fnmatch.fnmatchcase(s.id, pat) for pat in solo)]
+    if not solo:
         n = scene.length_samples(first, last)
         return render.RenderResult(np.zeros((n, 2)), scene.sample_rate, (first, last), [])
     return render.render(scene, frames=(first, last), solo=solo, stems=stems)

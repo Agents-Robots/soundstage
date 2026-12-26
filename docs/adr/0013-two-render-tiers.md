@@ -68,3 +68,9 @@ render memory follows the near voices alive at a time.
   starts at another point than in the full chain (another, equally valid, random phase).
 - The output stays independent of the number of workers: the far field runs a fixed number of tasks
   per group, each with its own bus filter states, summed in order.
+
+## Notes
+
+- 2026-12-26: with the ways around obstacles in the scene file ([ADR 0019](0019-ways-around-obstacles.md)), the low-pass of
+  the occluded buses is a one-pole at 500 Hz instead of the transmission's, and a voice's weights are those of its shelf with
+  that pole. The estimate that ranks the sources includes what obstacles leave of them.

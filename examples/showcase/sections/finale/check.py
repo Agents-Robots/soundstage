@@ -43,12 +43,11 @@ from section import (  # noqa: E402
 )
 
 from soundstage.blender import schema  # noqa: E402
-from soundstage.engine.filters import AirAbsorption, occlusion_filter, section_power  # noqa: E402
+from soundstage.engine import barrier  # noqa: E402
+from soundstage.engine.filters import AirAbsorption, section_power  # noqa: E402
 from soundstage.engine.propagation import interpolator_for  # noqa: E402
 
 FPS = 30
-HIDDEN = (-12.1, -13.6, -21.1)
-"""Fully hidden, at 250 Hz, 1 kHz and 4 kHz (occlusion's defaults: -12 dB, 1500 Hz)."""
 OCTAVES = (250.0, 1000.0, 4000.0)
 GROUPS = ("ambience", "music", "bells", "vehicles", "people", "railway", "fireworks", "reverb")
 ALLOWED = {"sample", "mode", "id", "frame", "end_frame", "ref_distance", "gain_db", "pitch", "fade_in", "fade_out",
@@ -70,23 +69,19 @@ def visibility(c: Check, source_id: str, mean: bool = True) -> tuple[np.ndarray,
 
 def occlusion_db(c: Check, source_id: str, times: list[float]) -> np.ndarray:
     """What the occlusion does to each octave of OCTAVES at reception times (s), from the baked
-    visibility by the documented model (docs/spec/signal-model.md, "Occlusion"): per band the open
-    share plus the transmission, smoothed; the lowest band gives the broadband gain, a one-pole
-    low-pass fitted to the others the rest."""
-    vt, v = visibility(c, source_id, mean=False)
+    visibility and ways around by the documented model (docs/spec/signal-model.md, "Occlusion"): the
+    gains at the filter's anchors, smoothed, and the shelf through them."""
+    scene, k = c.scene("town"), c.geo.tracks[source_id]
+    vt = (scene.vis_frames - c.windows["town"][0]) / FPS
+    gains = barrier.gains(scene.src_visibility[:, k], scene.src_detour[:, k], scene.visibility_bands,
+                          scene.settings["occlusion_gain_db"], scene.settings["occlusion_cutoff_hz"], 343.0)
     dt = 0.005
     grid = np.arange(vt[0], vt[-1], dt)
-    vg = np.stack([np.interp(grid, vt, v[:, b]) for b in range(v.shape[1])], axis=1)
-    scene = c.scene("town")
-    gain, cutoff = occlusion_filter(vg, scene.visibility_bands, scene.settings["occlusion_gain_db"],
-                                    scene.settings["occlusion_cutoff_hz"], dt)
-    inv2 = np.where(np.isfinite(cutoff), 1.0 / np.square(cutoff), 0.0)
-    out = []
-    for t in times:
-        te = t - float(c.geo.distance(source_id, c.frame("town", t), c.frame("town", t))) / 343.0
-        g, x = np.interp(te, grid, gain), np.interp(te, grid, inv2)
-        out.append([20 * np.log10(g) - 10 * np.log10(1 + f * f * x) for f in OCTAVES])
-    return np.array(out)
+    smooth = barrier.follow(np.stack([np.interp(grid, vt, g) for g in gains.T], axis=1), dt)
+    gain, pole, rho = (x[:, None] for x in barrier.shelf(smooth))
+    levels = 20 * np.log10(gain * np.abs(1 - rho + rho / (1 + 1j * np.array(OCTAVES) / pole)))
+    # the visibility belongs to the sound heard at its time
+    return np.stack([np.interp(times, grid, x) for x in levels.T], axis=1)
 
 
 def band_response(x: np.ndarray, rate: int, fc: float, h) -> float:
@@ -179,18 +174,23 @@ def run(c: Check) -> None:
     want, early, late_ = (occlusion_db(c, aid, list(times + dt)) for dt in (0.0, -0.15, 0.15))
     steady = np.max(np.abs(early - late_), axis=1) < 1.0  # the visibility does not change within the window
     times, want = times[steady], want[steady]
-    errors, hidden = [], []
+    vt, vis = visibility(c, aid, mean=False)
+    detours = c.scene("town").src_detour[:, geo.tracks[aid]]
+    errors, hidden, formula = [], [], []
     for t, w in zip(times, want):
         d = octaves(noise["amb_noise"][at(t - 0.15):at(t + 0.15)], rate) - \
             octaves(noise["amb_open"][at(t - 0.15):at(t + 0.15)], rate)
         errors.append(float(np.max(np.abs(d - w))))
-        if np.max(np.abs(w - HIDDEN)) < 0.3:
+        i = int(np.argmin(np.abs(vt - t)))
+        if not vis[i].any():
             hidden.append(d)
+            formula.append([hearing.behind_db(f, detours[i]) for f in OCTAVES])
     c.expect(f"ambulance: octaves against no occlusion, every 0.25 s of the street shot ({len(times)} steady windows), "
              "against the baked visibility", f"max error {max(errors):.2f} dB", "within 1.5 dB", max(errors) <= 1.5)
-    h = np.mean(hidden, axis=0)
-    c.expect(f"ambulance behind the houses ({len(hidden)} windows)", " ".join(f"{v:+.1f}" for v in h) + " dB",
-             " ".join(f"{v:+.1f}" for v in HIDDEN) + " ± 1.5", len(hidden) > 10 and np.max(np.abs(h - HIDDEN)) <= 1.5)
+    h, w = np.mean(hidden, axis=0), np.mean(formula, axis=0)
+    c.expect(f"ambulance behind the houses ({len(hidden)} windows, mean), against ISO 9613-2 for the ways around them",
+             " ".join(f"{v:+.1f}" for v in h) + " dB", " ".join(f"{v:+.1f}" for v in w) + " ± 2",
+             len(hidden) > 10 and np.max(np.abs(h - w)) <= 2.0)
     vt, vis = visibility(c, aid)
     opened = vt[(vis > 0.99) & (vt > a - 1) & (vt < b)]
     lo, hi = street_opening()

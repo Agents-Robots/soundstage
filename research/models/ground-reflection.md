@@ -128,7 +128,7 @@ trees and houses. A source's own body is not its ground. Ground may move.
 | Ears | One extra delay and one set of gains for both | Each ear its own: 9 cm of height or distance change neither by anything audible. |
 | Plane | Rays around the point of reflection | The face below the point: on a terrain mesh every triangle would tilt the mirror another way. A plane for the whole shot: wrong for everything that drives over a hill or a bridge. |
 | Which objects | Marked ones; with a setting, all wide and flat ones | Everything the ray hits: car roofs, tables and tree crowns become ground. Only marked ones: every road piece of a city by hand. |
-| Default | Off | On, with a guess of the ground: the same scene file would sound different, and no default is right for a street and for a meadow. |
+| Default | Off | On, with a guess of the ground: the same scene file would sound different, and no default is right for a street and for a meadow. In a listening comparison of two film shots with and without it (December 2026) no difference was heard. |
 
 ## Limits
 

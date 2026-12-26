@@ -1,6 +1,6 @@
 """Known answers of ``occlusion`` (README.md), asserted on the pink-noise probes on the motorbike and
 at the accordion: octave-band levels of each default pass against its ``_off`` pass at the same
-time (which leaves the occlusion alone), the baked visibility against the line of sight, the
+time (which leaves the occlusion alone) and against the ways around the houses, the baked visibility against the line of sight, the
 distance law without occlusion, the reverb stem of the busker passes.
 
     .venv/bin/python examples/showcase/sections/occlusion/check.py [--dir out/showcase/occlusion]
@@ -17,18 +17,26 @@ import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 from kit import measure  # noqa: E402
 from kit.checks import Check  # noqa: E402
-from section import OPEN_S, TUNE_S, bike_edges, bike_heard_delay  # noqa: E402
+from kit.hearing import behind_db  # noqa: E402
+from section import OPEN_S, TUNE_S, bike_detours, bike_edges, bike_heard_delay, busker_detours  # noqa: E402
 
 FPS = 30
 BANDS = (250.0, 1000.0, 4000.0)
-HIDDEN = (-12.1, -13.6, -21.1)
-"""Fully hidden: the transmission T(f) = -12 dB / sqrt(1 + (f / 1500 Hz)^2) at the band centres."""
+HIDDEN_TOL_DB = 2.0
+"""The filter leaves the formula by up to 1.5 dB between its anchors (E27); the rest is the noise."""
 WINDOW_S = 0.3
 
 
 def octaves(x: np.ndarray, rate: int) -> np.ndarray:
     m = measure.mono(x)
     return np.array([measure.band_db(m, rate, f / 2 ** 0.5, f * 2 ** 0.5) for f in BANDS])
+
+
+def behind(detours, t: float) -> np.ndarray:
+    """Levels in BANDS behind a house over the window around t: the power mean of the formula for the ways
+    ``detours(t)`` around it."""
+    levels = [[behind_db(f, detours(x)) for f in BANDS] for x in np.linspace(t - WINDOW_S / 2, t + WINDOW_S / 2, 31)]
+    return 10 * np.log10(np.mean(10 ** (np.array(levels) / 10), axis=0))
 
 
 def visibility(c: Check, source_id: str):
@@ -62,9 +70,8 @@ def run(c: Check) -> None:
     hidden = [((0.0 if i == 0 else edges[2 * i - 1]) + (edges[2 * i] if i < 3 else 8.0)) / 2 for i in range(4)]
     for i, t in enumerate(hidden):
         th = min(t + bike_heard_delay(t), end_heard - 0.3)
-        got = diff(th)
-        for band, g, want in zip(BANDS, got, HIDDEN):
-            c.near(f"bike: behind house {i + 1} ({th:.2f} s heard), {band:g} Hz", g, want, 1.5, "dB", 1)
+        for band, g, want in zip(BANDS, diff(th), behind(bike_detours, th - bike_heard_delay(t))):
+            c.near(f"bike: behind house {i + 1} ({th:.2f} s heard), {band:g} Hz", g, want, HIDDEN_TOL_DB, "dB", 1)
     for i in range(3):
         a, b = heard[2 * i], heard[2 * i + 1]
         ts = np.arange(a, b, 0.02)
@@ -145,10 +152,12 @@ def run(c: Check) -> None:
         a, b = c.t("busker", t - w / 2), c.t("busker", t + w / 2)
         return octaves(direct["busker"][a:b], rate) - octaves(direct["busker_off"][a:b], rate)
 
-    early = np.array([bdiff(x) for x in np.arange(0.3, 2.0, 0.1)])
-    for j, (band, want) in enumerate(zip(BANDS, HIDDEN)):
-        worst = early[:, j][np.argmax(np.abs(early[:, j] - want))]
-        c.near(f"busker: first 2 s, fully hidden, {band:g} Hz (worst window)", worst, want, 1.5, "dB", 1)
+    times = np.arange(0.3, 2.0, 0.1)
+    early = np.array([bdiff(x) for x in times])
+    want = np.array([behind(busker_detours, x) for x in times])
+    for j, band in enumerate(BANDS):
+        i = np.argmax(np.abs(early[:, j] - want[:, j]))
+        c.near(f"busker: first 2 s, fully hidden, {band:g} Hz (worst window)", early[i, j], want[i, j], HIDDEN_TOL_DB, "dB", 1)
     late = np.array([bdiff(x) for x in np.arange(6.5, TUNE_S - WINDOW_S / 2, 0.1)])
     worst = float(np.max(np.abs(late)))
     c.expect("busker: 6.5 s to the end of the tune, all bands", f"max |d| {worst:.2f} dB", "0 ± 0.5 dB", worst <= 0.5)

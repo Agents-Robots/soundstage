@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from soundstage.engine import emission, filters, ground, propagation, reverb, signals
+from soundstage.engine import barrier, emission, filters, ground, propagation, reverb, signals
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import Path, SceneGeometry
 from soundstage.engine.scene import Scene, Source
@@ -125,7 +125,7 @@ class SpatialRenderer:
     def __init__(self, ctx: RenderContext, source: Source, params: dict, path: Path, dry: signals.DryGenerator,
                  spectra: list[tuple[np.ndarray, np.ndarray]], voice: str = "", shared: dict | None = None):
         """``spectra``: of what ``dry`` plays, for the culling estimate (``_spectra``). ``shared``: what the
-        voices of one source have in common (the occlusion filter's fit, the air absorption along the path, the
+        voices of one source have in common (the occlusion's gain and filter, the air absorption along the path, the
         ground reflection), computed by the first of them."""
         shared = {} if shared is None else shared
         scene, s, grid = ctx.scene, ctx.scene.settings, ctx.grid
@@ -152,14 +152,13 @@ class SpatialRenderer:
         moving, moving_send = motion_gains(path.mach[:, 0], path.mach[:, 1], motion_strength(s, p))
         self.motion = moving
         g = g * moving * path.audible
-        occ_gain, occ_cutoff = None, None
-        if p["occlusion"] and path.visibility is not None:
-            if "occlusion" not in shared:
-                shared["occlusion"] = filters.occlusion_filter(path.visibility, scene.visibility_bands,
-                                                               s["occlusion_gain_db"], s["occlusion_cutoff_hz"],
-                                                               grid.step / grid.rate)
-            occ_gain, occ_cutoff = shared["occlusion"]
-            g = g * occ_gain
+        if "occlusion" not in shared:
+            shared["occlusion"] = None if not p["occlusion"] or path.visibility is None else barrier.Occlusion.of(
+                path.passed, path.visibility, scene.visibility_bands, s, grid, ctx.rate, path.jumps)
+        hidden = shared["occlusion"]
+        if hidden is not None:
+            g = g * hidden.gain
+        self.hidden = hidden
         self.visibility = path.visibility
         gl, gr = ctx.panner.gains(path)
         self.gain_l, self.gain_r = g * gl, g * gr
@@ -175,8 +174,8 @@ class SpatialRenderer:
                          * ctx.send.gain(path.distance, ctx.send.reference(p)) * moving_send
                          * filters.cone_gain(path.cos_emit, p["cone_inner_deg"], p["cone_outer_deg"],
                                              p["cone_outer_gain_db"]))
-            if occ_gain is not None and p["occlusion_mode"] == "occlusion":
-                self.send = self.send * occ_gain
+            if hidden is not None and p["occlusion_mode"] == "occlusion":
+                self.send = self.send * hidden.gain
 
         # emission side: parameters on emission time, one set of stages per segment between jumps
         air = filters.AirAbsorption(s["air_temperature_c"], s["air_humidity_pct"], self.fe,
@@ -192,11 +191,11 @@ class SpatialRenderer:
         self.emission_stages = self._emission_stages(0, grid.count)
         self.ear_l, self.ear_r = ctx.panner.ear_stages(path, ctx.rate)
         self.send_stages = []
-        if occ_cutoff is not None and np.isfinite(occ_cutoff).any():
-            self.ear_l = [filters.GridOnePoleStage(grid, occ_cutoff, ctx.rate, path.jumps)] + self.ear_l
-            self.ear_r = [filters.GridOnePoleStage(grid, occ_cutoff, ctx.rate, path.jumps)] + self.ear_r
+        if hidden is not None and hidden.stage is not None:
+            self.ear_l = [hidden.stage()] + self.ear_l
+            self.ear_r = [hidden.stage()] + self.ear_r
             if p["occlusion_mode"] == "occlusion" and self.send is not None:
-                self.send_stages = [filters.GridOnePoleStage(grid, occ_cutoff, ctx.rate, path.jumps)]
+                self.send_stages = [hidden.stage()]
 
         # the ground reflection: a second read per ear, later by its extra delay, through a filter bank
         if "ground" not in shared:
@@ -418,6 +417,7 @@ class SpatialRenderer:
         }
         if self.visibility is not None and self.params["occlusion"]:
             track["visibility"] = self.visibility[idx].mean(axis=1)
+            track["occlusion_db"] = filters.gain_to_db(self.hidden.level[idx])
         starts = self.params["frame"]  # before its start a source emits nothing that would need a position
         begins = -np.inf if starts is None else min(starts) if isinstance(starts, list) else starts
         early = path.before_bake if path.before_bake is not None and begins < scene.frames[0] else np.zeros(g.count)

@@ -3,6 +3,7 @@ a street corner, each heard without occlusion and with it."""
 
 import math
 
+from kit.hearing import tight_m
 from kit.story import Pass, Section, TitlePage
 
 STREETS = {"reverb": "city_streets"}
@@ -84,6 +85,36 @@ def open_line(a, b, boxes) -> bool:
     return not any(crosses(a[:2], b[:2], box) for box in boxes)
 
 
+def over_m(a, b, blocks) -> float:
+    """How much longer than the line from a to b the way over the blocks (x0, y0, x1, y1, top) is."""
+    d, edges = math.dist(a[:2], b[:2]), []
+    for x0, y0, x1, y1, top in blocks:
+        inside = [t / 1000 for t in range(1001) if x0 <= a[0] + (b[0] - a[0]) * t / 1000 <= x1
+                  and y0 <= a[1] + (b[1] - a[1]) * t / 1000 <= y1]
+        edges += [(d * t, top) for t in (inside[0], inside[-1])] if inside else []
+    return tight_m((0.0, a[2]), (d, b[2]), edges) - math.dist(a, b)
+
+
+def beside_m(a, b, box, left: bool) -> float:
+    """How much longer than the line from a to b the way past the left or the right side of the box is."""
+    corners = [(x, y) for x in box[0::2] for y in box[1::2]]
+    flat = tight_m(a[:2], b[:2], corners) if left else tight_m(b[:2], a[:2], corners)
+    return math.hypot(flat, b[2] - a[2]) - math.dist(a, b)
+
+
+def roofed(box, height: float) -> list[tuple[float, float, float, float, float]]:
+    """A house as the bake sees it: the boxes of its walls and of its roof (``models.house``)."""
+    x0, y0, x1, y1 = box
+    return [(*box, height), (x0 - 0.3, y0 - 0.4, x1 + 0.3, y1 + 0.4, height + min((y1 - y0) * 0.45, 4.5))]
+
+
+def bike_detours(t: float) -> list[float]:
+    """How much longer the ways over and past both sides of the house in the line of sight are (m)."""
+    a, b = CAM_BIKE, bike_position(t)
+    box = next(box for box in house_boxes() if crosses(a[:2], b[:2], box))
+    return [over_m(a, b, roofed(box, HOUSE_H)), beside_m(a, b, box, True), beside_m(a, b, box, False)]
+
+
 def bike_edges(step: float = 0.001) -> list[float]:
     """Times in the pass (as seen) at which the line from the camera to the motorbike opens or
     closes: 1.59, 2.52, 3.92, 5.08, 6.48, 7.41 s."""
@@ -111,6 +142,7 @@ FRONT = 9.0
 SIDE_W = 6.0
 CORNER_HOUSE = (-12.0, FRONT, 0.0, FRONT + 14.0)
 """The house on the near corner, which hides the busker."""
+CORNER_HOUSE_H = 10.5
 BUSKER = (3.0, FRONT + 8.0)
 """In the middle of the side street, 8 m from the corner."""
 BUSKER_Z = 1.15
@@ -137,6 +169,13 @@ CAM_X0 = open_x() - WALK_MPS * OPEN_S
 def camera_busker(t: float) -> tuple[float, float, float]:
     """The walking camera t seconds into a busker pass (relative to the corner)."""
     return (CAM_X0 + WALK_MPS * min(max(t, 0.0), 9.0), CAM_Y, 1.6)
+
+
+def busker_detours(t: float) -> list[float]:
+    """The ways around the corner and over the corner house (m); there is none past its other side, where the
+    next house stands."""
+    a, b = camera_busker(t), (*BUSKER, BUSKER_Z)
+    return [beside_m(a, b, CORNER_HOUSE, False), over_m(a, b, roofed(CORNER_HOUSE, CORNER_HOUSE_H))]
 
 
 def busker_yaw(t: float) -> float:

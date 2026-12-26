@@ -412,12 +412,35 @@ its time difference and head shadow.
 The bake samples each source's visibility `v_b ∈ [0, 1]` in three bands (250 Hz, 1 kHz, 4 kHz) at
 `occlusion_rate` (10 Hz): the open share of five paths through the first Fresnel zone of the path
 heard at that time (retarded source, listener at the frame;
-[model](../../research/models/occlusion.md)). The engine interpolates `v_b` linearly to the control
-grid and smooths it per band with an asymmetric one-pole follower (time constant 60 ms while it
-falls, 150 ms while it rises). Per band:
+[model](../../research/models/occlusion.md)). Where the direct path is closed, it also finds how much longer than the straight
+line the shortest ways over the obstacle, to its left, to its right and under it are, `δ_i` (`src_detour`). Per visibility sample, at
+f = 62.5 Hz, 500 Hz and 4 kHz:
 
 ```
-T(f)  = 10^(occlusion_gain_db / 20) / sqrt(1 + (f / occlusion_cutoff_hz)²)     transmission through occluders
+T(f) = 10^(occlusion_gain_db / 20) / sqrt(1 + (f / occlusion_cutoff_hz)²)     through the obstacle
+D(f) = Σ_i 1 / (3 + 20 N_i) + 10^(−25/10)       N_i = 2 δ_i f / c             around it, and scattered (power)
+g(f) = v + (1 − v) · T                          direct path open; v between the bands linear in log f
+g(f) = max(v, min(1, sqrt(D + T²)))             direct path closed
+g(f) = max(v, T)                                direct path closed and no way around (all δ_i infinite)
+```
+
+The three gains are interpolated linearly to the control grid and smoothed with an asymmetric one-pole follower (time
+constant 60 ms while they fall, 150 ms while they rise). A first-order shelf carries them:
+
+```
+|H(f)|² = (A + B f²) / (1 + X f²)               A, B, X from the three gains (linear equations)
+G = √A,   f_p = 1/√X,   ρ = 1 − √(B/(A·X))
+y = G · (x + ρ · (LP(x) − x))                   LP: TPT one-pole at f_p, 62.5 Hz to 16 kHz
+```
+
+Where no such filter exists (the gains fall by more than 6 dB per octave, or the middle one lies outside the two others) it keeps the outer two;
+where it would amplify, it rises to 1. `G` multiplies the source gain; the shelf runs per ear,
+after the read and before head shadow. Both apply to the direct sound; the reverb send gets them only with
+`occlusion_mode = "occlusion"`. ([ADR 0019](../adr/0019-ways-around-obstacles.md), [E27](../../research/experiments/E27-behind-obstacles.md))
+
+**Without `src_detour`** (files baked before the ways were) the engine smooths `v_b` itself, and per band:
+
+```
 g_b   = v_b + (1 − v_b) · T(f_b)
 G     = g_250                                                                  broadband gain
 f_occ = argmin over f_c of Σ_{b = 1k, 4k} (20 log₁₀(g_b / G) + 10 log₁₀(1 + (f_b / f_c)²))²
@@ -426,8 +449,7 @@ f_occ = argmin over f_c of Σ_{b = 1k, 4k} (20 log₁₀(g_b / G) + 10 log₁₀
 `f_occ` is the one-pole cutoff whose attenuation best matches the upper bands in dB (least squares,
 by bisection on `1/f_c²`; ∞ where nothing is attenuated). Fully occluded, `G = T(250)` and
 `f_occ` = 1528 Hz reproduce `T(f)` within 0.12 dB up to 4 kHz. `G` multiplies the source gain;
-`f_occ` drives a TPT one-pole per ear, after the read and before head shadow. Both apply to the
-direct sound; the reverb send gets them only with `occlusion_mode = "occlusion"`.
+`f_occ` drives a TPT one-pole in the place of the shelf.
 
 The occlusion and rear low-passes are one-poles in TPT (zero-delay feedback) form:
 `g = tan(π f_c / f_e)`, `G = g / (1 + g)`, per sample `v = G (x − s)`, `y = v + s`, `s = y + v`.
@@ -627,8 +649,10 @@ chunks, and a voice skips a chunk when every block of it allows that.
    most that a [ground](#ground-reflection) adds, `|Q| = 2`) where the source has one, plus the reverb
    send with its distance law, where `ms_peak` is the sample's highest 10 ms mean square and `T` the
    block length (one-shots only while they sound). Cone, occlusion, pan and filters only lower it.
-   Group totals use the sample's mean square instead. Sources skipped in every block 20 dB below the
-   budget (`BOUND_MARGIN_DB`) are not set up at all.
+   Group totals use the sample's mean square instead, times what obstacles leave of the source at
+   500 Hz (`g²`, [occlusion](#occlusion)) in scene files with `src_detour`: a loud source behind a house
+   does not make the others negligible. Sources skipped in every block 20 dB below the budget
+   (`BOUND_MARGIN_DB`) are not set up at all.
 2. After setup, per voice (one-shots with one renderer per trigger count per trigger): the gains on
    the control grid, the share of the sample's power each path's filters pass, and the dry signal's
    mean square around the emission time, per control point. The energy compared with the budget is
@@ -643,7 +667,7 @@ chunks, and a voice skips a chunk when every block of it allows that.
    `w_b` and `f_b` are the power shares and power-weighted centre frequencies of the sample's
    1/3-octave bands (mono downmix, at its own rate), `p` the pitch; the product runs over the
    path's filters (air absorption and rear cue on the emission side, then the ground's reflection,
-   occlusion low-pass and head shadow per ear; the send's occlusion low-pass) with their parameters at that control
+   occlusion and head shadow per ear; the send's occlusion) with their parameters at that control
    point, evaluated every 16 control points and interpolated in between. `ms_dry` comes from 1 ms
    block sums of the sample or loop cycle before the interpolator's prefilter.
 3. A skipped chunk is not rendered. Leaving a rendered chunk, the voice renders the first 10 ms of
@@ -653,9 +677,9 @@ chunks, and a voice skips a chunk when every block of it allows that.
 
 **Bake.** At every visibility sample, the same estimate from the distance of the sound heard then
 (retarded positions), the gain, distance law and the sample's level (read with Blender's `aud`),
-one-shots while they sound (±0.5 s); the rule skips the visibility rays of the quietest occluding
-sources 20 dB below `cull_db`. Skipped samples get the visibility interpolated from the source's
-computed samples (open where none was computed); the manifest records the skipped share
+one-shots while they sound (±0.5 s); the rule skips the rays of the quietest occluding
+sources 20 dB below `cull_db`. The estimate knows no occlusion, which is what the rays are to find. Skipped samples get the visibility interpolated from the source's
+computed samples (open where none was computed) and the ways around of the nearest one; the manifest records the skipped share
 (`occlusion.culled_share`).
 
 ## Far field
@@ -665,7 +689,7 @@ With many sources, only the `detail_voices` loudest of each group (scene setting
 (FR-56, [model](../../research/models/level-of-detail.md), ADR 0013). Beds are always near.
 
 **Tiers.** Per group and 4 s chunk, sources are ranked by the culling estimate from the baked
-positions (distance law, gain, sample level, while they sound). A source is near in a chunk when it
+positions (distance law, gain, sample level, what obstacles leave, while they sound). A source is near in a chunk when it
 ranks within `detail_voices`, or within 1.5 × `detail_voices` when it was near in the chunk before;
 a silent one is far. When every source is near in every chunk the render is the one without the
 far field, sample for sample. A near source's renderer is built for its run of near chunks only
@@ -690,10 +714,11 @@ same lateral sine as the full chain (screen mode included). Geometry is evaluate
 points from the baked positions, linear between baked samples, with Newton steps for the retarded
 delay, and interpolated (the delay with Catmull-Rom). The buses are a distance band (none, then 25 m
 to 12.8 km, √2 apart: 20 bands) × open / occluded: a voice's weight goes to the two bands around its
-distance (linear in log distance) times its visibility v (open) and
-`(1 − v) · 10^(occlusion_gain_db/20)` (occluded). Each bus is filtered once per chunk by the air
-absorption of its band distance; the occluded buses also by the transmission low-pass at
-`occlusion_cutoff_hz`. The reverb send gets `g` with the send's distance law and goes to one mono
+distance (linear in log distance) times a share for each of open and occluded. Each bus is filtered once per chunk by the air
+absorption of its band distance; the occluded buses also by a low-pass, common to all. With `src_detour` that is
+a one-pole at 500 Hz, and a voice has the shares `√(B/X)` (open) and `√A − √(B/X)` (occluded) of the shelf with
+this pole that has its [gains](#occlusion) at 62.5 Hz and 4 kHz; without it, the transmission's at `occlusion_cutoff_hz`, and the shares are its visibility
+v and `(1 − v) · 10^(occlusion_gain_db/20)`. The reverb send gets `g` with the send's distance law and goes to one mono
 bus per distance band (the same two bands and weights, open and occluded together), filtered by the
 band's air absorption.
 
@@ -765,7 +790,8 @@ by ear.
 | Air absorption scale | 1 (ISO 9613-1) | scene/source `air_absorption` |
 | Air absorption filter | 2 sections with zeros; fit to ISO below 60 dB, at least 60 dB beyond | engine constants `filters.AIR_*` |
 | Rear cutoff / gain | 6000 Hz / −2 dB (tuned) | scene `rear_cutoff_hz`, `rear_gain_db` |
-| Occlusion transmission | −12 dB, low-pass 1500 Hz *(tune)* | scene `occlusion_gain_db`, `occlusion_cutoff_hz` |
+| Occlusion transmission | −30 dB, low-pass 1500 Hz *(tune)* | scene `occlusion_gain_db`, `occlusion_cutoff_hz` |
+| Scattered into the shadow of an obstacle | −25 dB | engine constant `SCATTERED_DB` |
 | Occlusion smoothing | 60 ms falling / 150 ms rising *(tune)* | engine constants `OCCLUSION_ATTACK_S`, `OCCLUSION_RELEASE_S` |
 | Visibility | 10 Hz, bands 250 / 1000 / 4000 Hz, 4 points each + direct path | scene `occlusion_rate`; bake constants |
 | Occluders | bounding boxes ≥ 2 m diagonal | scene `occluder_min_size`; object `sfx_occluder` |

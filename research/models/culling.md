@@ -47,16 +47,21 @@ spectrum changes over time (a bright attack, a dull tail) is estimated with its 
 1000 sources, and its memory grows with the number of sources. A cheaper bound decides which
 sources need no setup at all: the straight-line distance at every baked sample, the distance law,
 gain, send, the sample's highest 10 ms mean square, one-shots only while they sound; mapped to the
-reception time `t + d/c`. Cone, occlusion and pan only lower the true value. Because this bound
-ignores occlusion, a loud source's real level can be up to `|occlusion_gain_db|` (12 dB) lower than
-its estimate, which would make the quiet ones look relatively quieter than they are; the bound
-therefore culls only 20 dB below the budget.
+reception time `t + d/c`. Cone, occlusion and pan only lower the true value.
+
+What a source is compared with, the total of its group, must not be too high, or the quiet sources look
+quieter than they are. The total therefore takes the mean square of the samples instead of the peak, and what
+obstacles leave of each source at 500 Hz. That matters since hidden sources lose up to 25 dB and more
+([occlusion](occlusion.md)): a loud engine behind a house would otherwise silence the voices in front of it. The cone,
+the treble that air and obstacles take, and in scene files without the ways around the whole occlusion (12 dB by
+default) stay out of the total; for them the bound culls only 20 dB below the budget.
 
 **The bake.** The visibility pass casts 25 rays per occluding source and visibility sample, about
 0.4 ms per source with the Python overhead, 70 % of a bake with 1000 sources
 ([E15](../experiments/E15-option-costs.md)). The bake estimates each source's level from the
 distance of the sound heard at the sample, gain, distance law and the sample's level (read with
-Blender's `aud`) and applies the rule 20 dB below the budget. The skipped samples are filled by
+Blender's `aud`) and applies the rule 20 dB below the budget. It cannot know what is hidden before it has cast the
+rays, so a loud hidden source counts in full here; the price is a visibility that is interpolated. The skipped samples are filled by
 interpolation from the source's computed samples, so the scene file keeps its format; they belong
 to sources whose contribution is at least 60 dB below their group at the default.
 

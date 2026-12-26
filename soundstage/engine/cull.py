@@ -10,7 +10,8 @@ there and not only on average over a 4 s chunk; a voice skips a chunk when every
    the distance law, the level change of a moving source, the most a ground can add, gain (animated or
    not), send and the sample's highest 10 ms mean square. Cone, occlusion, pan and filters can only
    lower it. Sources whose bounds stay ``BOUND_MARGIN_DB`` below the budget in every block are not set
-   up at all, which saves their setup time and memory.
+   up at all, which saves their setup time and memory. The totals that the budget refers to count what
+   obstacles leave of each source.
 2. ``plan``: for the voices that were set up, the estimate from the renderers (gains on the control
    grid, the share of the sample's spectrum the filters pass, the dry signal's energy: ``power``),
    summed per block; True where a voice renders.
@@ -22,7 +23,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from soundstage.engine import emission
+from soundstage.engine import barrier, emission
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import TELEPORT_FACTOR
 from soundstage.engine.reverb import SendLaw
@@ -91,14 +92,27 @@ def _mach(t: np.ndarray, pos: np.ndarray, rel: np.ndarray, d: np.ndarray, c: flo
     return toward.max(axis=0), np.linalg.norm(sides, axis=2).max(axis=0)
 
 
+def _past_obstacles(scene: Scene, src: Source, t: np.ndarray) -> np.ndarray | float:
+    """What the obstacles leave of the source's power at reception times ``t`` (s), at 500 Hz. 1 for a scene
+    file without the ways around them, whose occlusion takes 12 dB: less than ``BOUND_MARGIN_DB``."""
+    if scene.src_detour is None or not len(scene.vis_frames):
+        return 1.0
+    s = scene.settings
+    passed = barrier.gains(scene.src_visibility[:, src.track], scene.src_detour[:, src.track], scene.visibility_bands,
+                           s["occlusion_gain_db"], s["occlusion_cutoff_hz"], float(s["speed_of_sound"]),
+                           barrier.ANCHORS_HZ[1:2])
+    return np.interp(t, scene.seconds(scene.vis_frames), passed[:, 0] ** 2)
+
+
 def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, int]],
               send: SendLaw | None) -> tuple[np.ndarray, np.ndarray]:
     """Upper bound and estimate of each source's energy per decision block, (sources, blocks) each,
     from the baked positions alone (no setup): the straight-line distance mapped to its reception
     time, distance law, motion, gain, send (``send``: its distance law, None without a reverb), and the
     sample's highest 10 ms (bound) or mean (estimate) mean square, while the source sounds. Cone,
-    occlusion, pan and filters can only lower them. The ground is in the bound alone: what it does to
-    the mean depends on the sound, and soft ground takes power away."""
+    occlusion, pan and filters can only lower them. Occlusion is in the estimate alone, as a shadow can be
+    deeper than ``BOUND_MARGIN_DB``. The ground is in the bound alone: what it does to the mean depends on
+    the sound, and soft ground takes power away."""
     s, rate = scene.settings, scene.sample_rate
     t = np.asarray(scene.seconds(scene.frames), dtype=np.float64)
     lpos = scene.listener_matrix[:, :3, 3]
@@ -125,13 +139,15 @@ def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, i
                                                  p["rolloff"])) ** 2
         grounded = scene.src_ground is not None and np.isfinite(scene.src_ground[:, src.track, 0]).any()
         most = pw * GROUND_POWER if grounded else pw
+        r = t + d / c
+        left = _past_obstacles(scene, src, r)
+        pw = pw * left
         if send is not None:
             send_db = (p["reverb_send_db"] or 0.0) + s["reverb_send_db"]
             sent = 10.0 ** ((p["gain_db"] + send_db) / 10.0) * (moving_send * distance_gain(
                 d, p["distance_model"], p["ref_distance"], p["max_distance"], send.room_rolloff)
                 * send.gain(d, send.reference(p))) ** 2
-            pw, most = pw + sent, most + sent
-        r = t + d / c
+            pw, most = pw + (sent * left if p["occlusion_mode"] == "occlusion" else sent), most + sent
         bound[i] = _per_chunk(r, most * peak, edges_s, "max") * lengths
         estimate[i] = _per_chunk(r, pw * mean, edges_s, "mean") * lengths
     return bound, estimate

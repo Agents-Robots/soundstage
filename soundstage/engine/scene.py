@@ -66,6 +66,7 @@ class Scene:
     listener_frame: np.ndarray | None = None  # (N, 2) x / -z of the left and right frame edges (NaN: none)
     vis_frames: np.ndarray | None = None  # (M,) frames of the visibility samples
     src_visibility: np.ndarray | None = None  # (M, S, bands) open share of each band
+    src_detour: np.ndarray | None = None  # (M, S, 4) m by which the ways around an obstacle are longer (0: none in the way)
     ground_frames: np.ndarray | None = None  # (M,) frames of the ground samples
     src_ground: np.ndarray | None = None  # (M, S, 5) ground under the sound's way: normal, height, resistivity (NaN: none)
     src_gain: np.ndarray | None = None  # (N, G) animated volume, linear, relative to gain_db
@@ -145,6 +146,14 @@ def check_arrays(arrays: dict[str, np.ndarray], manifest: dict, where: Path) -> 
         tracks = pos.shape[1] if pos.ndim == 3 else 0
         if vis.shape != (m, tracks, bands):
             raise SceneError(f"{where}: 'src_visibility' has shape {vis.shape}, expected ({m}, {tracks}, {bands})")
+    if "src_detour" in arrays:
+        if "src_visibility" not in arrays:
+            raise SceneError(f"{where}: 'src_detour' needs 'src_visibility'")
+        detour, expected = arrays["src_detour"], (*arrays["src_visibility"].shape[:2], 4)
+        if detour.shape != expected:
+            raise SceneError(f"{where}: 'src_detour' has shape {detour.shape}, expected {expected}")
+        if not (detour >= 0.0).all():
+            raise SceneError(f"{where}: 'src_detour' must be 0 or more everywhere")
     if ("ground_frames" in arrays) != ("src_ground" in arrays):
         raise SceneError(f"{where}: 'ground_frames' and 'src_ground' go together")
     if "src_ground" in arrays:
@@ -259,6 +268,7 @@ def load_scene(path: str | Path, overrides: dict | None = None, sounds: list[cha
         src_cuts=arrays.get("src_cuts", np.zeros((0, 2))).reshape(-1, 2),
         vis_frames=arrays["vis_frames"].astype(np.float64) if "vis_frames" in arrays else None,
         src_visibility=arrays["src_visibility"].astype(np.float64) if "src_visibility" in arrays else None,
+        src_detour=arrays["src_detour"].astype(np.float64) if "src_detour" in arrays else None,
         ground_frames=arrays["ground_frames"].astype(np.float64) if "ground_frames" in arrays else None,
         src_ground=arrays["src_ground"].astype(np.float64) if "src_ground" in arrays else None,
         src_gain=arrays["src_gain"].astype(np.float64) if animated else None,

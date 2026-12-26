@@ -26,6 +26,7 @@ sys.path.insert(0, str(HERE.parents[1]))
 sys.path.insert(0, str(HERE))
 
 import storyboard as sb  # noqa: E402
+from kit import hearing  # noqa: E402
 
 from soundstage.engine import filters  # noqa: E402
 
@@ -230,7 +231,11 @@ def check_occlusion(P):
     off, on = P("occlusion", "off"), P("occlusion", "on")
     a = off.t(off.tags["sphere"]["frame"]) + 0.2
     visibility = on.stats["sphere"]["visibility"]
-    for f, expected, tol in ((250.0, -12.1, 1.5), (4000.0, -20.9, 3.0)):
+    eye, sphere, straight = (0.0, 1.6), (14.0, 1.2), math.hypot(14.0, 0.4)  # build.ch_occlusion
+    over = hearing.tight_m(eye, sphere, [(7.85, 3.0), (8.15, 3.0)]) - straight
+    beside = math.hypot(hearing.tight_m((0.0, 0.0), (14.0, 0.0), [(7.85, 3.0), (8.15, 3.0)]), 0.4) - straight
+    for f, tol in ((250.0, 2.0), (4000.0, 3.0)):
+        expected = hearing.behind_db(f, (over, beside, beside))
         x_off, x_on = off.cut(a + 2.8, a + 3.2), on.cut(a + 2.8, a + 3.2)
         expect(f"occlusion: behind the wall, {f:g} Hz on vs off (dB)", band_db(x_on, on.rate, f) - band_db(x_off, off.rate, f),
                expected, tol)

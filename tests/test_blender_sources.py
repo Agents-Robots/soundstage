@@ -258,7 +258,6 @@ def test_hiding_what_the_bake_does_not_read_changes_nothing(tmp_path, sine, caps
     # geometry nodes reading an object), a moving occluder, and static blocks nothing depends on:
     # the bake hides the blocks while sampling and bakes exactly what it bakes with everything (#28)
     blend = blender(CAMERA + f"""
-bpy.context.preferences.edit.keyframe_new_interpolation_type = "LINEAR"
 def empty(name, loc=(0, 0, 0)):
     e = bpy.data.objects.new(name, None)
     s.collection.objects.link(e)

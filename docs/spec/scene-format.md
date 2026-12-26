@@ -64,7 +64,7 @@ changing the meaning of a key does, together with this spec.
     "pad_seconds": 3.0,
     "listener": null,
     "quality": "standard",
-    "occlusion_gain_db": -12.0,
+    "occlusion_gain_db": -30.0,
     "occlusion_cutoff_hz": 1500.0,
     "reverb": "city",
     "reverb_send_db": 0.0,
@@ -206,6 +206,7 @@ Let `N` = number of time samples = `(frame_end − frame_start + pad_before + pa
 | `src_fwd` | (N, S, 3) float32 | Unit vector of the emitter's `forward_axis` in world space (absent = omnidirectional). |
 | `vis_frames` | (M,) float64 | Frames of the visibility samples (every `round(fps · substeps / occlusion_rate)`-th time sample). |
 | `src_visibility` | (M, S, B) float32 | Visibility 0…1 per band (`occlusion.bands_hz`, B = 3): the open share of the first Fresnel zone of the path heard at that frame, from the source's retarded position to the listener ([model](../../research/models/occlusion.md)). Absent: fully visible. Sources with `occlusion: false` have 1. Samples culling skipped (sources far below the budget, [signal-model.md](signal-model.md#culling)) hold the value interpolated from the source's computed samples, 1 where none was computed. |
+| `src_detour` | (M, S, 4) float32 | Metres by which the shortest ways around what hides a source are longer than the straight line: over it, left, right and under it, seen from the listener. 0 (all four): the direct path is open. Infinite: no such way. Always with `src_visibility`; samples culling skipped hold the values of the source's nearest computed sample. Absent (files baked before the ways were): the engine uses the visibility alone ([signal-model.md](signal-model.md#occlusion)). |
 | `ground_frames` | (P,) float64 | Frames of the ground samples, strictly increasing: 10 per second, and the samples on both sides of every cut. |
 | `src_ground` | (P, S, 5) float64 | The plane that reflects the sound heard at that frame, per track: its unit normal (3 values, upwards), its height `h` along the normal (`n · x = h`, metres) and its flow resistivity in kPa·s/m² ([model](../../research/models/ground-reflection.md)). NaN: no ground there. Always together with `ground_frames`; both are absent if the scene asks for no ground. |
 | `src_cuts` | (K, 2) float64 | `(track, frame)` pairs where a source teleports. Optional: the bake writes it empty, because the engine detects teleports itself from `src_pos` (speed above `teleport_speed`); other tools may fill it. |
