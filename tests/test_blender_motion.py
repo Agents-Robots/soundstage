@@ -108,6 +108,7 @@ def test_a_sound_that_is_new(bake):
     (["--set", "Hum.gain_prop=location.x"], "gain_prop of Hum:speaker has changed"),
     (["--set", "occlusion_rate=5"], "the setting occlusion_rate has changed"),
     (["--set", "ground=gravel"], "the setting ground has changed"),
+    (["--set", "air_temperature_c=-30"], "the speed of sound has changed"),
     (["--substeps", "2"], "the frames, the frame rate or the sampling have changed"),
 ])
 def test_what_needs_a_new_pass(bake, change, why):

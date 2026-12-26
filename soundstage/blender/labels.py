@@ -118,15 +118,15 @@ SCENE: dict[str, Label] = {
     "samples_root": Label("Sound Folder", "Where sounds without a folder of their own are searched"),
     "sample_rate": Label("Sample Rate", "Samples per second of the result. 48000 is the rate of film and video", "",
                          (44100, 96000)),
-    "speed_of_sound": Label("Sound Speed", "343 in air at 20 °C, 1480 in water. Slower: stronger Doppler and longer "
-                            "delays", "m/s", (100, 2000)),
+    "speed_of_sound": Label("Sound Speed", "Off: that of air at the temperature below, 343 at 20 °C. 1480 in water. "
+                            "Slower: stronger Doppler and longer delays", "m/s", (100, 2000), 343.0),
     "doppler_factor": Label("Doppler", "Change of pitch through motion, for all sounds: 1 as in air, 0 none, above 1 "
                             "exaggerated", "", (0, 2)),
     "doppler_level": Label("Doppler Level", "Change of level through motion: a source is louder ahead of itself and "
                            "quieter behind. 1 as in air, 0 none", "", (0, 2)),
     "air_absorption": Label("Air Absorption", "How much treble is lost on the way through the air: 1 as in air, 0 none, "
                             "above 1 thicker air", "", (0, 3)),
-    "air_temperature_c": Label("Air Temp.", "Temperature of the air, for the absorption", "°C", (-30, 45)),
+    "air_temperature_c": Label("Air Temp.", "Temperature of the air, for the absorption and the speed of sound", "°C", (-30, 45)),
     "air_humidity_pct": Label("Humidity", "Relative humidity of the air, for the absorption. Dry air swallows more "
                               "treble", "%", (0, 100)),
     "teleport_speed": Label("Jump Above", "Speed above which a motion counts as a jump: the sound does not howl from "

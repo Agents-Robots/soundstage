@@ -38,6 +38,16 @@ Decisions behind this model: ADR [0006](../adr/0006-propagation-retarded-time-de
   `t_min = t(frame_start − pad_frames_before)` (held before that, with a warning). The output covers
   `[0, length)` only.
 
+## Speed of sound
+
+```
+c = 343.0 · sqrt((273.15 + air_temperature_c) / 293.15)  m/s        or speed_of_sound, if set
+```
+
+One value for the whole scene, resolved from the settings when a scene is baked and again when it is rendered: the
+bake uses it for what the sound meets on its way (visibility, ground), the render for everything else. The scene
+file keeps the settings as given. Model: [Doppler and delay](../../research/models/doppler-and-delay.md#speed-of-sound).
+
 ## Processing chain (per source)
 
 ```
@@ -736,7 +746,7 @@ by ear.
 | Constant | Default | Where set |
 |---|---|---|
 | Sample rate `fs` | 48000 Hz | scene `sample_rate` |
-| Speed of sound `c` | 343.0 m/s | scene `speed_of_sound` |
+| Speed of sound `c` | 343.0 m/s at 20 °C, with the root of the absolute temperature | scene `air_temperature_c`, `speed_of_sound` |
 | Control rate `f_ctl` | every 48 output samples (1000 Hz at 48 kHz) | engine constant `CONTROL_STEP` |
 | Level of moving sources | `doppler_level` 1 (physical), up to Mach 0.75, averaged over 11 control points | scene `doppler_level`; engine constants `levels.MOTION_MACH_MAX`, `geometry.MACH_POINTS` |
 | Near-field softening `r_min` | 0.25 m | engine constant |

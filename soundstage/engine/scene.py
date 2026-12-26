@@ -213,6 +213,7 @@ def load_scene(path: str | Path, overrides: dict | None = None, sounds: list[cha
     if errors:
         raise SceneError("settings: " + "; ".join(errors))
     settings = schema.resolve_settings(settings)
+    settings["speed_of_sound"] = schema.speed_of_sound(settings)
 
     sources = []
     for raw in manifest["sources"]:

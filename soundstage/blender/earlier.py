@@ -16,8 +16,8 @@ from soundstage.blender import animated, contacts, emitters, schema
 SHOT = {"scene": "it was of another scene", "blend_file": "it was of another file",
         "time": "the frames, the frame rate or the sampling have changed", "units": "the unit scale has changed"}
 """Entries of the scene file that have to be the same, and what to say if they are not."""
-SETTINGS = ("listener", "speed_of_sound", "occlusion_rate", "occluder_min_size", "ground", "cull_db", "detail_voices")
-"""Scene settings that positions, visibility and the ground depend on."""
+SETTINGS = ("listener", "occlusion_rate", "occluder_min_size", "ground", "cull_db", "detail_voices")
+"""Scene settings that positions, visibility and the ground depend on, besides those of the speed of sound."""
 LEVELS = ("contact_level", "contact_speed")
 """Baked source keys that need no new pass: the scene file has the speeds of the contacts."""
 
@@ -54,6 +54,8 @@ def _another_shot(old: dict, manifest: dict, folder: Path) -> str | None:
     for key, why in SHOT.items():
         if old[key] != manifest[key]:
             return why
+    if schema.speed_of_sound(old["settings"]) != schema.speed_of_sound(manifest["settings"]):
+        return "the speed of sound has changed"
     return next((f"the setting {key} has changed" for key in SETTINGS
                  if old["settings"].get(key) != manifest["settings"][key]), None)
 

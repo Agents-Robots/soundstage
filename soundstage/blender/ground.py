@@ -168,7 +168,7 @@ class Ground:
     def __init__(self, scene, shot: Shot, spatial: list[dict], owners: list[emitters.Emitter], settings: dict,
                  changes: Animated):
         self.scene, self.shot, self.spatial = scene, shot, spatial
-        self.speed_of_sound = settings["speed_of_sound"]
+        self.speed_of_sound = schema.speed_of_sound(settings)
         started = time.perf_counter()
         self.pieces = _pieces(scene, shot, schema.resistivity(settings["ground"]))
         self.owners = list({id(p.mover): p.mover for p in self.pieces if p.mover is not None}.values())

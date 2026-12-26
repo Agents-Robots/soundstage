@@ -60,7 +60,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--frames", help="frame range A-B (default: scene range)")
     p.add_argument("--scene", help="scene name (default: the active scene)")
     p.add_argument("--doppler", type=float, help="Doppler factor (default: scene setting doppler_factor)")
-    p.add_argument("--speed-of-sound", type=float, help="m/s (default: scene setting speed_of_sound)")
+    p.add_argument("--speed-of-sound", type=float, help="m/s (default: that of the scene settings)")
     p.add_argument("--method", choices=("render", "mixdown"), default="render",
                    help="render: audio of a video render (default); mixdown: bpy.ops.sound.mixdown, which "
                         "leaves speakers out in background mode (Blender 5.2)")
@@ -190,7 +190,7 @@ def main(args: argparse.Namespace) -> None:
         log(f"WARNING Blender has one distance model per scene; using {spatial[0]['distance_model']} for all")
     if spatial:
         scene.audio_distance_model = DISTANCE_MODELS[spatial[0]["distance_model"]]
-    scene.audio_doppler_speed = args.speed_of_sound or settings["speed_of_sound"] / scale
+    scene.audio_doppler_speed = args.speed_of_sound or schema.speed_of_sound(settings) / scale
     scene.audio_doppler_factor = settings["doppler_factor"] if args.doppler is None else args.doppler
     scene.audio_volume = min(1.0, db(settings["master_gain_db"]))
     scene.render.ffmpeg.audio_mixrate = rate

@@ -17,7 +17,7 @@ Decisions taken with the user (2026-10-25):
 - Sound sources are **tagged on Blender objects** by the generator scripts (ADR [0003](adr/0003-tags-as-custom-properties.md)).
 - Main playback target is **stereo for speakers and any device**; binaural is optional later (ADR [0007](adr/0007-stereo-ear-model.md)).
 - Typical shots have **a handful to about 50** simultaneous sources.
-- **Cinematic air physics**: air everywhere (also in space scenes), speed of sound 343 m/s, real
+- **Cinematic air physics**: air everywhere (also in space scenes), speed of sound 343 m/s (at 20 °C), real
   propagation delay and Doppler, every constant overridable (ADR [0008](adr/0008-cinematic-air-physics.md)).
 
 ## Glossary
@@ -79,7 +79,7 @@ Decisions taken with the user (2026-10-25):
 |---|---|---|
 | FR-40 | Loudness depends on distance via a distance model (inverse clamped by default, linear and exponential as options). | 1 |
 | FR-41 | Left/right placement depends on the source's side relative to the camera (constant-power panning). | 1 |
-| FR-42 | Sound travels at the speed of sound: a source at 343 m is heard 1 s after it is seen (optional per-source `sync_to_picture` for one-shots). | 2 |
+| FR-42 | Sound travels at the speed of sound in air of the scene's temperature: at 20 °C a source at 343 m is heard 1 s after it is seen (optional per-source `sync_to_picture` for one-shots). | 2 |
 | FR-43 | Doppler shift follows from the motion of both source and camera, with a strength factor (0 = off, 1 = physical, >1 = exaggerated). | 2 |
 | FR-44 | Interaural time difference and head shadow add direction cues beyond level panning, at a strength suited to speaker playback. | 2 |
 | FR-45 | Air absorption: high frequencies drop with distance. | 2 |

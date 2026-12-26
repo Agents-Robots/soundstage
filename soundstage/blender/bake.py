@@ -46,7 +46,7 @@ _import_package()
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-from soundstage.blender import collect, earlier, ground, physics, util, viewport  # noqa: E402
+from soundstage.blender import collect, earlier, ground, physics, schema, util, viewport  # noqa: E402
 from soundstage.blender.animated import Animated  # noqa: E402
 from soundstage.blender.contacts import Contacts  # noqa: E402
 from soundstage.blender.emitters import Emitter, Places  # noqa: E402
@@ -143,7 +143,7 @@ def measure(scene, shot: Shot, sources: list[dict], owners: list[Emitter], setti
     planes, reflecting = below.finish(tracks) if below else ({}, None)
     without_contacts, left_out = contacts.finish(sources, owners)
     doubts = [visibility and visibility.problem, tracks.missing(), *changes.doubts(), *left_out, below and below.problem(),
-              padding_warning(shot, spatial, tracks, settings["speed_of_sound"])]
+              padding_warning(shot, spatial, tracks, schema.speed_of_sound(settings))]
     return {**tracks.arrays(), **changes.arrays(), **seen, **planes}, {
         "listener": {"objects": tracks.listeners}, "occlusion": occlusion, "ground": reflecting,
         "motion": {"baked": now(), "warnings": [d for d in doubts if d], "sources": without_contacts}}

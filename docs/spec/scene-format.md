@@ -44,7 +44,7 @@ changing the meaning of a key does, together with this spec.
   "settings": {
     "samples_root": "//audio/samples/",
     "sample_rate": 48000,
-    "speed_of_sound": 343.0,
+    "speed_of_sound": null,
     "doppler_factor": 1.0,
     "doppler_level": 1.0,
     "air_absorption": 1.0,

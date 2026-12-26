@@ -36,6 +36,22 @@ A one-shot with several trigger frames needs one `τ₀` per trigger when `sync_
 `k ≠ 1`; it is then rendered as one voice per trigger. With `k = 1` and no sync, one read serves
 all triggers.
 
+### Speed of sound
+
+In an ideal gas the speed depends on the temperature alone, `c = sqrt(γ R T / M)`, so that
+
+```
+c(T) = 343.0 · sqrt((273.15 + T) / 293.15) m/s        T = air_temperature_c
+```
+
+| `air_temperature_c` | −20 | 0 | 20 | 40 |
+|---|---|---|---|---|
+| c in m/s | 318.7 | 331.1 | 343.0 | 354.5 |
+| Delay per 100 m in ms | 314 | 302 | 292 | 282 |
+
+`speed_of_sound` set to a number takes its place: 1480 for water, or a slow one for more Doppler. Delay, Doppler, the
+level of moving sources, interaural delay, visibility and ground all read the same value.
+
 ### Rate clamp
 
 `r` is clamped to [0.25, 4] (two octaves): the delay may fall by at most 3 s per second and rise by at
@@ -61,6 +77,7 @@ retarded solution) are clamped for a stable read but not counted, so a teleport 
 | Doppler mechanism | Time-varying delay from geometry | Pitch shift from radial velocity (games, Blender): no propagation delay, only approximate when both move or accelerate, needs a separate resampler. Blender's speakers produced no Doppler at all in rendered audio ([E01](../experiments/E01-blender-speaker-baseline.md)). |
 | Strength control | Scale the delay's variation around `τ₀` | Scaling the velocity: breaks the delay's consistency with the picture. |
 | Sync | Per-source `sync_to_picture` for one-shots | Global no-delay mode: loses "heard after seen" for everything. |
+| Speed of sound | From the air temperature, one value per scene | Always 343 m/s: air at −20 °C was dull (absorption) but not slow. Humidity as well: 50 % at 20 °C make sound 0.19 % faster than in dry air, as 1.1 °C more would, 90 % at 35 °C 0.81 %, as 5 °C more ([E08](../experiments/E08-known-answers.md)); whoever sets a temperature for a film does not know it that well. |
 | Clamp | [0.25, 4], largest delay below the wanted one, per run | Unclamped: near Mach 1 the rate explodes; supersonic motion has no single solution. Re-integrating the clamped rate (until 0.1.3): the difference that builds up during the approach never goes away; one second after a pass at Mach 0.9 sounds were 2.9 s late ([E21](../experiments/E21-fast-motion.md)). A delay above the wanted one instead: also exact after the pass, but the loudest moment comes late against the picture. |
 
 The change of level that goes with the change of pitch is a model of its own:
@@ -76,6 +93,7 @@ The change of level that goes with the change of pitch is a model of its own:
 | Source at 34.3 m/s | 1111.1 / 909.1 Hz | 1111.1 / 909.1 Hz |
 | Camera at 34.3 m/s | 1100.0 / 900.0 Hz | 1100.0 / 900.0 Hz |
 | `k = 0` / `k = 2` | 1000 / 1000, 1222.2 / 818.2 Hz | same |
+| Click at 343 m, −20 °C / 0 °C / 40 °C | 1.076108 / 1.035963 / 0.967540 s late | 1.076104 / 1.035958 / 0.967542 s |
 | `sync_to_picture`, two triggers at 343 m | on their frames | on their frames |
 
 Supersonic approach (330 m/s → rate 26): clamped to 4, warning, finite output. Clicks after a pass at
@@ -88,6 +106,9 @@ on time within 0.01 ms, near and far ([E21](../experiments/E21-fast-motion.md)).
   to 0.14 s one second before the pass); the report warns with the largest value.
 - Doppler of the `standard` interpolator above 1.09× folds content above 22 kHz below 24 kHz
   ([fractional delay](fractional-delay.md)); use `quality = "high"` for extreme Doppler.
+
+- Wind and layers of air of different temperature, which bend the way of the sound, are left out: it travels straight
+  at one speed.
 
 ## References
 

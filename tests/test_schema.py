@@ -66,12 +66,20 @@ def test_lists_given_as_text():
 
 def test_settings_defaults_and_parse_value():
     s = schema.resolve_settings({})
-    assert s["sample_rate"] == 48000 and s["speed_of_sound"] == 343.0
+    assert s["sample_rate"] == 48000 and s["speed_of_sound"] is None and schema.speed_of_sound(s) == 343.0
     assert schema.validate_settings({"sample_rate": 44100.5}) != []
     assert schema.parse_value("doppler_factor", "2") == 2.0
     assert schema.parse_value("listener", "none") is None
     with pytest.raises(ValueError):
         schema.parse_value("no_such_key", "1")
+
+
+def test_the_speed_of_sound_follows_the_temperature_unless_it_is_given():
+    def speed(**settings):
+        return schema.speed_of_sound(schema.resolve_settings(settings))
+    assert speed(air_temperature_c=0.0) == pytest.approx(331.1, abs=0.05)
+    assert speed(air_temperature_c=40.0) == pytest.approx(354.5, abs=0.05)
+    assert speed(air_temperature_c=0.0, speed_of_sound=1480) == 1480.0
 
 
 @pytest.mark.parametrize("ground, flow", [

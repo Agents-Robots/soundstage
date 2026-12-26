@@ -1,6 +1,6 @@
 """E08: Phase 2 known answers, measured on rendered output (the same scenes as tests/).
 
-Delay at 343 m, Doppler for a moving source and a moving camera at 34.3 m/s, Doppler factor 0 and
+Delay at 343 m in air of three temperatures, Doppler for a moving source and a moving camera at 34.3 m/s, Doppler factor 0 and
 2, ITD at 90 degrees, and the level/frequency behaviour at a camera cut.
 """
 
@@ -11,6 +11,15 @@ from common import RATE, frequency, listener_at, render, rms_db, sample, scene, 
 
 PLAIN = {"panner": "amplitude", "air_absorption": 0.0}
 C, V = 343.0, 34.3
+
+
+def in_air(celsius: float, humidity_pct: float = 0.0) -> float:
+    """Speed of sound in m/s of a mixture of ideal gases: dry air and the vapour of ISO 9613-1, annex B."""
+    kelvin = celsius + 273.15
+    vapour = humidity_pct / 100.0 * 10.0 ** (-6.8346 * (273.16 / kelvin) ** 1.261 + 4.6151)  # mole fraction at 1 atm
+    mass = (1.0 - vapour) * 28.9647e-3 + vapour * 18.0153e-3  # kg/mol
+    heat = (1.0 - vapour) * 3.5 + vapour * 4.0  # at constant pressure, over R
+    return float(np.sqrt(heat / (heat - 1.0) * 8.314463 * kelvin / mass))
 
 
 def flyby(sine_path, moving="source", settings=None):
@@ -35,10 +44,12 @@ def main() -> None:
     click_path = sample("click.wav", click)
     rows = []
 
-    out = render.render(scene([{"sample": click_path, "mode": "once", "frame": 10}], [[0, 343, 0]], frame_end=90,
-                              settings=PLAIN)).audio
-    got = (int(np.argmax(np.abs(out).max(axis=1))) - 9 * 1600) / RATE
-    rows.append(["delay of a click at 343 m", "1.000000 s", f"{got:.6f} s"])
+    for celsius in (20.0, -20.0, 0.0, 40.0):
+        out = render.render(scene([{"sample": click_path, "mode": "once", "frame": 10}], [[0, 343, 0]], frame_end=90,
+                                  settings={**PLAIN, "air_temperature_c": celsius})).audio
+        got = (int(np.argmax(np.abs(out).max(axis=1))) - 9 * 1600) / RATE
+        speed = C * in_air(celsius) / in_air(20.0)
+        rows.append([f"delay of a click at 343 m, {celsius:g} °C ({speed:.1f} m/s)", f"{343 / speed:.6f} s", f"{got:.6f} s"])
 
     for label, moving, settings, expect in (
             ("moving source, k = 1", "source", None, (C / (C - V), C / (C + V))),
@@ -69,6 +80,11 @@ def main() -> None:
     step = np.abs(np.diff(out[cut - 2000: cut + 2000])).max() / (2 * np.pi * 1000 / RATE * np.abs(near).max())
     rows.append(["camera cut: largest sample step / sine's own", "≤ 1.5", f"{step:.2f}"])
     print(table(["quantity", "expected", "measured"], rows))
+    print(f"\nideal gases, dry air at 20 °C: {in_air(20.0):.2f} m/s")
+    for celsius, humidity in ((20.0, 50.0), (35.0, 90.0)):
+        more = in_air(celsius, humidity) / in_air(celsius) - 1.0
+        warmer = ((1.0 + more) ** 2 - 1.0) * (celsius + 273.15)
+        print(f"{celsius:g} °C, {humidity:g} % humidity: {100 * more:.2f} % faster than dry, as with {warmer:.1f} °C more")
 
 
 if __name__ == "__main__":

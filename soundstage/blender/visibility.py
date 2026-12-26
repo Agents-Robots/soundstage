@@ -12,7 +12,7 @@ from collections import Counter
 
 import numpy as np
 
-from soundstage.blender import cull, occlusion
+from soundstage.blender import cull, occlusion, schema
 from soundstage.blender.animated import Animated
 from soundstage.blender.tracks import Shot
 from soundstage.blender.util import detail
@@ -33,7 +33,7 @@ class Visibility:
     def __init__(self, scene, shot: Shot, spatial: list[dict], wanted: list[int], settings: dict, changes: Animated):
         self.shot, self.spatial, self.wanted = shot, spatial, wanted
         self.radii = [spatial[j]["occlusion_radius"] for j in wanted]
-        self.speed_of_sound = settings["speed_of_sound"]
+        self.speed_of_sound = schema.speed_of_sound(settings)
         self.every = max(1, round(shot.fps * shot.substeps / settings["occlusion_rate"]))
         self.frames: list[float] = []
         self.values: list[np.ndarray] = []  # per computed sample (sources, bands), NaN where culled

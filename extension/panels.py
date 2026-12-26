@@ -295,7 +295,7 @@ class SOUNDSTAGE_PT_sound(Sidebar, bpy.types.Panel):
         row.prop(group, "ref_distance")
         row.menu("SOUNDSTAGE_MT_distance", text="", icon="DOWNARROW_HLT")
         if level := access.level_at_camera(sound, context.scene):
-            quiet(layout, operators.heard_line(level, access.read_scene(context.scene, "speed_of_sound")), "CAMERA_DATA")
+            quiet(layout, operators.heard_line(level, access.speed_of_sound(context.scene)), "CAMERA_DATA")
 
 
 def quiet(layout, text: str, icon: str) -> None:

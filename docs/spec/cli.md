@@ -116,7 +116,7 @@ soundstage make shot.blend --keep-motion
 | positions and directions, the camera, obstacles, the ground, keyframed volume and pitch, contacts with their speeds, the results of physics | which sounds there are and all their parameters, `contact_level` and `contact_speed` among them; the scene settings |
 
 - What the kept part depends on is compared, as far as it can be read without following the motion: frames, frame
-  rate, `substeps` and `pad_seconds`, unit scale, Blender's version, the settings `listener`, `speed_of_sound`,
+  rate, `substeps` and `pad_seconds`, unit scale, Blender's version, the speed of sound, the settings `listener`,
   `occlusion_rate`, `occluder_min_size`, `ground`, `cull_db` and `detail_voices`; per sound its object, `bone`, `offset`,
   `forward_axis`, `occlusion_radius`, where its volume and pitch come from, and what it touches and how. If one of them
   has changed, or a sound is new, the motion is followed again and a hint says why.

@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from soundstage.blender import samples
+from soundstage.blender import samples, schema
 from soundstage.blender.animated import Animated
 from soundstage.blender.util import detail
 from soundstage.levels import BOUND_MARGIN_DB, distance_gain, motion_gains, motion_strength, skip_mask
@@ -43,7 +43,7 @@ class Culler:
         self.cull_db = settings["cull_db"]
         self.budget = None if self.cull_db is None else self.cull_db - BOUND_MARGIN_DB
         self.detail = settings.get("detail_voices")
-        self.c = float(settings["speed_of_sound"])
+        self.c = schema.speed_of_sound(settings)
         self.spatial, self.changes = spatial, changes
         self.groups = [s["group"] for s in spatial]
         self.windows = [_windows(s, fps) for s in spatial]

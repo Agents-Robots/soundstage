@@ -52,6 +52,13 @@ def test_source_at_343_m_is_heard_one_second_late(make_scene, click):
     assert abs(peak_index(render.render(scene).audio) - (9 * 1600 + RATE)) <= 1
 
 
+@pytest.mark.parametrize("settings, late", [({"air_temperature_c": -20.0}, 343 / 318.74), ({"air_temperature_c": 40.0}, 343 / 354.51),
+                                            ({"air_temperature_c": 40.0, "speed_of_sound": 343.0}, 1.0)])
+def test_cold_air_carries_the_sound_more_slowly(make_scene, click, settings, late):
+    scene = make_scene([{"sample": click, "mode": "once", "frame": 10}], [[0, 343, 0]], frame_end=90, settings={**PLAIN, **settings})
+    assert abs(peak_index(render.render(scene).audio) - (9 * 1600 + late * RATE)) <= 2
+
+
 def test_sync_to_picture_puts_the_onset_on_its_frame(make_scene, click):
     scene = make_scene([{"sample": click, "mode": "once", "frame": [10, 40], "sync_to_picture": True}],
                        [[0, 343, 0]], frame_end=90, settings=PLAIN)

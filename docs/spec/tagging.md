@@ -139,11 +139,11 @@ A dict on the scene. Missing keys take the default. Command-line `--set key=valu
 |---|---|---|
 | `samples_root` | `"//audio/samples/"` | Base for relative sample paths (bake). |
 | `sample_rate` | 48000 | Output sample rate. |
-| `speed_of_sound` | 343.0 m/s | Propagation speed. |
+| `speed_of_sound` | null | Propagation speed in m/s; null = that of air at `air_temperature_c` ([formula](signal-model.md#speed-of-sound)), 343 at 20 °C. |
 | `doppler_factor` | 1.0 | 0 = no Doppler (constant delay), 1 = physical, >1 exaggerated. |
 | `doppler_level` | 1.0 | Level change that goes with the Doppler shift: louder ahead of a moving source, quieter behind it ([formula](signal-model.md#level-of-moving-sources)). 1 = physical, 0 = off. A source whose Doppler is reduced gets less of it. |
 | `air_absorption` | 1.0 | Scales the air absorption coefficient (ISO 9613-1); 0 = off. |
-| `air_temperature_c` | 20.0 | Air temperature for the absorption coefficient. |
+| `air_temperature_c` | 20.0 | Air temperature: for the absorption coefficient and the speed of sound. |
 | `air_humidity_pct` | 50.0 | Relative humidity for the absorption coefficient. |
 | `teleport_speed` | null | Speed (m/s) between two baked samples above which a source or the listener counts as teleported (no Doppler glide across the jump); null = 3 × `speed_of_sound`. |
 | `panner` | `"hybrid"` | `amplitude`, `hybrid`. |

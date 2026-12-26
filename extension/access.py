@@ -287,6 +287,10 @@ def read_scene(scene, key: str) -> object:
     return tag.get_scene_settings(scene).get(key, schema.SCENE_SETTINGS[key].default)
 
 
+def speed_of_sound(scene) -> float:
+    return schema.speed_of_sound({key: read_scene(scene, key) for key in ("speed_of_sound", "air_temperature_c")})
+
+
 def write_scene(scene, key: str, value: object) -> None:
     """Set one scene setting; None is a value of its own here ("off") where the default is another."""
     settings = tag.get_scene_settings(scene)

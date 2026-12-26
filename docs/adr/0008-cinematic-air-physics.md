@@ -38,3 +38,9 @@ pitch change), `sync_to_picture` for one-shots, `air_absorption = 0`.
 - Very fast objects (fighters, missiles) can approach Mach 1 in scene units, which triggers the
   rate clamp; scene scale and `doppler` per source are the controls.
 - The same engine serves atmospheric scenes (cities, planets) without changes.
+
+## Notes
+
+- 343 m/s is the speed at 20 °C, the default of `air_temperature_c`; with another temperature and no
+  `speed_of_sound` given, the speed follows the temperature
+  ([model](../../research/models/doppler-and-delay.md#speed-of-sound)).

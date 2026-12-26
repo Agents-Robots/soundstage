@@ -47,6 +47,8 @@ GROUNDS = {"snow": 12.5, "moss": 31.5, "soil": 80.0, "grass": 200.0, "gravel": 5
 (research/models/ground-reflection.md)."""
 RESISTIVITIES = (1.0, 1e6)
 """Limits of a flow resistivity given as a number, kPa s/m2."""
+SPEED_AT_20_C, ZERO_C = 343.0, 273.15
+"""Speed of sound in dry air at 20 °C in m/s; 0 °C in kelvin."""
 
 SOURCE_KEYS: dict[str, Field] = {
     "sample": Field("str", REQUIRED),
@@ -97,7 +99,7 @@ SOURCE_KEYS: dict[str, Field] = {
 SCENE_SETTINGS: dict[str, Field] = {
     "samples_root": Field("str", "//audio/samples/"),
     "sample_rate": Field("int", 48000, min=8000, max=384000),
-    "speed_of_sound": Field("float", 343.0, min=1.0, phase=2),
+    "speed_of_sound": Field("float", None, min=1.0, nullable=True, phase=2),  # None: by air_temperature_c
     "doppler_factor": Field("float", 1.0, min=0.0, phase=2),
     "doppler_level": Field("float", 1.0, min=0.0, max=2.0, phase=4),  # level change of moving sources; 0: none
     "air_absorption": Field("float", 1.0, min=0.0, phase=2),
@@ -303,6 +305,14 @@ def validate_settings(settings: dict) -> list[str]:
 def resolve_settings(settings: dict) -> dict:
     """Scene settings with every key filled in. The settings must be valid."""
     return {key: settings.get(key, field.default) for key, field in SCENE_SETTINGS.items()}
+
+
+def speed_of_sound(settings: dict) -> float:
+    """In m/s: what the setting says, otherwise that of air at ``air_temperature_c``."""
+    given = settings["speed_of_sound"]
+    if given is not None:
+        return float(given)
+    return SPEED_AT_20_C * math.sqrt((ZERO_C + settings["air_temperature_c"]) / (ZERO_C + 20.0))
 
 
 def implemented(key: str, field: Field) -> bool:
