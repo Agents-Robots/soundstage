@@ -1,8 +1,8 @@
 """Culling in the bake (FR-68): visibility rays only for sources that may be heard.
 
 At every visibility sample, ``Culler.keep`` estimates each spatial source's power at the listener:
-gain, distance law and level change by motion at the place where the sound heard now was emitted (for
-the occluding sources; the others from where they are, as if at rest),
+gain (animated or not), distance law and level change by motion at the place where the sound heard now
+was emitted (for the occluding sources; the others from where they are, as if at rest),
 the sample's level (its highest 10 ms mean square for the candidates, its mean square for the group
 totals), one-shots only while they sound. The rule of ``soundstage.levels.skip_mask`` then skips,
 per group, the quietest occluding sources ``BOUND_MARGIN_DB`` below ``cull_db``. ``fill`` gives the
@@ -22,6 +22,7 @@ from __future__ import annotations
 import numpy as np
 
 from soundstage.blender import samples
+from soundstage.blender.animated import Animated
 from soundstage.blender.util import detail
 from soundstage.levels import BOUND_MARGIN_DB, distance_gain, motion_gains, motion_strength, skip_mask
 from soundstage.takes import takes
@@ -37,13 +38,13 @@ class Culler:
     """Per visibility sample: which occluding sources get their visibility computed, and which of
     them from the direct path only."""
 
-    def __init__(self, spatial: list[dict], occluding: list[int], settings: dict, fps: float):
+    def __init__(self, spatial: list[dict], occluding: list[int], settings: dict, fps: float, changes: Animated):
         self.occluding = np.asarray(occluding, dtype=np.int64)
         self.cull_db = settings["cull_db"]
         self.budget = None if self.cull_db is None else self.cull_db - BOUND_MARGIN_DB
         self.detail = settings.get("detail_voices")
         self.c = float(settings["speed_of_sound"])
-        self.spatial = spatial
+        self.spatial, self.changes = spatial, changes
         self.groups = [s["group"] for s in spatial]
         self.windows = [_windows(s, fps) for s in spatial]
         self.motion = np.array([motion_strength(settings, spatial[j]) for j in occluding])
@@ -68,10 +69,12 @@ class Culler:
         dg2[self.occluding] *= motion_gains(toward, np.zeros(len(toward)), self.motion)[0] ** 2
         te = t - d / self.c
         emitted = np.zeros((len(te), 2))
-        for level, tj, plays in zip(emitted, te, self.windows):
+        for source, level, tj, plays in zip(self.spatial, emitted, te, self.windows):
             for first, last, *power in plays:
-                if first <= tj <= last:
+                if first - ACTIVE_SLACK_S <= tj and self._plays_on(source, first, last, tj - ACTIVE_SLACK_S):
                     level += power
+            if "automation" in source:
+                level *= self.changes.gain_at(source["automation"], tj) ** 2
         power = emitted[:, 0] * dg2
         skip = np.zeros(len(power), dtype=bool)
         if self.budget is not None:
@@ -91,6 +94,12 @@ class Culler:
         self.direct += int(direct.sum())
         return keep, direct
 
+    def _plays_on(self, source: dict, first: float, last: float, t: float) -> bool:
+        """Whether the take of ``source`` that started at ``first`` has not come to its end at ``t``."""
+        if "automation" in source and source["mode"] == "once":  # the pitch makes it shorter or longer
+            return self.changes.played(source["automation"], first, t) <= last - first
+        return t <= last
+
     def report(self) -> tuple[float | None, float | None]:
         """Shares of the source samples that culling skipped and that got the direct path only
         (None when off)."""
@@ -107,7 +116,8 @@ class Culler:
 
 
 def _windows(source: dict, fps: float) -> list[tuple[float, float, float, float]]:
-    """From when to when (s) each take of a source sounds, and its mean square: mean, and highest in 10 ms."""
+    """From when to when (s) each take of a source sounds, a one-shot at a steady pitch, and its mean square:
+    mean, and highest in 10 ms."""
     out = []
     for take in takes(source):
         mean, peak, length = samples.level(take.sample)
@@ -117,7 +127,7 @@ def _windows(source: dict, fps: float) -> list[tuple[float, float, float, float]
             last = first + length / take.pitch
         else:
             last = np.inf if source["end_frame"] is None else source["end_frame"] / fps + source["fade_out"]
-        out.append((first - ACTIVE_SLACK_S, last + ACTIVE_SLACK_S, mean * g2, peak * g2))
+        out.append((first, last, mean * g2, peak * g2))
     return out
 
 

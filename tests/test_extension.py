@@ -376,6 +376,41 @@ assert holder.parent == thing and len(access.sounds(holder)) == 1 and "sfx" not 
 """)
 
 
+def test_a_volume_that_changes(run, hum, tmp_path):
+    """By a property that the panel makes, on an object and on a speaker, which has a volume of its own as well."""
+    run(f"""
+bpy.ops.object.speaker_add(location=(0, 5, 0))
+for o in (empty("Thing"), bpy.data.objects["Speaker"]):
+    select(o)
+    ops.add_sound(**file({hum!r}))
+    sound = access.active(o)
+    o.soundstage.sound.gain_prop = "nothing"
+    assert "gain_prop: 'nothing' is no number" in access.problems(sound)[0]
+    o.soundstage.sound.gain_prop = ""
+    assert access.read(sound, "gain_prop") is None and not access.problems(sound)
+    ops.animate(key="gain_prop")
+    ops.animate(key="pitch_prop")
+    assert (o["sound_volume"], o["sound_pitch"]) == (0.0, 1.0) and not access.problems(sound)
+    for frame, level in ((1, 0.0), (60, -20.0)):
+        o["sound_volume"] = level
+        o.keyframe_insert('["sound_volume"]', frame=frame)
+bpy.data.speakers[0].volume = 0.5
+bpy.data.speakers[0].keyframe_insert("volume", frame=1)
+other = empty("Other")  # has no such property: gets the sound without
+select(other, bpy.data.objects["Thing"])
+ops.copy_sound()
+assert "gain_prop" not in other["sfx"][0]
+save()
+""")
+    assert main(["bake", str(tmp_path / "shot.blend"), "--out", str(tmp_path / "bake"), "--set", "pad_seconds=0",
+                 "--substeps", "1"]) == 0
+    sources = {s["id"]: s for s in json.loads((tmp_path / "bake" / "scene.json").read_text())["sources"]}
+    with np.load(tmp_path / "bake" / "scene.npz") as arrays:
+        gain = arrays["src_gain"]
+    ends = {sid: gain[[0, -1], s["automation"]] for sid, s in sources.items() if "automation" in s}
+    assert ends == {"Thing:0": pytest.approx([1, 0.1]), "Speaker:speaker": pytest.approx([0.5, 0.05])}
+
+
 def test_copying_and_muting(run, hum):
     run(f"""
 a, b, c = empty("A"), empty("B"), empty("C")
@@ -408,7 +443,9 @@ class Layout:
     def __getattr__(self, name):
         def call(*args, **options):
             assert name in Layout.bl_rna.functions, name
-            if name in ("prop", "prop_enum"):
+            if name == "prop" and args[1].startswith("["):
+                args[0].path_resolve(args[1])
+            elif name in ("prop", "prop_enum"):
                 assert args[1] in args[0].bl_rna.properties, args
                 getattr(args[0], args[1])
             if name in ("operator", "menu"):
@@ -440,6 +477,9 @@ a = empty("A")
 assert "add_ambience" in draw_all()
 ops.add_sound(**file({hum!r}), distance="3")
 assert "5.0 m away: -4 dB, 15 ms later" in draw_all()
+ops.animate(key="gain_prop")
+a.soundstage.sound.pitch_prop = "rotation_euler.x"
+assert '["sound_volume"]' in draw_all()
 a["sfx"] = [{{"sample": "//hum.wav", "ref_distnace": 2.0}}]
 assert "did you mean" in draw_all().replace("- ", "")
 a["sfx"] = [{{"sample": "//gone.wav"}}]
@@ -448,7 +488,9 @@ s["sfx_settings"]["reverb_send_db"] = "loud"
 draw_all()
 s["sfx_settings"]["reverb_send_db"] = 0.0
 bpy.ops.object.speaker_add(location=(0, 5, 0))
-assert "Choose File" in draw_all()
+assert "Choose File" in draw_all() and " volume" not in draw_all()
+bpy.context.object.data.keyframe_insert("volume", frame=1)
+assert " volume" in draw_all()
 ops.add_sound(**file({hum!r}))
 refused(ops.render)
 assert "gone.wav" in draw_all()

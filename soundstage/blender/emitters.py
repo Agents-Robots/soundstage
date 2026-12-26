@@ -1,11 +1,11 @@
 """Where sources come from in a Blender scene, and where they are at each baked sample.
 
 - Tags on objects in the view layer (``obj["sfx"]``, docs/spec/tagging.md).
-- Native Speaker objects (FR-8): sound file, volume, pitch, reference/maximum distance,
-  attenuation, cone, mute; each unmuted NLA sound strip is a trigger frame. The scene's audio
-  distance model picks the distance law. Custom properties named after the tag keys override the
-  mapping (``sfx_group``, ``sfx_reverb_send_db``; ``sfx_loop`` for a loop), as does ``sfx_speaker``, a
-  dict of tag keys.
+- Native Speaker objects (FR-8): sound file, volume and pitch (both may be animated: animated.py),
+  reference/maximum distance, attenuation, cone, mute; each unmuted NLA sound strip is a trigger frame.
+  The scene's audio distance model picks the distance law. Custom properties named after the tag keys
+  override the mapping (``sfx_group``, ``sfx_reverb_send_db``; ``sfx_loop`` for a loop), as does
+  ``sfx_speaker``, a dict of tag keys.
 - Tags inside instances (FR-9): collection instances and geometry-nodes instances found through the
   depsgraph at the scene's current frame, one source per instance; at most ``instance_limit`` per
   tagged object, keeping those that come closest to the camera. A geometry-nodes instance that is
@@ -38,6 +38,7 @@ DISTANCE_MODELS = {
 }
 LOOP_PROP = "sfx_loop"
 SPEAKER_PROPS = [LOOP_PROP, *(f"sfx_{key}" for key in schema.SOURCE_KEYS)]
+ANIMATED_FIELDS = {"volume": "gain_db", "pitch": "pitch"}
 OTHER_PROPS = {"sfx_speaker", "sfx_occluder", "sfx_settings"}
 
 
@@ -52,6 +53,7 @@ class Emitter:
     fast: bool = True  # collection-instance empty: matrix by formula; otherwise from the depsgraph lookup
     entries: list = field(default_factory=list)  # (index, entry) of its tags
     problems: list[str] = field(default_factory=list)  # found while reading it (a misspelt property)
+    animated: list[str] = field(default_factory=list)  # fields of a speaker's data that change over the shot
     last: Matrix | None = None  # latest matrix from the lookup, held where the instance is missing
     missing: int = 0  # lookups that did not find the instance (it is not generated at that frame)
 
@@ -184,6 +186,12 @@ def speaker_data(obj, scene) -> dict:
     }
 
 
+def speaker_animated(obj, overrides: dict) -> list[str]:
+    """Which of a speaker's own fields ``volume`` and ``pitch`` are animated, apart from those whose place
+    ``overrides`` (its custom properties) takes."""
+    return [name for name, key in ANIMATED_FIELDS.items() if key not in overrides and util.animation_of(obj.data, name)]
+
+
 def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], list[str]]:
     """Tag entry for a Speaker object (None if it plays nothing), the problems of its custom properties,
     and warnings."""
@@ -216,10 +224,13 @@ def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], 
         warnings.append(f"speaker {obj.name}: repeat and scale of its NLA strip are not used; the sound "
                         + ("loops at its own speed" if looped else "plays once per strip, at its own speed "
                            "(custom property sfx_loop: repeats it)"))
-    for prop in ("volume", "pitch"):
-        if util.animated(spk, prop):
-            warnings.append(f"speaker {obj.name}: its {prop} is animated, which the bake does not read; the value at frame "
-                            f"{scene.frame_current} ({getattr(spk, prop):.3g}) is used throughout")
+    animated = speaker_animated(obj, overrides)
+    for name, key in ANIMATED_FIELDS.items():
+        if name in animated:
+            entry[key] = schema.SOURCE_KEYS[key].default  # animated.py has the rest
+        elif util.animation_of(spk, name):
+            warnings.append(f"speaker {obj.name}: its {name} is animated, but its custom property sfx_{key} takes the place "
+                            "of the animation")
     return {**entry, **overrides}, problems, warnings
 
 
@@ -232,7 +243,8 @@ def speakers(scene, sound_dir: Path) -> tuple[list[Emitter], list[str]]:
         warnings += w
         if entry is not None or problems:
             entries = [] if entry is None else [(0, {"id": f"{obj.name}:speaker", **entry})]
-            out.append(Emitter(obj.name, obj, entries=entries, problems=problems))
+            out.append(Emitter(obj.name, obj, entries=entries, problems=problems,
+                               animated=speaker_animated(obj, speaker_properties(obj)[0])))
     return out, warnings
 
 

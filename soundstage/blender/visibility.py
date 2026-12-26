@@ -13,6 +13,7 @@ from collections import Counter
 import numpy as np
 
 from soundstage.blender import cull, occlusion
+from soundstage.blender.animated import Animated
 from soundstage.blender.tracks import Shot
 from soundstage.blender.util import detail
 
@@ -25,11 +26,11 @@ class Visibility:
     source asks for it."""
 
     @classmethod
-    def of(cls, scene, shot: Shot, spatial: list[dict], settings: dict) -> Visibility | None:
+    def of(cls, scene, shot: Shot, spatial: list[dict], settings: dict, changes: Animated) -> Visibility | None:
         wanted = [j for j, s in enumerate(spatial) if s["occlusion"]]
-        return cls(scene, shot, spatial, wanted, settings) if wanted and settings["occlusion_rate"] > 0 else None
+        return cls(scene, shot, spatial, wanted, settings, changes) if wanted and settings["occlusion_rate"] > 0 else None
 
-    def __init__(self, scene, shot: Shot, spatial: list[dict], wanted: list[int], settings: dict):
+    def __init__(self, scene, shot: Shot, spatial: list[dict], wanted: list[int], settings: dict, changes: Animated):
         self.shot, self.spatial, self.wanted = shot, spatial, wanted
         self.radii = [spatial[j]["occlusion_radius"] for j in wanted]
         self.speed_of_sound = settings["speed_of_sound"]
@@ -49,7 +50,7 @@ class Visibility:
         self.culler, self.problem = None, None
         if settings["cull_db"] is not None or settings["detail_voices"] is not None:
             try:
-                self.culler = cull.Culler(spatial, wanted, settings, shot.fps)
+                self.culler = cull.Culler(spatial, wanted, settings, shot.fps, changes)
             except Exception as e:  # a sample aud cannot decode: compute every source's visibility
                 self.problem = f"culling off in the bake: sample levels not readable ({e})"
 

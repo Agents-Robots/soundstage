@@ -14,7 +14,7 @@ from dataclasses import dataclass
 import bpy
 from mathutils import Vector
 
-from soundstage.blender import emitters, schema, tag
+from soundstage.blender import animated, emitters, schema, tag
 from soundstage.levels import distance_gain
 
 SPEAKER = -1
@@ -224,13 +224,45 @@ def remove(sound: Sound) -> None:
 
 def problems(sound: Sound) -> list[str]:
     """What the bake would refuse."""
-    if sound.is_speaker:
-        given = values(sound)
-        wrong = emitters.speaker_properties(sound.obj)[1]
-        if not given["sample"] or given["muted"]:
-            return wrong
-        return wrong + schema.validate_source({k: v for k, v in given.items() if v is not None or k != "frame"})
-    return schema.validate_source(values(sound))
+    given = values(sound)
+    if not sound.is_speaker:
+        return schema.validate_source(given) + _missing(sound, given)
+    wrong = emitters.speaker_properties(sound.obj)[1]
+    if not given["sample"] or given["muted"]:
+        return wrong
+    return (wrong + schema.validate_source({k: v for k, v in given.items() if v is not None or k != "frame"})
+            + _missing(sound, given))
+
+
+def _missing(sound: Sound, given: dict) -> list[str]:
+    """Animated properties that a sound names and that are not there. What is only shown as part of an
+    instanced collection may have them on the object that shows it."""
+    if sound.obj.name not in bpy.context.scene.objects:
+        return []
+    return [f"{key}: {name!r} is no number on this object, its data or its parents" for key in animated.PROPS
+            if isinstance(name := given.get(key), str) and name and changing(sound.obj, name) is None]
+
+
+def changing(obj, name: str | None) -> tuple[object, str] | None:
+    """The data-block and path of the number that changes the volume or pitch of a sound of ``obj``."""
+    try:
+        return animated.find(name, obj) if name else None
+    except ValueError:
+        return None
+
+
+def animate(sound: Sound, key: str) -> str:
+    """Give the object a custom property that changes the volume or pitch of the sound from now on: its name."""
+    obj, what = sound.obj, animated.PROPS[key]
+    first, low, high, about = {"gain": (0.0, -40.0, 12.0, "Change of the volume in dB; 0: none"),
+                               "pitch": (1.0, 0.25, 4.0, "Speed and pitch of the sound; 1: as it is, 2: an octave higher")}[what]
+    word = {"gain": "sound_volume", "pitch": "sound_pitch"}[what]
+    name = next(n for n in (word, *(f"{word}_{i}" for i in range(2, 1000))) if n not in obj)
+    obj[name] = first
+    obj.id_properties_ui(name).update(default=first, soft_min=low, soft_max=high, description=about,
+                                      **({"min": 0.0} if what == "pitch" else {}))
+    write(sound, key, name)
+    return name
 
 
 def read_scene(scene, key: str) -> object:

@@ -12,6 +12,6 @@ def test_schema_choices_match_registries():
     assert set(propagation.QUALITY.values()) <= set(propagation.INTERPOLATORS)
 
 
-def test_only_phase4_keys_are_unimplemented():
+def test_every_key_is_implemented():
     later = {k for k, f in {**schema.SOURCE_KEYS, **schema.SCENE_SETTINGS}.items() if f.phase > schema.IMPLEMENTED_PHASE and k not in schema.IMPLEMENTED_LATER}
-    assert later == {"gain_prop", "pitch_prop"}
+    assert not later

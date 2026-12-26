@@ -9,8 +9,9 @@ Run headless (or through ``soundstage bake``)::
 
 Steps: run tagging scripts (``--run``, not saved to the .blend), read the settings and the sources with
 their sound files (collect.py), step through frames and sub-frames over the shot plus padding, note the
-listener (active camera per frame) and every source's place (tracks.py) and how much of its sound
-arrives (visibility.py), write the scene file (docs/spec/scene-format.md).
+listener (active camera per frame) and every source's place (tracks.py), its volume and pitch where they
+change (animated.py) and how much of its sound arrives (visibility.py), write the scene file
+(docs/spec/scene-format.md).
 
 Uses bpy, stdlib and Blender's bundled numpy only.
 """
@@ -44,7 +45,8 @@ _import_package()
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-from soundstage.blender import collect, util  # noqa: E402
+from soundstage.blender import collect, util, viewport  # noqa: E402
+from soundstage.blender.animated import Animated  # noqa: E402
 from soundstage.blender.tracks import Shot, Tracks, padding_warning, shot_of  # noqa: E402
 from soundstage.blender.util import detail, log  # noqa: E402
 from soundstage.blender.visibility import Visibility  # noqa: E402
@@ -73,11 +75,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     return p.parse_args(argv)
 
 
-def follow(scene, shot: Shot, tracks: Tracks, visibility: Visibility | None, listener: str | None) -> None:
+def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, visibility: Visibility | None,
+           listener: str | None) -> None:
     """Step through the shot and note every sample. Objects that nothing baked depends on are hidden
     meanwhile, and the scene is left at the frame it was at."""
     original_frame = scene.frame_current
-    needed = [obj for em in tracks.owners for obj in (em.obj, em.instancer)]
+    needed = [obj for em in [*tracks.owners, *changes.owners] for obj in (em.obj, em.instancer)]
     needed.append(util.listener_object(scene, listener))
     if visibility is not None:
         needed += visibility.occluders.evaluated_objects()
@@ -103,6 +106,7 @@ def follow(scene, shot: Shot, tracks: Tracks, visibility: Visibility | None, lis
         if ear is None:
             raise SystemExit(f"no camera is active at frame {f:g}")
         at = tracks.sample(k, depsgraph, ear)
+        changes.sample(k, depsgraph)
         if visibility is not None:
             visibility.sample(k, depsgraph, at, tracks.src_pos[:k + 1])
     util.unhide(hidden)
@@ -123,6 +127,7 @@ def bake(args: argparse.Namespace) -> None:
     base = str(Path(blend).parent) if blend else None
     settings["reverb"] = collect.resolve_reverb(settings["reverb"], settings["samples_root"], base)
     collect.check_listener(scene, settings["listener"])
+    viewport.enable(scene, [scene.objects[settings["listener"]]] if settings["listener"] else [])
 
     warnings = []
 
@@ -149,15 +154,18 @@ def bake(args: argparse.Namespace) -> None:
     for track, s in enumerate(spatial):
         s["track"] = track
     tracks = Tracks(shot, spatial, [em for em, s in zip(owners, sources) if s["spatial"]])
-    visibility = Visibility.of(scene, shot, spatial, settings)
+    changes = Animated(shot, sources, owners)
+    visibility = Visibility.of(scene, shot, spatial, settings, changes)
     warn(visibility and visibility.problem)
-    follow(scene, shot, tracks, visibility, settings["listener"])
+    follow(scene, shot, tracks, changes, visibility, settings["listener"])
     seen, occlusion = visibility.finish() if visibility else ({}, None)
     warn(tracks.missing())
+    for doubt in changes.doubts():
+        warn(doubt)
     warn(padding_warning(shot, spatial, tracks, settings["speed_of_sound"]))
 
     out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / "scene.npz", **tracks.arrays(), **seen)
+    np.savez_compressed(out / "scene.npz", **tracks.arrays(), **changes.arrays(), **seen)
     util.write_json(out / "scene.json", {
         "format": FORMAT,
         "version": VERSION,

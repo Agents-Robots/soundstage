@@ -41,7 +41,7 @@ _import_package()
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-from soundstage.blender import emitters, tag, util  # noqa: E402
+from soundstage.blender import emitters, tag, util, viewport  # noqa: E402
 from soundstage.blender.util import log  # noqa: E402
 
 MOVING_THRESHOLD_M = 0.01
@@ -96,7 +96,10 @@ def scan(args: argparse.Namespace) -> None:
     count = max(2, min(args.samples, frame_end - frame_start + 1))
     sample_frames = np.unique(np.round(np.linspace(frame_start, frame_end, count)).astype(int))
 
-    objs = [o for o in scene.objects if o.type != "CAMERA"]
+    viewport.enable(scene, [o for o in scene.objects if not o.hide_render])
+    depsgraph = bpy.context.evaluated_depsgraph_get()
+    # what is off in viewports and in renders has no place that could be looked at
+    objs = [o for o in scene.objects if o.type != "CAMERA" and o.evaluated_get(depsgraph).is_evaluated]
     pos = np.zeros((len(sample_frames), len(objs), 3))
     cam_pos = np.zeros((len(sample_frames), 3))
     cam_rot = np.zeros((len(sample_frames), 3, 3))

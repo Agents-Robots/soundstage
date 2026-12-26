@@ -77,7 +77,7 @@ SOURCE_KEYS: dict[str, Field] = {
     "variants": Field("str_list", (), phase=4),
     "gain_jitter_db": Field("float", 0.0, min=0.0, phase=4),
     "pitch_jitter": Field("float", 0.0, min=0.0, phase=4),
-    "gain_prop": Field("str", None, nullable=True, phase=4),
+    "gain_prop": Field("str", None, nullable=True, phase=4),  # an animated number: dB, added to gain_db
     "pitch_prop": Field("str", None, nullable=True, phase=4),
 }
 
@@ -125,7 +125,7 @@ IMPLEMENTED_PHASE = 3
 """Keys with a higher phase are validated and stored, but the engine ignores them (with a warning)."""
 
 IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "detail_voices", "doppler_level",
-                               "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db"})
+                               "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db", "gain_prop", "pitch_prop"})
 """Phase 4 keys that are implemented (Phase 4 items are picked by need, in any order)."""
 
 BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_speakers", "occlusion_rate",

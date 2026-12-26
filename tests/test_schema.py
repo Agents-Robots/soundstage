@@ -74,7 +74,8 @@ def test_settings_defaults_and_parse_value():
         schema.parse_value("no_such_key", "1")
 
 
-def test_unimplemented_reports_only_non_default_later_phase_keys():
+def test_unimplemented_reports_only_non_default_later_phase_keys(monkeypatch):
+    monkeypatch.setattr(schema, "IMPLEMENTED_LATER", schema.IMPLEMENTED_LATER - {"gain_prop", "pitch_prop"})
     entry = schema.resolve_source({"sample": "a", "pitch_prop": "rpm", "occlusion": False, "gain_db": -3})
     assert schema.unimplemented(entry, schema.SOURCE_KEYS) == ["pitch_prop"]
 

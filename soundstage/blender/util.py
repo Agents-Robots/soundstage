@@ -155,24 +155,30 @@ def unhide(hidden: list) -> None:
         o.hide_viewport = False
 
 
-def fcurves(idb) -> list:
-    """The F-curves an ID's own action animates it with (its slot's, where actions have slots)."""
-    ad = idb.animation_data
-    if not ad or not ad.action:
-        return []
+def _curves(user) -> list:
+    """The F-curves of the action of an ID's animation data or NLA strip (its slot's, where actions have slots)."""
     try:
         from bpy_extras import anim_utils
 
-        bag = anim_utils.action_get_channelbag_for_slot(ad.action, ad.action_slot)
+        bag = anim_utils.action_get_channelbag_for_slot(user.action, user.action_slot)
         return list(bag.fcurves) if bag else []
     except Exception:  # before Blender 5.0
-        return list(getattr(ad.action, "fcurves", []))
+        return list(getattr(user.action, "fcurves", []))
 
 
-def animated(idb, path: str) -> bool:
-    """Whether a property is keyframed or driven."""
-    drivers = idb.animation_data.drivers if idb.animation_data else ()
-    return any(c.data_path == path for c in [*fcurves(idb), *drivers])
+def fcurves(idb) -> list:
+    """The F-curves an ID's own action animates it with."""
+    ad = idb.animation_data
+    return _curves(ad) if ad and ad.action else []
+
+
+def animation_of(idb, path: str) -> list:
+    """The curves that change a property of an ID: keyframes, in its action or in an NLA strip, and drivers."""
+    ad = idb.animation_data
+    if not ad:
+        return []
+    strips = [s for track in ad.nla_tracks for s in track.strips if s.type == "CLIP" and s.action]
+    return [c for c in [*fcurves(idb), *ad.drivers, *(c for s in strips for c in _curves(s))] if c.data_path == path]
 
 
 def collections_of(obj) -> list[str]:

@@ -175,7 +175,7 @@ def test_a_misspelt_property_stops_the_bake(shot, hum, tmp_path, capsys):
 
 def test_what_a_speaker_cannot_do_is_said(shot, hum, tmp_path, capsys):
     blend = shot(f"""
-o = speaker('Fade', {hum!r}, sfx_loop=True)
+o = speaker('Fade', {hum!r}, sfx_loop=True, sfx_gain_db=-6.0)
 o.data.volume = 0.0
 o.data.keyframe_insert('volume', frame=1)
 o.data.volume = 1.0
@@ -191,7 +191,7 @@ s.sequence_editor.strips.new_sound('music', {hum!r}, 1, 1)
 """)
     assert main(["bake", str(blend), "--out", str(tmp_path / "bake")]) == 0
     warnings = "\n".join(manifest(tmp_path / "bake")["warnings"])
-    assert "speaker Fade: its volume is animated" in warnings
+    assert "speaker Fade: its volume is animated, but its custom property sfx_gain_db takes the place" in warnings
     assert "speaker Repeat: repeat and scale" in warnings
     assert "speaker NoStrip: no unmuted sound strip" in warnings
     assert "speaker NoSound has no sound" in warnings

@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
+from soundstage.blender import schema
 from soundstage.engine import mix, output, render, source
 from soundstage.engine.report import metrics
 from soundstage.engine.scene import load_scene
@@ -89,7 +90,8 @@ def test_pcm24_output(make_scene, sine, tmp_path):
     assert sf.info(path).subtype == "PCM_24"
 
 
-def test_unimplemented_parameters_are_warned(make_scene, sine):
+def test_unimplemented_parameters_are_warned(make_scene, sine, monkeypatch):
+    monkeypatch.setattr(schema, "IMPLEMENTED_LATER", schema.IMPLEMENTED_LATER - {"gain_prop"})
     result = render.render(make_scene([{"sample": sine, "gain_prop": "rpm"}], [[0, 1, 0]]))
     assert any("'gain_prop' is not implemented" in w for w in result.warnings)
 

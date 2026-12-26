@@ -14,7 +14,7 @@ from pathlib import Path
 import bpy
 
 from soundstage import presets
-from soundstage.blender import emitters, samples, schema, tag, util
+from soundstage.blender import animated, emitters, samples, schema, tag, util
 from soundstage.blender.tracks import Shot
 from soundstage.blender.util import log
 from soundstage.console import count
@@ -128,7 +128,7 @@ def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_
             source = schema.resolve_source(entry, default_id=f"{em.label}:{index}")
             if source["muted"]:
                 continue
-            problems = find_sounds(source, settings, base, out / "sounds", converted)
+            problems = find_sounds(source, settings, base, out / "sounds", converted) + animated.curves(em, source)[1]
             if source["id"] in seen:
                 problems.append(f"duplicate id {source['id']!r}")
             if problems:
@@ -179,7 +179,7 @@ def nothing_to_hear(scene, read_speakers: bool) -> str:
 def ends_early(em: emitters.Emitter, source: dict, shot: Shot) -> str | None:
     """A hint for a speaker that sounds from the start of the shot and falls silent long before its end:
     a loop was probably meant."""
-    if em.obj.type != "SPEAKER" or source["mode"] != "once":
+    if em.obj.type != "SPEAKER" or source["mode"] != "once" or "pitch" in em.animated or source["pitch_prop"]:
         return None
     triggers = source["frame"] if isinstance(source["frame"], list) else [source["frame"]]
     if len(triggers) != 1 or triggers[0] > shot.start:
@@ -219,4 +219,4 @@ def describe(source: dict) -> str:
     variants = len(source["variants"])
     return (f"{source['id']}: {os.path.basename(source['sample'])}"
             + (f" or one of {count(variants, 'variant')}" if variants else "")
-            + f", {when}" + ("" if source["spatial"] else ", without a place (bed)"))
+            + f", {when}" + (", volume or pitch animated" if "automation" in source else "") + ("" if source["spatial"] else ", without a place (bed)"))

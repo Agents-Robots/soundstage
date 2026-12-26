@@ -12,7 +12,7 @@ import blf
 import bpy
 
 from soundstage import presets
-from soundstage.blender import emitters, labels, schema, tag
+from soundstage.blender import animated, emitters, labels, schema, tag
 
 from . import access, job, operators, place
 
@@ -42,6 +42,7 @@ SOUND = {
         {"loop_crossfade": ("mode", "loop"), "sync_to_picture": _PLACED}),
     "variation": Section("Variation", ("variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db"),
                          {"frame_gain_db": ("mode", "once")}),
+    "changes": Section("Changes over Time", ("gain_prop", "pitch_prop")),
     "distance": Section("Distance and Direction", (
         "distance_model", "rolloff", "max_distance", "offset", "cone_inner_deg", "cone_outer_deg", "cone_outer_gain_db",
         "forward_axis"),
@@ -126,15 +127,45 @@ def draw_key(layout, group, key: str, field_: schema.Field) -> None:
         row = layout.row(align=True)
         row.prop(group, key)
         row.operator("soundstage.add_variants", text="", icon="ADD")
+    elif key in animated.PROPS:
+        row, name = layout.row(align=True), getattr(group, key)
+        row.prop(group, key)
+        if not name:
+            row.operator("soundstage.animate", text="", icon="ADD").key = key
+        elif (found := access.changing(group.id_data, name)) is not None:
+            draw_changing(layout, *found)
     else:
         layout.prop(group, key)
 
 
-def draw_section(layout, group, section: Section, fields: dict, value) -> None:
+def draw_changing(layout, holder, path: str) -> None:
+    """The number at a data path, with the dot that sets keyframes. A single axis (``location[2]``) has no field
+    of its own."""
+    cut = path.rfind('["') if path.endswith('"]') else path.rfind(".") + 1
+    owner = holder.path_resolve(path[:cut].rstrip(".")) if cut else holder
+    if isinstance(owner, bpy.types.bpy_struct) and (path.endswith('"]') or not path.endswith("]")):
+        row = layout.row()
+        row.use_property_decorate = True
+        row.prop(owner, path[cut:], text="Now")
+
+
+def draw_animated_field(layout, sound: access.Sound, name: str) -> bool:
+    """Blender's own field in place of the panel's, if a speaker's ``volume`` or ``pitch`` is animated there."""
+    if not sound.is_speaker or name not in emitters.speaker_animated(sound.obj, emitters.speaker_properties(sound.obj)[0]):
+        return False
+    row = layout.row()
+    row.use_property_decorate = True
+    row.prop(sound.obj.data, name)
+    return True
+
+
+def draw_section(layout, group, section: Section, fields: dict, value, sound: access.Sound | None = None) -> None:
     """The rows of a section. ``value(key)`` reads a setting."""
     layout.use_property_split = True
     layout.use_property_decorate = False
     for key in section.keys:
+        if key == "pitch" and sound is not None and draw_animated_field(layout, sound, key):
+            continue
         row = layout.column()
         if key in section.needs:
             other, wanted = section.needs[key]
@@ -221,7 +252,8 @@ class SOUNDSTAGE_PT_sound(Sidebar, bpy.types.Panel):
             sub = row.row(align=True)
             sub.active = group.frame_on
             sub.prop(group, "frame", text="")
-        layout.prop(group, "gain_db")
+        if not draw_animated_field(layout, sound, "volume"):
+            layout.prop(group, "gain_db")
         layout.prop(group, "spatial")
         if not read("spatial"):
             return
@@ -254,7 +286,7 @@ def sound_section(name: str, section: Section) -> type:
     def draw(self, context):
         sound = access.active(context.object)
         draw_section(self.layout, context.object.soundstage.sound, section, schema.SOURCE_KEYS,
-                     lambda key: access.read(sound, key))
+                     lambda key: access.read(sound, key), sound)
 
     return type(f"SOUNDSTAGE_PT_sound_{name}", (Sidebar, bpy.types.Panel), {
         "bl_label": section.title, "bl_parent_id": "SOUNDSTAGE_PT_sound", "bl_options": {"DEFAULT_CLOSED"},

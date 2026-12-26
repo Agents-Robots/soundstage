@@ -10,7 +10,7 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, FloatPrope
 from bpy_extras import view3d_utils
 
 from soundstage import presets
-from soundstage.blender import emitters, labels, schema
+from soundstage.blender import animated, emitters, labels, schema
 from soundstage.blender.collect import resolve_sample_path
 from soundstage.produce import work_folder
 
@@ -233,6 +233,19 @@ class SOUNDSTAGE_OT_add_variants(OfSound, FilesOfSound, bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SOUNDSTAGE_OT_animate(OfSound, bpy.types.Operator):
+    """Give the object a number of its own that changes this sound over time. Set keyframes on it, or a driver"""
+
+    bl_idname = "soundstage.animate"
+    bl_label = "Animate"
+
+    key: EnumProperty(items=[(key, labels.SOURCE[key].name, "") for key in animated.PROPS], options={"HIDDEN"})
+
+    def execute(self, context):
+        access.animate(access.active(context.object), self.key)
+        return {"FINISHED"}
+
+
 class SOUNDSTAGE_OT_select_sound(bpy.types.Operator):
     """Show the settings of this sound"""
 
@@ -274,7 +287,8 @@ class SOUNDSTAGE_OT_copy_sound(OfSound, bpy.types.Operator):
             return {"CANCELLED"}
         others = [o for o in context.selected_objects if o != context.object]
         for obj in others:
-            access.add(holder_for(context, obj, obj.name), **given)
+            holder = holder_for(context, obj, obj.name)
+            access.add(holder, **{k: v for k, v in given.items() if k not in animated.PROPS or access.changing(holder, v)})
         self.report({"INFO"} if others else {"WARNING"}, f"Sound given to {len(others)} objects" if others else
                     "Select further objects first, and this one last")
         return {"FINISHED"} if others else {"CANCELLED"}
@@ -623,11 +637,11 @@ def heard_line(level: tuple[float, float], speed: float) -> str:
 
 CLASSES = (
     SOUNDSTAGE_OT_add_sound, SOUNDSTAGE_OT_add_ambience, SOUNDSTAGE_OT_drop_sound, SOUNDSTAGE_FH_sound,
-    SOUNDSTAGE_OT_replace_file, SOUNDSTAGE_OT_add_variants, SOUNDSTAGE_OT_select_sound, SOUNDSTAGE_OT_remove_sound,
-    SOUNDSTAGE_OT_copy_sound, SOUNDSTAGE_OT_mute_object, SOUNDSTAGE_OT_set_distance, SOUNDSTAGE_OT_add_frame, SOUNDSTAGE_OT_frames_from_strips,
-    SOUNDSTAGE_OT_listen, SOUNDSTAGE_OT_set_environment, SOUNDSTAGE_OT_search_environment,
-    SOUNDSTAGE_OT_impulse_response, SOUNDSTAGE_OT_render, SOUNDSTAGE_OT_cancel, SOUNDSTAGE_OT_remove_mix,
-    SOUNDSTAGE_OT_play_in_time, SOUNDSTAGE_OT_sound_in_video, SOUNDSTAGE_OT_copy_log)
+    SOUNDSTAGE_OT_replace_file, SOUNDSTAGE_OT_add_variants, SOUNDSTAGE_OT_animate, SOUNDSTAGE_OT_select_sound,
+    SOUNDSTAGE_OT_remove_sound, SOUNDSTAGE_OT_copy_sound, SOUNDSTAGE_OT_mute_object, SOUNDSTAGE_OT_set_distance,
+    SOUNDSTAGE_OT_add_frame, SOUNDSTAGE_OT_frames_from_strips, SOUNDSTAGE_OT_listen, SOUNDSTAGE_OT_set_environment,
+    SOUNDSTAGE_OT_search_environment, SOUNDSTAGE_OT_impulse_response, SOUNDSTAGE_OT_render, SOUNDSTAGE_OT_cancel,
+    SOUNDSTAGE_OT_remove_mix, SOUNDSTAGE_OT_play_in_time, SOUNDSTAGE_OT_sound_in_video, SOUNDSTAGE_OT_copy_log)
 
 
 def register() -> None:
