@@ -79,6 +79,7 @@ ticket, not in a document.
 .venv/bin/soundstage presets [WORD ...]            # reverb environments for --set reverb=<name>
 .venv/bin/soundstage preview <mix.wav> --frames <frames dir>   # MP4 for a sync check (ffmpeg)
 .venv/bin/python tools/build_extension.py --platform linux-x64   # Blender extension: out/extension/*.zip (its tests need it)
+.venv/bin/python tools/check_extension_window.py   # what needs a window: playing, cancelling, quitting (xvfb-run -a without a display)
 .venv/bin/python tools/make_tutorial_images.py     # pictures of the panel for docs and site (needs the zip, xvfb-run)
 .venv/bin/soundstage blender-path                  # folder for sys.path in scripts run in Blender on their own
 ```

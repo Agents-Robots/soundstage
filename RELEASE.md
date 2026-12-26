@@ -70,6 +70,7 @@ Kept here so that it can be checked or rebuilt.
    ```bash
    .venv/bin/python tools/build_extension.py          # out/extension/soundstage-X.Y.Z-<system>.zip
    .venv/bin/pytest tests/test_extension.py
+   .venv/bin/python tools/check_extension_window.py   # in a window: playing, cancelling, quitting (xvfb-run -a without a display)
    ```
 
    The zips hold the wheels of the engine's packages (about 100 MB each), in the versions and with the hashes of
