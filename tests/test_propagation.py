@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.signal import correlate, resample_poly
 
-from soundstage.engine import render
+from soundstage.engine import propagation, render
 
 from conftest import RATE, frequency, listener_at, peak_index, rms_db
 
@@ -78,6 +78,69 @@ def test_supersonic_approach_is_clamped_and_reported(make_scene, sine):
     assert any("playback rate clamped" in w for w in result.warnings)
 
 
+def _pass(make_scene, click, mach, *, trigger_s, source=None, settings=None):
+    """A click on a source that flies along y past the listener (5 m beside the line), 800 m before it at
+    the first frame; ``trigger_s`` after that."""
+    frames = np.arange(1, 302, dtype=float)
+    y = 800.0 - mach * C * (frames - 1) / 30
+    pos = np.stack([np.full_like(y, 5.0), y, np.zeros_like(y)], axis=1)[:, None, :]
+    entry = {"sample": click, "mode": "once", "frame": 1 + 30 * trigger_s, **(source or {})}
+    out = render.render(make_scene([entry], pos, frame_end=300, settings={**PLAIN, "cull_db": None, **(settings or {})}))
+    return out, np.hypot(5.0, 800.0 - mach * C * trigger_s) / C
+
+
+@pytest.mark.parametrize("mach", [0.8, 0.9, 0.95])
+def test_sounds_after_a_pass_near_the_speed_of_sound_are_on_time(make_scene, click, mach):
+    trigger_s = 800 / (mach * C) + 1.0
+    out, travel = _pass(make_scene, click, mach, trigger_s=trigger_s)
+    assert peak_index(out.audio) / RATE == pytest.approx(trigger_s + travel, abs=1e-4)
+    assert any("playback rate clamped" in w for w in out.warnings)
+    lo, hi = out.sources[0]["rate"]
+    assert lo >= propagation.RATE_MIN and hi == propagation.RATE_MAX
+
+
+def test_the_rate_limit_is_never_late_and_never_before_the_emission(make_scene, click):
+    out, travel = _pass(make_scene, click, 0.95, trigger_s=1.0)
+    assert 1.0 < peak_index(out.audio) / RATE < 1.0 + travel
+
+
+def test_within_rates_is_the_largest_delay_within_the_limits():
+    dt = 0.01
+    rng = np.random.default_rng(5)
+    delay = np.abs(np.cumsum(rng.normal(0, 2.5 * dt, 300))) + rng.uniform(0, 0.05, 300)
+    t = np.arange(300) * dt
+    lag = t[None, :] - t[:, None]  # sample i seen from sample j: later samples limit the fall, earlier the rise
+    cone = np.where(lag >= 0, (propagation.RATE_MAX - 1) * lag, -(1 - propagation.RATE_MIN) * lag)
+    reference = (delay[None, :] + cone).min(axis=1)
+    limited = propagation.within_rates(delay, dt)
+    assert np.allclose(limited, reference, atol=1e-12)
+    assert (limited <= delay + 1e-12).all() and (limited >= -1e-12).all()
+    slope = np.diff(limited) / dt
+    assert slope.min() >= 1 - propagation.RATE_MAX - 1e-9 and slope.max() <= 1 - propagation.RATE_MIN + 1e-9
+
+
+@pytest.mark.parametrize("mach", [0.3, 0.6, 0.7])
+@pytest.mark.parametrize("doppler", [0.0, 0.5])
+def test_reduced_doppler_keeps_the_arrival_of_a_fast_source(make_scene, click, mach, doppler):
+    out, travel = _pass(make_scene, click, mach, trigger_s=1.0, source={"doppler": doppler})
+    assert peak_index(out.audio) / RATE == pytest.approx(1.0 + travel, abs=1e-4)
+
+
+@pytest.mark.parametrize("mach", [0.3, 0.7])
+def test_sync_to_picture_of_a_moving_source(make_scene, click, mach):
+    out, _ = _pass(make_scene, click, mach, trigger_s=1.0, source={"sync_to_picture": True})
+    assert peak_index(out.audio) == RATE
+
+
+def test_a_moving_camera_hears_a_reduced_doppler_shot_on_time(make_scene, click):
+    frames = np.arange(1, 302, dtype=float)
+    y = 0.6 * C * (frames - 1) / 30  # the camera flies at the source, which stands 800 m ahead
+    camera = listener_at(np.stack([np.zeros_like(y), y, np.zeros_like(y)], axis=1))
+    entry = {"sample": click, "mode": "once", "frame": 31, "doppler": 0.5}
+    out = render.render(make_scene([entry], [[0, 800, 0]], frame_end=300, listener=camera, settings=PLAIN))
+    assert peak_index(out.audio) / RATE == pytest.approx(1.0 + (800 - 0.6 * C) / (1.6 * C), abs=1e-4)
+
+
 def test_loop_running_before_the_shot_is_heard_from_the_first_sample(make_scene, sine):
     out = render.render(make_scene([{"sample": sine}], [[0, 343, 0]], frame_end=90, settings=PLAIN)).audio
     assert rms_db(out[: RATE // 10]) == pytest.approx(rms_db(out[RATE: RATE + RATE // 10]), abs=0.2)
@@ -91,7 +154,7 @@ def test_padding_advice_covers_the_travel_time_of_a_moving_source(make_scene, si
     pos = np.stack([np.zeros_like(frames), 343 - v * (frames - 1) / 30, np.zeros_like(frames)], axis=1)
     result = render.render(make_scene([{"sample": sine}], pos[:, None, :], settings=PLAIN))
     warning = next(w for w in result.warnings if "before the baked range" in w)
-    assert f"--pad {pad:g} " in warning
+    assert f"pad_seconds={pad:g} " in warning
 
 
 def test_threads_do_not_change_the_output_and_chunks_only_round(make_scene, sine, monkeypatch):

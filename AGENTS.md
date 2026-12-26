@@ -15,8 +15,9 @@ machine-specific paths, tools and the user's surrounding Blender workflow.
     (numpy, scipy, soundfile, soxr, numba, pyloudnorm). No `bpy`.
 - `soundstage/__init__.py` must stay free of third-party imports, so that Blender can import
   `soundstage.blender` without the engine's dependencies.
-- The contract between the halves is the scene file ([docs/spec/scene-format.md](docs/spec/scene-format.md)).
-  Change it only together with its `version` field and the spec.
+- The contract between the halves is the scene file
+  ([docs/spec/scene-format.md](docs/spec/scene-format.md)). Change it only together with its
+  `version` field and the spec.
 
 ## Where things go
 
@@ -25,7 +26,8 @@ machine-specific paths, tools and the user's surrounding Blender workflow.
 | Requirements (what and why) | `docs/requirements.md` (IDs `FR-n`, `NFR-n`; never renumber, mark dropped ones as dropped) |
 | Specifications (exact formats, formulas, defaults) | `docs/spec/*.md` |
 | Architecture and module responsibilities | `docs/architecture.md` |
-| How to use it (people and agents) | `docs/usage.md` |
+| First steps for people without scripts | `docs/tutorial.md` (only what a first shot needs; its steps and outputs must run as printed) |
+| How to use it, all steps (people and agents) | `docs/usage.md` |
 | Worked example: one shot of the race film, with measured numbers | `docs/race-film.md` (its script is `examples/race_sounds.py`; the film's scene lies outside this repo) |
 | Phases and acceptance criteria | `docs/roadmap.md` (scope only, no progress tracking) |
 | Releasing to PyPI and GitHub releases | `RELEASE.md` (procedure, setup, recovery) |
@@ -43,10 +45,11 @@ ticket, not in a document.
 
 ## Environment
 
-- Linux, Python 3.12+. Always use the repo venv (`python3 -m venv .venv && .venv/bin/pip install
+- Linux, Python 3.11+. Always use the repo venv (`python3 -m venv .venv && .venv/bin/pip install
   -e '.[dev]'`); do not rely on system packages.
-- Blender 5.x on `PATH` (`blender -b`), headless is enough: bake needs no GPU, display or audio
-  device. Always `blender -b <file> --factory-startup -y --python ...`.
+- Blender 4.5 LTS or newer on `PATH` (`blender -b`), headless
+  is enough: bake needs no GPU, display or audio device. Always
+  `blender -b <file> --factory-startup -y --python ...`.
 - `ffmpeg` / `ffprobe` on `PATH` for previews and for inspecting files.
 - Headless machines without a GPU often have no EGL: Workbench and EEVEE cannot render there
   (`libEGL.so.1` missing). Tests that need frames render them with Cycles on the CPU at 64×36,
@@ -62,11 +65,12 @@ ticket, not in a document.
 .venv/bin/pytest -m "not blender"                  # unit tests only (fast)
 .venv/bin/ruff check .                             # lint (configuration in pyproject.toml)
 .venv/bin/python tools/make_test_samples.py        # generate samples/*.wav
+.venv/bin/soundstage make <blend>                  # .blend to a finished WAV: bake, render, -16 LUFS, limiter
 .venv/bin/soundstage scan <blend> --out scan.json  # cameras and sound-source candidates
 .venv/bin/soundstage bake <blend> --run sounds.py --out <dir>   # headless Blender → scene.json + scene.npz
 .venv/bin/soundstage inspect <dir>/scene.json      # table of sources and distances
 .venv/bin/soundstage render <dir>/scene.json -o <mix.wav> --report --plot
-.venv/bin/soundstage presets [TEXT]                # reverb environments for --set reverb=<name>
+.venv/bin/soundstage presets [WORD ...]            # reverb environments for --set reverb=<name>
 .venv/bin/soundstage preview <mix.wav> --frames <frames dir>   # MP4 for a sync check (ffmpeg)
 .venv/bin/soundstage blender-path                  # folder for sys.path in scripts run in Blender on their own
 ```
@@ -100,8 +104,8 @@ judgement in Resolve is the final check; ask for it at phase ends.
 - Units: metres, seconds, Hz, dB in parameters; linear gain and samples internally. Names carry
   the unit when ambiguous (`gain_db`, `cutoff_hz`, `delay_s`, `delay_samples`).
 - Defaults live in one place (`soundstage/blender/schema.py`) and are documented in
-  [docs/spec/signal-model.md](docs/spec/signal-model.md) and [docs/spec/tagging.md](docs/spec/tagging.md);
-  keep the three in sync.
+  [docs/spec/signal-model.md](docs/spec/signal-model.md) and
+  [docs/spec/tagging.md](docs/spec/tagging.md); keep the three in sync.
 
 ## Learning loop
 

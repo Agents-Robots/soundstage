@@ -275,7 +275,7 @@ bpy.ops.wm.save_as_mainfile(filepath={str(tmp_path / "sets.blend")!r})
     assert main(["bake", str(tmp_path / "sets.blend"), "--out", str(out), "--pad", "0.5", "--substeps", "1"]) == 0
     warnings = [w for w in json.loads((out / "scene.json").read_text())["warnings"] if w.startswith("padding")]
     assert len(warnings) == 1
-    assert "1 source(s)" in warnings[0] and "up to 3.20 s, near" in warnings[0] and "--pad 3.2 " in warnings[0]
+    assert "1 source(s)" in warnings[0] and "up to 3.20 s, near" in warnings[0] and "pad_seconds=3.2 " in warnings[0]
 
 
 def test_padding_advice_is_enough_for_an_approaching_source(flyby, tmp_path):
@@ -315,6 +315,6 @@ bpy.ops.wm.save_as_mainfile(filepath={str(tmp_path / "racer.blend")!r})
         return [w for w in baked if w.startswith("padding")], [w for w in rendered if "before the baked range" in w]
 
     baked, rendered = warnings("0.5")
-    assert "up to 3.63 s, racer" in baked[0] and "--pad 3.7 " in baked[0]
-    assert "--pad 3.7 " in rendered[0]
+    assert "up to 3.63 s, racer" in baked[0] and "pad_seconds=3.7 " in baked[0]
+    assert "pad_seconds=3.7 " in rendered[0]
     assert warnings("3.7") == ([], [])

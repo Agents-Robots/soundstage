@@ -69,6 +69,18 @@ def test_loop_without_crossfade_repeats_exactly():
     assert np.array_equal(out, np.concatenate([x, x, x[:5]]))
 
 
+def test_seamless_loop_is_resampled_without_a_click(wav):
+    """A file that is one period repeats without a trace of its ends, at any rate and pitch."""
+    for n, src_rate, pitch, cycles in ((48000, 48000, 1.0, 5000), (44100, 44100, 1.0, 5000), (48000, 48000, 1.37, 3000),
+                                       (100, 48000, 1.0, 7)):
+        path = wav(f"seamless{n}_{pitch}.wav", np.sin(2 * np.pi * cycles * np.arange(n) / n), rate=src_rate)
+        x = signals.load_sample(path, 2 * RATE, pitch=pitch, cyclic=True)
+        assert len(x) == round(n * 2 * RATE / pitch / src_rate)
+        spectrum = np.abs(np.fft.rfft(np.tile(x, 3))) / (1.5 * len(x))
+        assert abs(spectrum[3 * cycles] - 1.0) < 1e-3
+        assert np.delete(spectrum, 3 * cycles).max() < 1e-5
+
+
 def test_random_phase_is_seeded_by_id():
     x = np.random.default_rng(1).standard_normal(5000)
     a = signals.dry_timeline(x, params(), RATE, None, None, 0, 100, "Ship:0")

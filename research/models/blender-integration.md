@@ -33,7 +33,7 @@ neither should have to learn the other's way.
 flowchart LR
     subgraph hand["by hand, in the UI"]
         SP["Speaker objects<br/>sound, volume, cone, NLA strips"]
-        OV["sfx_speaker (optional)<br/>loop, group, reverb …"]
+        OV["sfx_loop, sfx_group … (optional)<br/>one custom property per setting"]
     end
     subgraph script["scripts and agents"]
         TG["obj['sfx'] tags<br/>tag.add_sound(...)"]
@@ -50,9 +50,9 @@ flowchart LR
 | Question | Choice | Alternatives and why not |
 |---|---|---|
 | Manual workflow | Read Speaker objects as sources ([ADR 0012](../../docs/adr/0012-speakers-and-instanced-tags-as-sources.md)) | A custom panel or add-on UI: another thing to install and maintain, while Speakers already have UI, viewport preview and tutorials. Typing tag dictionaries into custom properties: error-prone. |
-| Speaker timing | Each unmuted NLA sound strip is a trigger (`mode = once`) | Strip length as play length: Blender itself plays the whole file. Loops: Speakers cannot express them; `sfx_speaker = {"mode": "loop"}` does. |
+| Speaker timing | Each unmuted NLA sound strip is a trigger (`mode = once`) | Strip length as play length: Blender itself plays the whole file. Loops: Speakers cannot express them; the custom property `sfx_loop` does. |
 | Speaker parameters | Mapped one to one (volume → dB, distances, attenuation, cone, scene distance model) | Own defaults: a scene that already sounds right in Blender's preview should keep its levels and distances. |
-| What Speakers cannot say | `sfx_speaker` custom property, a dict of tag keys | Separate tag on another object: the speaker's position and the tag would drift apart. |
+| What Speakers cannot say | One custom property per tag key, `sfx_<key>`, and `sfx_loop` | A dict of tag keys in one property (`sfx_speaker`, the first form, still read): by hand it is JSON typed into a text field, and Blender creates a new property as a number. Separate tag on another object: the speaker's position and the tag would drift apart. |
 | Instanced assets | One source per instance, at most 32 per tagged object, nearest to the camera | All instances: a 500-car traffic system renders 500 engines. Only the asset: no sound from instances at all. |
 | Occluders | Everything rendered and large, opt out with `sfx_occluder = False`, opt in to real geometry with `"mesh"` | Opt in per object: scenes would be silent behind buildings until someone marks them all. Real geometry by default: billions of instanced triangles ([E11](../experiments/E11-blender-raycast.md)). |
 | Vocabulary | Obstruction/occlusion modes, EFX preset names, OpenAL distance models and cones | Own terms: neither users nor agents would know them. |

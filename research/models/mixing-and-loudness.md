@@ -29,14 +29,16 @@ flowchart LR
   the gated mean, 95th minus 10th percentile.
 - **True peak** (BS.1770-4 Annex 2): 4× oversampling with a defined interpolation filter (32 taps per
   phase, Kaiser β 8, flat to 20 kHz), the maximum of the absolute values.
-- **Normalization**: one gain to a target (−23 LUFS EBU R128 broadcast, −24 LKFS ATSC A/85, about −14
-  LUFS for streaming platforms, −27 LKFS for a cinematic mix). The gain is not simply target minus
-  measured loudness: BS.1770's relative gate moves with the signal, its absolute gate at −70 LUFS does
-  not. Raising a quiet mix lets in quiet blocks that were gated out; the ungated mean falls, the relative gate
-  with it, and the mix reads lower than asked (a fly-by raised by 24 dB: −20.68 instead of −20 LUFS). The
-  loudness is therefore measured again with the gain applied and corrected until it holds. This converges:
-  a higher gain only ever lets in quieter blocks, so every correction goes the same way as the first, and
-  there are finitely many blocks.
+- **Normalization**: one gain to a target (−23 LUFS EBU R128 broadcast, −24 LKFS ATSC A/85, about
+  −14 LUFS for streaming platforms, −27 LKFS for a cinematic mix). The gain is not simply target
+  minus measured loudness: BS.1770's relative gate moves with the signal, its absolute gate at −70
+  LUFS does not. Raising a quiet mix lets in quiet blocks that were gated out; the ungated mean
+  falls, the relative gate with it, and the mix reads lower than asked (a fly-by raised by 24 dB:
+  −20.68 instead of −20 LUFS). The loudness is therefore measured again with the gain applied and
+  corrected until it holds. This converges: a higher gain only ever lets in quieter blocks, so every
+  correction goes the same way as the first, and there are finitely many blocks. A mix that lies
+  below the absolute gate as a whole has no loudness: it is first raised to a peak of −20 dBFS and
+  measured there. One shorter than a gating block (0.4 s) stays as it is, and the render says so.
 - **Limiter**: offline, so it can look ahead freely. The gain each sample needs, `min(1, ceiling /
   true peak)`, is spread back over the look-ahead (sliding minimum over ±5 ms, then a 5 ms moving
   average, so the gain is already down when the peak arrives, without a step), and recovers with an

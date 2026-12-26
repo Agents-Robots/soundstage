@@ -5,19 +5,50 @@ from __future__ import annotations
 import json
 import runpy
 import sys
+from collections.abc import Callable
 from pathlib import Path
 
 import bpy
 
+import soundstage
+
 PREFIX = "[soundstage]"
+DETAIL_PREFIX = "[soundstage.detail]"
+PROGRESS_PREFIX = "[soundstage.progress]"
 HIDE_UNNEEDED = True
 """Hide what the bake's sampling loop does not read (``hide_unneeded``; False: evaluate everything, tests)."""
 PHYSICS_MODIFIERS = {"CLOTH", "SOFT_BODY", "COLLISION", "FLUID", "DYNAMIC_PAINT", "PARTICLE_SYSTEM", "SURFACE"}
 
 
 def log(msg: str) -> None:
-    """Print a line the CLI wrapper picks out of Blender's output."""
+    """Print a line the CLI wrapper picks out of Blender's output. ``WARNING``, ``HINT`` or ``ERROR`` as
+    the first word make it one of the command line's own."""
     print(f"{PREFIX} {msg}", flush=True)
+
+
+def detail(msg: str) -> None:
+    """A line for ``--verbose``: counts and timings of the bake's own steps."""
+    print(f"{DETAIL_PREFIX} {msg}", flush=True)
+
+
+def progress(msg: str) -> None:
+    """A line that the next one replaces."""
+    print(f"{PROGRESS_PREFIX} {msg}", flush=True)
+
+
+def run(main: Callable, args) -> None:
+    """Call a script's ``main``. A ``SystemExit`` with a text ends as an ERROR line, and a Blender that is
+    too old says so before anything else fails in it."""
+    try:
+        if bpy.app.version < soundstage.MIN_BLENDER:
+            raise SystemExit(f"this is Blender {blender_version()}; SoundStage needs "
+                             f"{'.'.join(map(str, soundstage.MIN_BLENDER))} or newer")
+        main(args)
+    except SystemExit as e:
+        if isinstance(e.code, str):
+            log(f"ERROR {e.code}")
+            sys.exit(1)
+        raise
 
 
 def script_args() -> list[str]:
@@ -26,10 +57,15 @@ def script_args() -> list[str]:
 
 
 def run_scripts(paths: list[str]) -> None:
-    """Run tagging or generator scripts in the current Blender session (not saved to the .blend)."""
+    """Run tagging or generator scripts in the current Blender session (not saved to the .blend). One that
+    ends in ``sys.exit()`` or ``sys.exit(0)`` is done; with anything else it has failed."""
     for p in paths:
         log(f"running {p}")
-        runpy.run_path(str(Path(p).resolve()), run_name="__main__")
+        try:
+            runpy.run_path(str(Path(p).resolve()), run_name="__main__")
+        except SystemExit as e:
+            if e.code not in (None, 0):
+                raise SystemExit(f"{p} ended with: {e.code}") from None
 
 
 def activate_scene(name: str | None):
@@ -89,8 +125,9 @@ def hide_unneeded(scene, needed: list) -> list:
     when nothing moves (E15, #28). Dependencies are followed through every ID reference
     (``bpy.data.user_map``: parents, constraints, drivers, modifiers, node trees, instanced
     collections), except through the scene: a driver that reads a scene property (``render.fps``)
-    does not need the scene's objects, which the scene references. Cameras stay (markers switch between them), and so do objects that take part in
-    physics, which acts on other objects without a reference. Returns the hidden objects (``unhide``)."""
+    does not need the scene's objects, which the scene references. Cameras stay (markers switch between
+    them), and so do objects that take part in physics, which acts on other objects without a
+    reference. Returns the hidden objects (``unhide``)."""
     if not HIDE_UNNEEDED:
         return []
     uses: dict = {}
@@ -116,6 +153,26 @@ def hide_unneeded(scene, needed: list) -> list:
 def unhide(hidden: list) -> None:
     for o in hidden:
         o.hide_viewport = False
+
+
+def fcurves(idb) -> list:
+    """The F-curves an ID's own action animates it with (its slot's, where actions have slots)."""
+    ad = idb.animation_data
+    if not ad or not ad.action:
+        return []
+    try:
+        from bpy_extras import anim_utils
+
+        bag = anim_utils.action_get_channelbag_for_slot(ad.action, ad.action_slot)
+        return list(bag.fcurves) if bag else []
+    except Exception:  # before Blender 5.0
+        return list(getattr(ad.action, "fcurves", []))
+
+
+def animated(idb, path: str) -> bool:
+    """Whether a property is keyframed or driven."""
+    drivers = idb.animation_data.drivers if idb.animation_data else ()
+    return any(c.data_path == path for c in [*fcurves(idb), *drivers])
 
 
 def collections_of(obj) -> list[str]:

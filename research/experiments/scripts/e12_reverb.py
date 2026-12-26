@@ -9,6 +9,7 @@ import numpy as np
 from scipy.fft import next_fast_len
 from scipy.signal import butter, istft, sosfilt, sosfiltfilt, spectrogram, stft
 
+from soundstage import presets
 from soundstage.engine import reverb
 
 from common import RATE, render, rms_db, sample, save, scene, sine, table
@@ -69,7 +70,7 @@ def main() -> None:
     summary, worst = [], {}
     for method in ("1/3-octave bank", "STFT 1024"):
         errs = []
-        for name in sorted(reverb.presets()):
+        for name in sorted(presets.presets()):
             p = reverb.preset(name)
             n = next_fast_len(int(1.1 * max(reverb.decay_times(p)) * RATE) + RATE // 10, real=True)
             noise = np.random.default_rng(1).standard_normal(n)

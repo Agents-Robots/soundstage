@@ -111,7 +111,7 @@ Each camera's own sound is the probe rendered from the bake with that camera as 
 | `per_camera`: click onsets | emission + distance to the shot's camera / 343 m/s, ± 1 ms (shot 4: 0.33 to 0.54 s); clicks heard within the shot they were emitted in | 27 clicks, within 0.19 ms |
 | `per_camera`, shot 1, and `one_mic`, first 2.5 s | equal within 0.1 dB | 0.000 dB |
 | `one_mic`: sine frequency | camera A's Doppler within 0.5 % from 0.3 to 13 s; its change per 20 ms within 1 Hz of the Doppler's (no steps): 874 Hz at 2.5 s (leaving), 1098 Hz at 10 s (coming back along the far straight) | within 0.12 %, 0.45 Hz; 874.4 Hz, 1097.9 Hz |
-| Crossfade at a cut | no sample step from 2 ms before to 12 ms after the cut larger than 1.05 × the largest on either side | at most 1.02 × |
+| Crossfade at a cut | per ear, no sample step from 2 ms before to 12 ms after the cut larger than 1.05 × what the largest on either side add up to in power (the crossfade is an equal-power one) | at most 1.005 × |
 | Report | no playback-rate clamp warning | none |
 
 ## Limits

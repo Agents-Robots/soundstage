@@ -1,13 +1,15 @@
 # Usage
 
-How to give a Blender animation its sound, for people and for coding agents. Everything here works
-as described; the Phase 4 tag keys (`variants`, `gain_jitter_db`, `pitch_jitter`, `gain_prop`,
-`pitch_prop`) are accepted and stored but ignored with a warning ([roadmap.md](roadmap.md)). For
-adding sound to an existing animation step by step, see the [agent guide](agent-guide.md).
+How to give a Blender animation its sound: all steps and what they offer. New here? The
+[tutorial](tutorial.md) goes from an animation to a finished file without a script. Coding agents
+follow the [agent guide](agent-guide.md).
+
+The tag keys `variants`, `gain_jitter_db`, `pitch_jitter`, `gain_prop` and `pitch_prop` are planned
+([roadmap.md](roadmap.md)): they are accepted and stored, and ignored with a warning.
 
 ## Setup (once)
 
-The tool alone, from PyPI:
+Python 3.11 or newer and Blender 4.5 LTS or newer, on Linux. The tool alone, from PyPI:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install soundstage    # 'soundstage[plot]' for --plot
@@ -23,10 +25,31 @@ python3 -m venv .venv
 .venv/bin/pytest                               # unit tests
 ```
 
-Blender needs nothing installed: the bake script runs with `--python`, and scripts it runs with
-`--run` import the tag helper directly. Scripts run in Blender on their own import it by path:
-`soundstage blender-path` prints the folder (the checkout, or for a PyPI install a folder that
-holds only the package).
+Blender needs nothing installed, and is found on `PATH` or in the usual places (else
+`--blender PATH` or the environment variable `SOUNDSTAGE_BLENDER`): the bake script runs with
+`--python`, and scripts it runs with `--run` import the tag helper directly. Scripts run in Blender
+on their own import it by path: `soundstage blender-path` prints the folder (the checkout, or for a
+PyPI install a folder that holds only the package).
+
+## The short way: `soundstage make`
+
+```bash
+soundstage make shot.blend                                          # shot.wav next to it, at -16 LUFS
+soundstage make shot.blend --run sounds.py -o sound/shot.mp3 --set reverb=forest --plot
+```
+
+`make` does steps 5 and 6 below in one go, for a file that is heard as it is: it bakes, renders,
+sets the loudness (`--loudness -23` for broadcast, `off` for the level as it comes from the scene)
+and limits the true peak to −1 dBTP. What lies in between is kept in `shot.wav.soundstage/`: the scene
+file, the report, the plot. To try another environment without Blender:
+
+```bash
+soundstage render shot.wav.soundstage -o try.wav --set reverb=hangar --normalize -16 --limit -1
+```
+
+The separate steps leave levels as they are and put every file where you say. They are the way for a
+mix that goes on in Fairlight or another audio editor, with stems, and for scenes that take long to
+bake.
 
 ## Project layout for audio
 
@@ -36,7 +59,7 @@ In a scene project (`<project>/`):
 <project>/
 ├── scripts/                 generator scripts (tags are added here)
 ├── audio/
-│   ├── samples/             input sounds (WAV/FLAC/OGG; not in git, note their source and licence in README)
+│   ├── samples/             input sounds (not in git, note their source and licence in README)
 │   ├── bake/<shot>/         scene.json + scene.npz (rebuilt by bake)
 │   └── out/                 <shot>_mix.wav, stems, report, plot, preview (rebuilt by render)
 └── renders/<shot>/          rendered frames
@@ -51,11 +74,47 @@ In a scene project (`<project>/`):
   the visual sync is off by that silence.
 - **Mono** for anything placed in space (stereo files are downmixed). Stereo for beds
   (ambience, music) with `spatial=False`.
-- Any sample rate and bit depth; everything is resampled to the output rate (48 kHz).
+- Any sample rate and bit depth; everything is resampled to the output rate (48 kHz). Any format
+  Blender reads: WAV, FLAC, OGG, MP3 and AIFF as they are, others (M4A, WMA, the sound of a video
+  file) converted by the bake.
 - Level: normalize samples to a similar peak (e.g. −1 dBFS) and set the balance with `gain_db`
   in the tags, so the mix is controlled in one place.
 
-## 2. Tag objects
+## 2. Place Speaker objects
+
+Blender's own Speaker objects are sources, step by step in the [tutorial](tutorial.md). The bake
+reads every unmuted speaker in the view layer:
+
+- **Place**: Add → Speaker, parented to the object that makes the sound. Its −Z axis is its front.
+- **Sound**: Object Data → Sound (mono for spatial sound).
+- **When**: Blender adds a sound strip in the NLA editor at the frame where the speaker was added;
+  the speaker plays the whole file once at each strip's start. Move or duplicate strips for other
+  moments.
+- **How loud**: Volume, Distance (reference, maximum, attenuation) and Cone (inner and outer angle,
+  outer volume) carry over, and so does Pitch; the distance model comes from Scene → Audio. Mute a
+  speaker to leave it out. Animated volume and pitch are not read yet (a warning says so).
+- **Everything else** is a custom property on the speaker (Object Properties → Custom Properties),
+  one per setting:
+
+| Custom property | Example | Effect |
+|---|---|---|
+| `sfx_loop` | 1 | repeats the sound: from the first strip on, or, if that is at the scene's first frame, since before the shot |
+| `sfx_group` | `engines` | the stem it goes to |
+| `sfx_reverb_send_db` | −6 | less of it in the reverb |
+| `sfx_spatial` | 0 | no place: music, ambience |
+| `sfx_sync_to_picture` | 1 | the bang on its frame, without the time the sound travels |
+| `sfx_doppler` | 0 | keeps its pitch, for a recording of a real pass-by |
+
+And so on for [every key of a sound](spec/tagging.md#object-tag-objsfx). A property with an
+  unknown name fails the bake. Several at once, for scripts: `sfx_speaker` with a dict or JSON text.
+
+[How a race film got its sound](race-film.md) does this for a racer that passes a camera, and
+continues with the script for all six.
+
+Speakers and tags can be mixed in one scene; `--set read_speakers=false` makes the bake ignore the
+speakers. The mapping in detail: [spec/tagging.md](spec/tagging.md#speaker-objects).
+
+## 3. Or tag objects by script
 
 Tags are added by a script that runs inside Blender. Two ways to use it:
 
@@ -104,6 +163,8 @@ Rules of thumb for parameters:
 | Should vanish completely beyond some range | `distance_model="linear_clamped"`, `max_distance` |
 | One-shot must hit on the frame regardless of distance | `sync_to_picture=True` |
 | Doppler too subtle / too strong for the story | scene `doppler_factor` 1.5–3 / 0.3–0.5 |
+| Fast source swells too much before it passes, or one that moves in steps (animated on twos) flutters in level | scene `doppler_level` 0.5 (0 = level by distance alone, as before 0.2.0) |
+| The sample is a recording of a real pass-by | `doppler=0` for that source: the recording holds it already |
 | Space scene that should feel "quieter" | scene `air_absorption` 2–4, lower `reverb_send_db` |
 
 Tags can also be added or edited by hand in the UI (Object Properties → Custom Properties). A tag
@@ -111,30 +172,7 @@ on an object inside an asset collection gives one source per instance of that co
 (collection instances and geometry-nodes scatters), at most `instance_limit` (32) per tagged object,
 the ones that come closest to the camera.
 
-## 2b. Or place Speaker objects by hand
-
-Without scripts, use Blender's own Speaker objects; the bake reads every unmuted speaker in the view
-layer:
-
-1. Add → Speaker, place it (parent it to the moving object). Its −Z axis is its front.
-2. Object Data → Sound: open a sound file (mono for spatial sound). Blender adds an NLA sound strip
-   at the current frame; the speaker plays the whole file once at each strip's start. Duplicate or
-   move strips in the NLA editor for more triggers.
-3. Volume, Pitch, Distance (reference, maximum, attenuation) and Cone (inner/outer angle, outer
-   volume) carry over; the distance model comes from Scene → Audio. Mute a speaker to leave it out.
-4. For what a speaker cannot say, add a custom property `sfx_speaker` (type String) to the speaker
-   object with tag keys as JSON, e.g. `{"mode": "loop", "group": "engines", "reverb_send_db": -6}`. A
-   loop starts at the first strip; for a distant or fast source add the sound well before the shot,
-   so that it has arrived when the picture begins.
-
-[How a race film got its sound](race-film.md) does this for a racer that passes a camera, and
-continues with the script for all six.
-
-Speakers and tags can be mixed in one scene; `tag.set_scene_settings(read_speakers=False)` (in the
-scene or in a `--run` script) makes the bake ignore the speakers. The mapping in detail:
-[spec/tagging.md](spec/tagging.md#speaker-objects).
-
-## 2c. Environment: occluders and reverb
+## 4. Environment: occluders and reverb
 
 **Occlusion** works without setup: every rendered mesh larger than 2 m blocks sound with its
 bounding box (a merged mesh with the boxes of its parts); a source behind it gets quieter and
@@ -155,8 +193,8 @@ room (behind a closed door: its reverb is muffled too). Scene: `occlusion_gain_d
 **Reverb**: one environment per shot, by name, at render time or in the scene settings:
 
 ```bash
-.venv/bin/soundstage presets                    # 113 EFX environments with decay times
-.venv/bin/soundstage presets space              # spacestation_hall, spacestation_alcove, ...
+.venv/bin/soundstage presets                    # 113 EFX environments: decay times and what they sound like
+.venv/bin/soundstage presets stone hall         # those with both words in name or description
 .venv/bin/soundstage render …/scene.json -o out/shot.wav --set reverb=hangar
 .venv/bin/soundstage render …/scene.json -o out/shot.wav --set reverb=/path/to/hall_ir.wav
 ```
@@ -179,7 +217,7 @@ reverb. `reverb_radius_m` sets that radius (any other than the default gives dis
 reverb); `reverb_send_law=efx` keeps the reverberant level constant at any distance (the classical
 room, as in game engines' EFX presets).
 
-## 3. Bake
+## 5. Bake
 
 ```bash
 .venv/bin/soundstage bake <project>/shot.blend --out <project>/audio/bake/shot1
@@ -187,27 +225,30 @@ room, as in game engines' EFX presets).
 .venv/bin/soundstage bake <project>/shot.blend --run <project>/scripts/build.py --out <project>/audio/bake/shot1
 ```
 
-Bake again whenever the animation, the camera or the tags change. Then check it:
+Bake again whenever the animation, the camera or the tags change. Then check it (`inspect` and
+`render` take the folder or the `scene.json` in it):
 
 ```bash
-.venv/bin/soundstage inspect <project>/audio/bake/shot1/scene.json
+.venv/bin/soundstage inspect <project>/audio/bake/shot1
 ```
 
 Look for sources that never get close enough to be heard, implausible speeds (a source teleporting
 reads as a huge speed), missing cuts, and visibility below 1 for sources that are always in the
 open (an occluder to mark `sfx_occluder = False`).
 
-## 4. Render
+## 6. Render
 
 ```bash
 .venv/bin/soundstage render <project>/audio/bake/shot1/scene.json \
     -o <project>/audio/out/shot1_mix.wav --stems --report --plot --set reverb=city
 ```
 
-`--stems` writes one WAV per group (`shot1_mix_stem_engines.wav`, …) and `shot1_mix_stem_reverb.wav`;
-they sum to the master. `--plot` draws distance, level, pan, delay, playback rate and visibility per
-source over the frames. For a standalone file (not mixed further in Resolve):
-`--normalize -23 --limit -1` (EBU R128) or `--normalize -14 --limit -1` (streaming).
+`--stems` writes one WAV per group (`shot1_mix_stem_engines.wav`, …) and
+`shot1_mix_stem_reverb.wav`; they sum to the master. `--plot` draws distance, level, pan, delay,
+playback rate and visibility per source over the frames. For a standalone file (not mixed further in
+Resolve): `--normalize -23 --limit -1` (EBU R128) or `--normalize -14 --limit -1` (streaming). The
+ending of the name chooses the format: `.wav`, `.flac`, `.mp3` or `.ogg`; all of them keep the exact
+length.
 
 Iterate quickly on one part:
 
@@ -252,10 +293,10 @@ about half way to where the viewer sees it, and with a long lens nearly in the c
 ([E17](../research/experiments/E17-lens-and-pan.md)). Distance, delay, Doppler and occlusion are the
 same in both modes.
 
-## 5. Check sync, then go to Resolve
+## 7. Check sync, then go to Resolve
 
 A quick preview without Resolve (needs ffmpeg; first frame and fps come from the mix's
-`.report.json`, so render with `--report`):
+report, which `make` and `render --report` write):
 
 ```bash
 .venv/bin/soundstage preview <project>/audio/out/shot1_mix.wav --frames <project>/renders/shot1/
@@ -290,10 +331,11 @@ Things that differ from a person's workflow:
   (a source behind a building should be occluded there, a source in the open should not); peaks are
   sane. Open `<mix>.plot.png` as an image to check that pan moves to the expected side, Doppler
   peaks where a source passes the camera, and visibility drops where the source is hidden.
-- **Tag in generator scripts, never only in a live session.** A tag set in a live Blender session but not
-  in `scripts/` is lost when the scene is rebuilt (NFR-1).
-- **Bake reads the file on disk**: `soundstage bake` runs `blender -b … --factory-startup -y`. If
-  another Blender session holds the same .blend with unsaved changes, save it first.
+- **Tag in generator scripts, never only in a live session.** A tag set in a live Blender session
+  but not in `scripts/` is lost when the scene is rebuilt (NFR-1).
+- **Bake reads the file on disk**: `soundstage bake` and `make` run
+  `blender -b … --factory-startup -y`. If another Blender session holds the same .blend with unsaved
+  changes, save it first.
 - **Sync check without ears**: for a one-shot with a visible event, the onset in the WAV should be
   at `t(frame) + d / c` (or `t(frame)` with `sync_to_picture`); measure the onset (first sample
   above −40 dB relative to the event peak) and compare.
@@ -309,10 +351,14 @@ Things that differ from a person's workflow:
 |---|---|---|
 | Event sound late compared to picture | Propagation delay (by design) or leading silence in the sample | `sync_to_picture=True`; trim the sample |
 | Audio drifts against picture over the shot | Resolve timeline fps differs from Blender fps | Match timeline fps to `fps/fps_base` |
-| Source inaudible | `ref_distance` too small for the scene scale, or wrong `scale_length` | Check `distance_m` in the report; raise `ref_distance` |
+| "never audible" warning, or "will hardly be heard" | Mostly the distance: `ref_distance` is too small for the scene's scale, or `scale_length` is wrong. The warning names the reason | Raise `ref_distance` (a speaker's Distance Reference) |
+| "the reverb is … louder than the direct sound" | Sources far beyond their `ref_distance`: the direct sound falls faster than the reverb | Raise `ref_distance`; or lower `reverb_send_db` |
+| A speaker plays once and stops | That is what Blender's speakers do | Custom property `sfx_loop` |
+| "Blender was not found" | It is neither on `PATH` nor in the usual places | `--blender PATH`, or set `SOUNDSTAGE_BLENDER` |
+| "the mix is quiet" | Real distances make real levels; nothing raises them unasked | `make` instead of `render`, or `--normalize -16 --limit -1`; in Fairlight, raise the track |
 | Sudden pitch jump or warble | Bad keyframes, a jump slower than `teleport_speed` (not recognized as a teleport), or sub-frames too coarse for very fast motion | `inspect` for speed spikes; lower `teleport_speed`; raise `--substeps` |
-| "playback rate clamped" warning | Source near or above Mach 1 | Lower `doppler` for that source, or accept the clamp |
-| "a bake setting, it has no effect on a render" warning | `--set` on a setting the bake uses (`substeps`, `pad_seconds`, `occlusion_rate`, `listener`, …) | Set it in the scene settings or a `--run` script and bake again |
+| "playback rate clamped" warning | Source above Mach 0.75 (257 m/s) towards the camera, or a jump not recognized as a teleport | Accept it (the approach is heard early by at most the time in the warning, the pass on time), or lower `doppler` for that source |
+| "a bake setting, it has no effect on a render" warning | `--set` on a setting the bake uses (`substeps`, `pad_seconds`, `occlusion_rate`, `listener`, …) | Give it to the bake (`bake --set`), or set it in the scene settings or a `--run` script, and bake again |
 | A quiet source is missing (`culled_s` in the report) | Culling skipped it: it adds less than `cull_db` to its group at that time | Put it in its own group (each group has its own budget), or lower `cull_db` (−60) or set it to null |
 | Clicks at a camera cut | Cut not detected: the camera jumps without a camera switch, slower than `teleport_speed` | The engine treats a listener jump faster than `teleport_speed` as a cut: lower `teleport_speed`, or switch cameras with markers |
 | Source muffled though it is in view | An open or invisible object blocks it (foliage, a fence, a helper mesh that renders), or a connected part whose box covers open space | `soundstage inspect` lists the objects that block each source; mark them `sfx_occluder=False` (or `"mesh"`) |

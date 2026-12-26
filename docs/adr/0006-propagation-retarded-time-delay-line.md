@@ -40,8 +40,8 @@ Formulas and defaults: [spec/signal-model.md](../spec/signal-model.md#propagatio
 
 ## Consequences
 
-- Doppler is exact for any motion below Mach 1. Near and above Mach 1 the read rate is clamped
-  (FR-51) and a warning is reported.
+- Doppler is exact for any motion up to Mach 0.75. Above that the read rate is clamped to 4 (FR-51): the
+  approach is heard early, the pass and what follows on time, and a warning is reported.
 - Distant events are heard late, as in reality; `sync_to_picture` exists for shots where this
   would look like a sync error.
 - The dry signal must exist before the shot start (pre-roll) and trajectories must be baked with

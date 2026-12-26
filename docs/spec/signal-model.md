@@ -51,7 +51,7 @@ emission side (mono, emission rate f_e = f_s · oversample):
 
 reception side (per ear, f_s):
   τ_read,L/R(t) (Doppler factor, sync, ITD, rate clamp) ─▶ fractional-delay read ─▶ occlusion low-pass
-        ─▶ head shadow (per ear) ─▶ × gain · g_dist · g_cone · g_rear · G_occ ─▶ × pan gains ─▶ group bus
+        ─▶ head shadow (per ear) ─▶ × gain · g_dist · g_motion · g_cone · g_rear · G_occ ─▶ × pan gains ─▶ group bus
   centre read (no ITD) ─▶ × send gain ─▶ reverb bus
   at jumps: a second read with the parameters before the jump held, 10 ms equal-power crossfade
 ```
@@ -65,7 +65,8 @@ segment `t_e` is made monotonic. The reverb send is taken from
 the centre read before panning; occlusion is applied per ear after the read.
 
 All spatial parameters use the **retarded** source position `s(t − τ_c)`: the sound is heard from
-where it was emitted, with the loudness of the distance it actually travelled.
+where it was emitted, with the loudness of the distance it actually travelled and of the motion it
+was emitted in.
 
 Bed sources (`spatial: false`) skip everything between the dry timeline and the group bus except
 gain and fades.
@@ -77,7 +78,8 @@ gain and fades.
   first two channels; mono beds go to both channels at −3.01 dB.
 - Resample with soxr (VHQ) to the emission rate `f_e` for spatial sources (`2 fs` with the standard
   interpolator, `fs` with the sinc), to `fs` for beds; `pitch` is part of the same ratio
-  (`f_e / pitch`).
+  (`f_e / pitch`). A loop with `loop_crossfade` 0 is one period of a periodic signal: it is resampled
+  with its ends wrapped around, to a whole number of samples.
 - **One-shot**: the sample starts at emission time `t_trig = t(frame)`; zero elsewhere. `fade_in`
   as a raised-cosine ramp if set.
 - **Loop**: tiled from the loop start (`t(frame)`; if `frame` is null, at every emission time) to
@@ -93,15 +95,17 @@ gain and fades.
 
 ## Trajectories and control rate
 
-- Baked positions (`substeps` per frame) are interpolated with cubic splines (scipy
-  `CubicSpline`, not-a-knot, exact for constant velocity and acceleration) in time, **separately per
-  segment** between cuts and per piece between source teleports, and **separately on each side of a
-  kink**: a sample where the velocity changes faster than 200 m/s² (about 20 g; keyframed motion
-  that starts or stops instantly). A spline through such a kink rings (the playback rate of the
-  flyby's ship overshot by 1.8 % where it starts moving); split there, the rate steps cleanly.
-  Position stays continuous at a kink, so it is not a jump and gets no crossfade. The listener
-  rotation uses scipy's `RotationSpline` per segment (continuous angular rate and acceleration;
-  piecewise slerp would step the rate of change of pan and ITD at every baked sample).
+- Baked positions (`substeps` per frame) are interpolated with cubic splines (scipy `CubicSpline`,
+  not-a-knot, exact for constant velocity and acceleration) in time, **separately per segment**
+  between cuts and per piece between source teleports, and **separately on each side of a kink**: a
+  sample where the velocity jumps (keyframed motion that starts, stops or turns instantly). There
+  the acceleration between the samples, `a_i`, stands out from those two samples before and after:
+  `|a_i − (a_{i−2} + a_{i+2}) / 2|` above 200 m/s² (about 20 g) and above `|a_{i+2} − a_{i−2}|`.
+  Smooth motion has no kinks, however fast it is. A spline through such a kink rings (the playback
+  rate of the flyby's ship overshot by 1.8 % where it starts moving); split there, the rate steps
+  cleanly. Position stays continuous at a kink, so it is not a jump and gets no crossfade. The
+  listener rotation uses scipy's `RotationSpline` per segment (continuous angular rate and
+  acceleration; piecewise slerp would step the rate of change of pan and ITD at every baked sample).
 - **Jumps.** Listener segments are split at the scene's `cuts` (camera switches) and wherever the
   listener moves faster than `teleport_speed` between two baked samples; source pieces likewise at
   `src_cuts` and at such teleports (default `teleport_speed`: 3 × `speed_of_sound`). A spline is
@@ -130,9 +134,11 @@ Where no consistent solution exists (residual above 1 µs: the gap after a sourc
 supersonic ambiguity), the source is silent (`audible` false, entered and left with the jump
 crossfade). Listener motion needs no iteration (`p` is taken at reception time).
 
-**Doppler factor and picture sync.** With `k = doppler_factor · source.doppler` and `τ₀ = τ_c` at
-the source's reference time (one-shot: reception of the trigger; loop: reception of its start
-frame, or the first frame of the shot when it has none):
+**Doppler factor and picture sync.** With `k = doppler_factor · source.doppler` and `τ₀` the delay
+with which the source's reference is heard (one-shot: its trigger; loop: its start frame; from the
+place of that emission, `τ₀ = |s(t_ref) − p(t_ref + τ₀)| / c`), or the delay at the first frame of
+the shot when it has none; with `sync_to_picture` the delay heard at the trigger's own frame,
+`τ₀ = τ_c(t_trigger)`:
 
 ```
 τ_read(t) = τ₀ + k · (τ_c(t) − τ₀)         default
@@ -154,8 +160,10 @@ ITD = itd_scale · (a / c) · (θ_l + sin θ_l)        a = head_radius
 At `θ_l = 90°`, `a = 0.0875 m`, `itd_scale = 1`: ITD = 0.656 ms.
 
 **Playback rate.** `rate(t) = 1 − dτ_read/dt` (> 1 approaching, < 1 receding). It is clamped to
-`[0.25, 4.0]` (two octaves); where clamping applies, `τ_read` is re-integrated from the clamped
-rate and the report warns (near- or super-sonic motion, FR-51).
+`[0.25, 4.0]` (two octaves): between two jumps the delay read is the largest one that is nowhere above
+`τ_read` and keeps these rates. An approach above Mach 0.75 is therefore heard somewhat early, the pass
+and what follows on time, and nothing before its emission. The report warns (near- or super-sonic
+motion, FR-51) with the time this lasts and the largest lead.
 
 **Voices.** A one-shot with several trigger frames is rendered as one voice per trigger when
 `sync_to_picture` is set or `k ≠ 1`, so each trigger has its own `τ₀`; otherwise as one voice.
@@ -172,11 +180,11 @@ the read positions (1e-17 of the peak in the tests).
 **Fractional-delay read.** `y_e(t) = x(t − τ_read,e(t))`, read at fractional sample positions
 (interpolator registry, chosen by `quality`):
 
-- `quality = "standard"` (`optimal2x`): the dry signal is built at `f_e = 2 f_s` (samples
-  resampled once by soxr), pre-emphasized by a 63-tap symmetric FIR that flattens the
-  interpolator's passband, and read with Niemitalo's 6-point, 5th-order polynomial optimized for 2×
-  oversampled input. Read error below −90 dB up to 18 kHz. Reading faster than about 1.09× real time folds content
-  above 22 kHz back below 24 kHz.
+- `quality = "standard"` (`optimal2x`): the dry signal is built at `f_e = 2 f_s` (samples resampled
+  once by soxr), pre-emphasized by a 63-tap symmetric FIR that flattens the interpolator's passband,
+  and read with Niemitalo's 6-point, 5th-order polynomial optimized for 2× oversampled input. Read
+  error below −90 dB up to 18 kHz. Reading faster than about 1.09× real time folds content above 22
+  kHz back below 24 kHz.
 - `quality = "high"` (`sinc`): `f_e = f_s`; Kaiser-windowed sinc (β = 9, 16 zero crossings per
   side, table with linear interpolation) with the cutoff `0.92 · f_s/2 · min(1, 1/rate)` and the
   kernel widened accordingly, which band-limits when reading faster than real time.
@@ -195,6 +203,22 @@ is null). As in OpenAL and Blender:
 | `none` | `g = 1` |
 
 Inverse with rolloff 1: −6.02 dB per doubling of distance (free-field point source).
+
+## Level of moving sources
+
+`M_r` is the source's speed towards the listener and `M` its speed in any direction, both at the
+time of emission (`s'(t − τ_c)`, the spline velocity) over `c`, averaged over 11 control points
+(Hann weights, not across jumps). With `D = doppler_level · min(doppler_factor · doppler, 1)`:
+
+```
+g_motion      = (1 − min(M_r, 0.75))^(−2 D)            direct sound
+g_motion_send = (1 − min(M, 0.75)²)^(−D)               reverb send
+```
+
+`D = 1` is the field of a small moving source ([model](../../research/models/source-motion.md), ADR
+0015): louder ahead of it, quieter behind, +1.6 / −1.5 dB at 30 m/s and +11.9 / −7.0 dB at 170 m/s;
+the send gets the power radiated in all directions. The listener's motion does not enter. A teleport
+is no motion. The report gives the range of `g_motion` per source (`motion_db`).
 
 ## Directivity cone
 
@@ -337,9 +361,10 @@ its time difference and head shadow.
 
 The bake samples each source's visibility `v_b ∈ [0, 1]` in three bands (250 Hz, 1 kHz, 4 kHz) at
 `occlusion_rate` (10 Hz): the open share of five paths through the first Fresnel zone of the path
-heard at that time (retarded source, listener at the frame; [model](../../research/models/occlusion.md)).
-The engine interpolates `v_b` linearly to the control grid and smooths it per band with an
-asymmetric one-pole follower (time constant 60 ms while it falls, 150 ms while it rises). Per band:
+heard at that time (retarded source, listener at the frame;
+[model](../../research/models/occlusion.md)). The engine interpolates `v_b` linearly to the control
+grid and smooths it per band with an asymmetric one-pole follower (time constant 60 ms while it
+falls, 150 ms while it rises). Per band:
 
 ```
 T(f)  = 10^(occlusion_gain_db / 20) / sqrt(1 + (f / occlusion_cutoff_hz)²)     transmission through occluders
@@ -369,7 +394,7 @@ gain ([model](../../research/models/reverb.md)):
 
 ```
 send = 10^((gain_db + reverb_send_db_source + reverb_send_db_scene) / 20)
-       · g_dist(d; distance_model, ref_distance, max_distance, rolloff = room_rolloff) · b(d) · g_cone · y_c
+       · g_dist(d; distance_model, ref_distance, max_distance, rolloff = room_rolloff) · b(d) · g_motion_send · g_cone · y_c
        (· G_occ and the occlusion low-pass, in occlusion mode)
 
 b(d) = exp(−ln(1000) · d / (c T))           d ≤ R            (reverb_send_law "revised", default)
@@ -436,14 +461,16 @@ start of the render (or of a `--frames` sub-range) has its reverberation from th
 - Off by default (final mixing happens in Resolve), in this order when requested
   ([model](../../research/models/mixing-and-loudness.md)):
   1. `--normalize LUFS`: one gain that brings the integrated loudness (BS.1770, pyloudnorm) to the
-     target within 0.005 LU. It is measured again with the gain applied and corrected until it holds, since
-     the meter's gate at −70 LUFS lets in more of a mix that is raised.
+     target within 0.005 LU. It is measured again with the gain applied and corrected until it
+     holds, since the meter's gate at −70 LUFS lets in more of a mix that is raised. A mix that lies
+     below the gate as a whole is raised to a peak of −20 dBFS for the first measurement.
   2. `--limit DBTP`: offline true-peak limiter. Needed gain per sample `min(1, ceiling / tp)` from the
      8× oversampled true peak; sliding minimum over ±5 ms (look-ahead), then a moving average over
      5 ms, then release `level += (g − level)(1 − e^(−1/(0.08 s · fs)))` where the gain rises
      (instant fall); up to four passes until the 8× true peak is at the ceiling.
   The same gains are applied to the stems.
-- Output: WAV via libsndfile, `FLOAT` (32-bit float, default) or `PCM_24` with TPDF dither.
+- Output via libsndfile: WAV as `FLOAT` (32-bit float, default) or `PCM_24` with TPDF dither, FLAC,
+  MP3 or OGG ([cli.md](cli.md#sound-files)).
 
 ## Culling
 
@@ -467,11 +494,11 @@ chunks, and a voice skips a chunk when every block of it allows that.
 
 1. Before setup, an upper bound per source and block from the baked positions: the straight-line
    distance at every baked sample, mapped to its reception time `t + d/c`;
-   `E ≤ 10^(gain_db/10) · g_dist(d)² · max(1, g_rear²) · ms_peak · T`, plus the reverb send with its
-   distance law, where `ms_peak` is the sample's highest 10 ms mean square and `T` the block length
-   (one-shots only while they sound). Cone, occlusion, pan and filters only lower it. Group totals
-   use the sample's mean square instead. Sources skipped in every block 20 dB below the budget
-   (`BOUND_MARGIN_DB`) are not set up at all.
+   `E ≤ 10^(gain_db/10) · g_dist(d)² · g_motion² · max(1, g_rear²) · ms_peak · T`, plus the reverb
+   send with its distance law, where `ms_peak` is the sample's highest 10 ms mean square and `T` the
+   block length (one-shots only while they sound). Cone, occlusion, pan and filters only lower it.
+   Group totals use the sample's mean square instead. Sources skipped in every block 20 dB below the
+   budget (`BOUND_MARGIN_DB`) are not set up at all.
 2. After setup, per voice (one-shots with one renderer per trigger count per trigger): the gains on
    the control grid, the share of the sample's power each path's filters pass, and the dry signal's
    mean square around the emission time, per control point. The energy compared with the budget is
@@ -527,16 +554,17 @@ x     = optimal-2x read of the shared buffer at u     (prefiltered at 2 f_s, one
 y_L,R += x · g(t) · g_L,R(λ) · w_bus(t)               into the group's buses
 ```
 
-`g` is gain × distance law × cone × rear level × fades; `g_L,R` the pan law on the same lateral
-sine as the full chain (screen mode included). Geometry is evaluated every 4 control points from the
-baked positions, linear between baked samples, with 6 fixed-point steps for the retarded delay, and
-interpolated (the delay with Catmull-Rom). The buses are a distance band (none, then 25 m to
-12.8 km, √2 apart: 20 bands) × open / occluded: a voice's weight goes to the two bands around its
-distance (linear in log distance) times its visibility v (open) and `(1 − v) · 10^(occlusion_gain_db/20)`
-(occluded). Each bus is filtered once per chunk by the air absorption of its band distance; the
-occluded buses also by the transmission low-pass at `occlusion_cutoff_hz`. The reverb send gets
-`g` with the send's distance law and goes to one mono bus per distance band (the same two bands and
-weights, open and occluded together), filtered by the band's air absorption.
+`g` is gain × distance law × level of motion × cone × rear level × fades; `g_L,R` the pan law on the
+same lateral sine as the full chain (screen mode included). Geometry is evaluated every 4 control
+points from the baked positions, linear between baked samples, with Newton steps for the retarded
+delay, and interpolated (the delay with Catmull-Rom). The buses are a distance band (none, then 25 m
+to 12.8 km, √2 apart: 20 bands) × open / occluded: a voice's weight goes to the two bands around its
+distance (linear in log distance) times its visibility v (open) and
+`(1 − v) · 10^(occlusion_gain_db/20)` (occluded). Each bus is filtered once per chunk by the air
+absorption of its band distance; the occluded buses also by the transmission low-pass at
+`occlusion_cutoff_hz`. The reverb send gets `g` with the send's distance law and goes to one mono
+bus per distance band (the same two bands and weights, open and occluded together), filtered by the
+band's air absorption.
 
 With culling on, the skip before setup applies as usual; far voices are gated per decision block
 by the rule on the estimates (10-control-point ramps), and near voices, the loudest of their group,
@@ -564,16 +592,14 @@ visibility.
   pyloudnorm), loudness range (LU, EBU Tech 3342: 3 s windows every 0.1 s, K-weighted, gated at
   −70 LUFS and 20 LU below the mean, 95th minus 10th percentile).
 - Per source: id, group, sample, active frame range, distance min/max (m), delay min/max (ms),
-  playback rate min/max, peak contribution (dBFS, with the master gain), frames with peak above
-  −60 dBFS, and with visibility: its range (mean over bands, per frame) and the frames below 0.5;
-  with culling, the seconds during which the source was skipped (`culled_s`).
+  playback rate min/max, level of motion min/max (dB), peak contribution (dBFS, with the master and
+  normalization gains), frames with peak above −60 dBFS, and with visibility: its range (mean over
+  bands, per frame) and the frames below 0.5; with culling, the seconds during which the source was
+  skipped (`culled_s`).
 - `culling`: the budget, sources, sources skipped before setup and skipped entirely, and the share
   of voice time rendered.
-- `reverb`: the environment's name; `processing`: normalization gain, limiter's maximum reduction
-  and active time.
-- Warnings: those of the bake, then rate clamped, source never audible (except sources culling
-  skipped entirely), sound emitted before the baked range, Phase 4 keys ignored, bake settings
-  given with `--set`, an empty selection ([cli.md](cli.md#report-mixreportjson)).
+- `reverb`: the environment's name; `processing`: what normalization and limiter did.
+- `warnings` and `hints`: [cli.md](cli.md#warnings-and-hints).
 
 ## Tuning (Phase 2, #15)
 
@@ -591,9 +617,11 @@ by ear.
 | Sample rate `fs` | 48000 Hz | scene `sample_rate` |
 | Speed of sound `c` | 343.0 m/s | scene `speed_of_sound` |
 | Control rate `f_ctl` | every 48 output samples (1000 Hz at 48 kHz) | engine constant `CONTROL_STEP` |
+| Level of moving sources | `doppler_level` 1 (physical), up to Mach 0.75, averaged over 11 control points | scene `doppler_level`; engine constants `levels.MOTION_MACH_MAX`, `geometry.MACH_POINTS` |
 | Near-field softening `r_min` | 0.25 m | engine constant |
 | Retarded-time solver | 2 fixed-point steps, then Newton to 1 ns (at most 8 steps) | engine constants |
 | Playback-rate clamp | [0.25, 4.0] | engine constant |
+| Kink in a trajectory | spike in the acceleration above 200 m/s² | engine constant |
 | Teleport speed | 3 × speed of sound | scene `teleport_speed` |
 | Interpolator | `optimal2x` (standard), `sinc` (high) | scene `quality` |
 | Pan law | `sine` (tuned) | scene `pan_law` |

@@ -1,6 +1,6 @@
 """Samples and dry timelines.
 
-- Decode samples with soundfile (WAV, FLAC, OGG), cache per path; downmix spatial sources to mono,
+- Decode samples with soundfile (WAV, FLAC, OGG, MP3, AIFF), cache per path; downmix spatial sources to mono,
   keep beds stereo.
 - Resample to the output rate with soxr; apply ``pitch`` as an extra ratio.
 - Build each source's dry signal over an output sample window: loops tiled with a correlation-adaptive
@@ -27,6 +27,8 @@ import soxr
 
 ENERGY_BLOCK_S = 0.001
 """Block length of the dry-signal energy table used for culling."""
+RESAMPLE_WRAP = 4096
+"""Samples of a seamless loop wrapped around its ends for the resampler (its filter is shorter)."""
 STATS_BLOCK_S = 0.010
 """Block length of the peak mean square in ``sample_stats``."""
 BANDS_PER_OCTAVE = 3
@@ -35,15 +37,37 @@ BANDS_PER_OCTAVE = 3
 
 @lru_cache(maxsize=64)
 def _decode(path: str, mtime: float) -> tuple[np.ndarray, int]:
-    data, rate = sf.read(path, dtype="float64", always_2d=True)
-    return data, rate
+    try:
+        return sf.read(path, dtype="float64", always_2d=True)
+    except sf.SoundFileError as e:
+        raise RuntimeError(f"cannot read the sound file {path}: {getattr(e, 'error_string', e)} Convert it to WAV, for "
+                           "example with ffmpeg. A bake converts what Blender reads and the engine does not, going by "
+                           "the file's suffix: is it the right one?") from None
 
 
-def load_sample(path: str, rate: int, *, pitch: float = 1.0, stereo: bool = False) -> np.ndarray:
+def seamless(params: dict) -> bool:
+    """Whether a source repeats its file as it is: a loop without a seam crossfade."""
+    return params["mode"] == "loop" and params["loop_crossfade"] == 0.0
+
+
+def _resample_cycle(x: np.ndarray, src_rate: float, target: float) -> np.ndarray:
+    """One period of the endlessly repeated ``x``, resampled to a whole number of samples (at most half
+    a sample per period off: 5 ppm for a loop of 1 s at 96 kHz)."""
+    n = len(x)
+    m = max(1, round(n * target / src_rate))
+    step = n // np.gcd(n, m)  # so that the wrapped part is a whole number of output samples
+    pad = int(step * -(-RESAMPLE_WRAP // step))
+    y = soxr.resample(np.take(x, np.arange(-pad, n + pad), axis=0, mode="wrap"), n, m, quality="VHQ")
+    start = pad * m // n
+    return y[start: start + m]
+
+
+def load_sample(path: str, rate: int, *, pitch: float = 1.0, stereo: bool = False, cyclic: bool = False) -> np.ndarray:
     """Decoded sample at ``rate`` (pitch applied): shape (n,) mono, or (n, 2) if ``stereo``.
 
     Mono output averages all channels. Stereo output keeps the first two channels; a mono file is
-    copied to both channels at -3.01 dB.
+    copied to both channels at -3.01 dB. ``cyclic``: the file is one period of a seamless loop, not a
+    sound with silence around it, which the resampler would let ring into its ends.
     """
     data, src_rate = _decode(path, os.path.getmtime(path))
     if stereo:
@@ -55,7 +79,8 @@ def load_sample(path: str, rate: int, *, pitch: float = 1.0, stereo: bool = Fals
         data = data.mean(axis=1)
     target = rate / pitch
     if abs(target - src_rate) > 1e-9:
-        data = soxr.resample(data, src_rate, target, quality="VHQ")
+        data = _resample_cycle(data, src_rate, target) if cyclic and len(data) else \
+            soxr.resample(data, src_rate, target, quality="VHQ")
     return np.ascontiguousarray(data, dtype=np.float64)
 
 

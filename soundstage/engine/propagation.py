@@ -2,9 +2,8 @@
 
 - ``read_delays``: from the path's retarded delay to per-ear read delays. The Doppler factor ``k``
   scales the delay's variation around the reference delay ``tau0``; ``sync_to_picture`` drops
-  ``tau0``; ITD offsets the ears by +-ITD/2. The playback rate ``1 - d tau_read/dt`` is clamped to
-  [0.25, 4] and the delay re-integrated where the clamp applies, separately in every run between
-  jumps so a cut is never smeared.
+  ``tau0``; ITD offsets the ears by +-ITD/2. The playback rate ``1 - d tau_read/dt`` is limited to
+  [0.25, 4] (``within_rates``), separately in every run between jumps so a cut is never smeared.
 - Interpolators (registry ``INTERPOLATORS``, picked by the ``quality`` setting through
   ``QUALITY``): ``optimal2x`` (2x emission rate, pre-emphasis, 6-point polynomial), ``sinc``
   (anti-aliased windowed sinc at 1x), ``hermite4`` (reference).
@@ -25,6 +24,8 @@ import numpy as np
 from soundstage.engine import kernels
 
 RATE_MIN, RATE_MAX = 0.25, 4.0
+LIMITED_S = 1e-9
+"""A read delay this far below the wanted one counts as clamped (above the rounding of the envelope)."""
 
 
 @dataclass
@@ -33,7 +34,8 @@ class Delays:
     right: np.ndarray
     centre: np.ndarray
     rate: np.ndarray  # playback rate 1 - d tau/dt per control point (centre)
-    clamped: int  # control points where the rate was clamped
+    clamped: int  # control points where the rate limit moved the delay
+    ahead: float  # the most the rate limit lets the source be heard early (s)
 
 
 def _runs(n: int, jumps: np.ndarray) -> list[tuple[int, int]]:
@@ -41,30 +43,42 @@ def _runs(n: int, jumps: np.ndarray) -> list[tuple[int, int]]:
     return [(a, b) for a, b in zip(edges[:-1], edges[1:]) if b > a]
 
 
+def within_rates(delay: np.ndarray, dt: float) -> np.ndarray:
+    """The largest delay that is nowhere above ``delay`` and keeps the playback rate within
+    [RATE_MIN, RATE_MAX]: where the wanted delay falls faster (approach above Mach 0.75), the fall
+    starts early enough to end with it; where it rises faster, it is rejoined afterwards.
+
+    Being early is the harmless side: the approach is stretched, while the pass and everything after it
+    stay on time, and as the wanted delay is never negative, nothing is heard before it was emitted.
+    """
+    t = np.arange(len(delay)) * dt
+    fall, rise = RATE_MAX - 1.0, 1.0 - RATE_MIN  # steepest slopes of the delay
+    ahead = np.minimum.accumulate((delay + fall * t)[::-1])[::-1] - fall * t
+    return np.minimum.accumulate(ahead - rise * t) + rise * t
+
+
 def read_delays(tau: np.ndarray, dt: float, jumps: np.ndarray, *, k: float, tau0: float, sync: bool,
                 itd: np.ndarray | None = None, audible: np.ndarray | None = None) -> Delays:
     """Per-ear read delays on the control grid (spacing ``dt``) from the retarded delay ``tau``.
 
     ``audible``: where False (no retarded solution, e.g. after a teleport away) the rate is still
-    clamped for a stable read, but not counted as clamped.
+    clamped for a stable read, but not counted.
     """
     base = k * (tau - tau0) + (0.0 if sync else tau0)
     rate = np.ones_like(base)
-    clamped = 0
+    early = np.zeros_like(base)
     for a, b in _runs(len(base), jumps):
         if b - a < 2:
             continue
-        r = 1.0 - np.gradient(base[a:b], dt)
-        rc = np.clip(r, RATE_MIN, RATE_MAX)
-        counted = (rc != r) if audible is None else (rc != r) & audible[a:b]
-        n_clamped = int(np.sum(counted))
-        if n_clamped:
-            clamped += n_clamped
-            steps = (1.0 - 0.5 * (rc[1:] + rc[:-1])) * dt
-            base[a + 1:b] = base[a] + np.cumsum(steps)
-        rate[a:b] = rc
+        limited = within_rates(base[a:b], dt)
+        early[a:b] = base[a:b] - limited
+        base[a:b] = np.where(early[a:b] > LIMITED_S, limited, base[a:b])
+        rate[a:b] = np.clip(1.0 - np.gradient(base[a:b], dt), RATE_MIN, RATE_MAX)
+    if audible is not None:
+        early = early * audible
     half = 0.5 * itd if itd is not None else 0.0
-    return Delays(left=base + half, right=base - half, centre=base, rate=rate, clamped=clamped)
+    return Delays(left=base + half, right=base - half, centre=base, rate=rate,
+                  clamped=int(np.sum(early > LIMITED_S)), ahead=float(early.max(initial=0.0)))
 
 
 @dataclass(frozen=True)

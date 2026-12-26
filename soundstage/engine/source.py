@@ -32,15 +32,16 @@ from soundstage.engine import filters, propagation, reverb, signals
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import Path, SceneGeometry
 from soundstage.engine.scene import Scene, Source
+from soundstage.levels import motion_gains, motion_strength
 
 CROSSFADE_S = 0.010
 PRODUCE_BLOCK_S = 0.5
 WARMUP_S = 0.05
-FILTER_STEP = 16
 TAIL_S = 0.5
 """Time left for a one-shot's emission filters to ring out after its last sample, and for its ear
 filters after the last read of that (a margin: in the tests the ringing is below 1e-14 of the peak
 when the reads end)."""
+FILTER_STEP = 16
 """Control points between evaluations of the filter responses in ``SpatialRenderer.power``."""
 
 
@@ -134,7 +135,7 @@ class SpatialRenderer:
         # read delays
         k = s["doppler_factor"] * p["doppler"]
         sync = bool(p["sync_to_picture"]) and p["mode"] == "once"
-        tau0 = self._reference_delay(ctx)
+        tau0 = self._reference_delay(ctx, sync)
         self.delays = propagation.read_delays(path.tau, grid.step / grid.rate, path.jumps, k=k, tau0=tau0, sync=sync,
                                               itd=ctx.panner.itd(path), audible=path.audible)
 
@@ -144,7 +145,9 @@ class SpatialRenderer:
         g = g * filters.cone_gain(path.cos_emit, p["cone_inner_deg"], p["cone_outer_deg"], p["cone_outer_gain_db"])
         if ctx.panner.rear_cue:
             g = g * filters.rear_gain(path.rear, s["rear_gain_db"])
-        g = g * path.audible
+        moving, moving_send = motion_gains(path.mach[:, 0], path.mach[:, 1], motion_strength(s, p))
+        self.motion = moving
+        g = g * moving * path.audible
         occ_gain, occ_cutoff = None, None
         if p["occlusion"] and path.visibility is not None:
             if "occlusion" not in shared:
@@ -165,7 +168,7 @@ class SpatialRenderer:
             self.send = (float(filters.db_to_gain(p["gain_db"] + send_db)) * path.audible
                          * filters.distance_gain(path.distance, p["distance_model"], p["ref_distance"],
                                                  p["max_distance"], ctx.send.room_rolloff)
-                         * ctx.send.factor(path.distance)
+                         * ctx.send.factor(path.distance) * moving_send
                          * filters.cone_gain(path.cos_emit, p["cone_inner_deg"], p["cone_outer_deg"],
                                              p["cone_outer_gain_db"]))
             if occ_gain is not None and p["occlusion_mode"] == "occlusion":
@@ -216,17 +219,15 @@ class SpatialRenderer:
     def _emission_index(self, frame: float, scene: Scene) -> int:
         return int(round(scene.seconds(frame) * self.fe))
 
-    def _reference_delay(self, ctx: RenderContext) -> float:
-        """tau0: delay heard at the reception of the trigger / loop start (or at the shot start)."""
+    def _reference_delay(self, ctx: RenderContext, sync: bool) -> float:
+        """tau0: the delay with which the trigger or loop start is heard; with ``sync`` the delay heard
+        at the trigger's own frame, which then falls on it; without either the delay at the shot start."""
         p, geo, track = self.params, ctx.geometry, self.source.track
         f = p["frame"][0] if isinstance(p["frame"], list) else p["frame"]
         if f is None:
             return geo.delay_at(track, 0.0)
-        t_emit = float(ctx.scene.seconds(f))
-        t = t_emit
-        for _ in range(6):  # reception time t with t - tau(t) = t_emit
-            t = t_emit + geo.delay_at(track, t)
-        return geo.delay_at(track, t)
+        t = float(ctx.scene.seconds(f))
+        return geo.delay_at(track, t) if sync else geo.travel_time(track, t)
 
     def _span(self, start) -> tuple[int, int]:
         """Output samples [first, last) outside which a one-shot is silent: before the first control
@@ -398,12 +399,17 @@ class SpatialRenderer:
         }
         if self.visibility is not None and self.params["occlusion"]:
             track["visibility"] = self.visibility[idx].mean(axis=1)
+        starts = self.params["frame"]  # before its start a source emits nothing that would need a position
+        begins = -np.inf if starts is None else min(starts) if isinstance(starts, list) else starts
+        early = path.before_bake if path.before_bake is not None and begins < scene.frames[0] else np.zeros(g.count)
         return {
             "distance": path.distance[inside],
             "rate": d.rate[sel] if sel.any() else d.rate[inside],
             "delay": d.centre[inside],
+            "motion": self.motion[sel] if sel.any() else self.motion[inside],
             "clamped": d.clamped,
-            "before_bake": float(path.before_bake[g.samples >= first].max(initial=0.0)) if path.before_bake is not None else 0.0,
+            "ahead": d.ahead,
+            "before_bake": float(early[g.samples >= first].max(initial=0.0)),
             "jumps": len(path.jumps),
             "track": track,
         }

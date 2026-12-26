@@ -24,10 +24,13 @@ k      = doppler_factor · source.doppler
 τ_L,R  = τ_read ± ITD / 2           hybrid panner (ITD)
 ```
 
-`τ₀` is the delay at the source's reference time: for a one-shot the reception of its trigger
-(solved as `t_r − τ(t_r) = t_trigger`), for a loop its start frame, otherwise the first frame.
+`τ₀` is the delay at the source's reference time: the delay with which the trigger of a one-shot or the
+start frame of a loop is heard, otherwise the delay at the first frame. The place of that emission is
+known, so `τ₀ = |s(t_trigger) − p(t_trigger + τ₀)| / c`: only the listener's motion during the travel
+needs iterations, which contract by its Mach number however fast the source is.
 `k = 1` is physical, `k = 0` a constant lag without pitch change, `k > 1` exaggerated Doppler.
-`sync_to_picture` removes the lag so the onset lands on its frame; Doppler during the sound stays.
+`sync_to_picture` removes the lag so the onset lands on its frame: `τ₀` is then the delay heard at the
+trigger's frame itself, `τ_c(t_trigger)`, which makes `τ_read` zero there. Doppler during the sound stays.
 
 A one-shot with several trigger frames needs one `τ₀` per trigger when `sync_to_picture` is set or
 `k ≠ 1`; it is then rendered as one voice per trigger. With `k = 1` and no sync, one read serves
@@ -35,10 +38,21 @@ all triggers.
 
 ### Rate clamp
 
-`r` is clamped to [0.25, 4] (two octaves). Where the clamp applies, `τ_read` is re-integrated from
-the clamped rate, **separately in every run between jumps**, so a cut's delay step is never
-smeared into a sweep. Inaudible control points (no retarded solution) are clamped for a stable read
-but not counted, so a teleport gap does not produce a "near-supersonic" warning.
+`r` is clamped to [0.25, 4] (two octaves): the delay may fall by at most 3 s per second and rise by at
+most 0.75. The delay read is the largest one that keeps these slopes and is nowhere above the wanted
+delay `D`:
+
+```
+E(t) = min( min_{s ≥ t} D(s) + 3 (s − t),  min_{s ≤ t} D(s) + 0.75 (t − s) )
+```
+
+Where `D` keeps the slopes, `E = D` bit for bit. Where it falls faster (an approach above Mach 0.75),
+`E` starts to fall earlier and arrives together with it: the approach is heard early, by at most as much
+as the report's warning says, while the pass and everything after it are on time. `D ≥ 0` gives
+`E ≥ 0`, so nothing is heard before it was emitted. The envelope is taken **separately in every run
+between jumps**, so a cut's delay step is never smeared into a sweep. Inaudible control points (no
+retarded solution) are clamped for a stable read but not counted, so a teleport gap does not produce a
+"near-supersonic" warning.
 
 ## Choices
 
@@ -47,7 +61,10 @@ but not counted, so a teleport gap does not produce a "near-supersonic" warning.
 | Doppler mechanism | Time-varying delay from geometry | Pitch shift from radial velocity (games, Blender): no propagation delay, only approximate when both move or accelerate, needs a separate resampler. Blender's speakers produced no Doppler at all in rendered audio ([E01](../experiments/E01-blender-speaker-baseline.md)). |
 | Strength control | Scale the delay's variation around `τ₀` | Scaling the velocity: breaks the delay's consistency with the picture. |
 | Sync | Per-source `sync_to_picture` for one-shots | Global no-delay mode: loses "heard after seen" for everything. |
-| Clamp | [0.25, 4], re-integrated per run | Unclamped: near Mach 1 the rate explodes; supersonic motion has no single solution. |
+| Clamp | [0.25, 4], largest delay below the wanted one, per run | Unclamped: near Mach 1 the rate explodes; supersonic motion has no single solution. Re-integrating the clamped rate (until 0.1.3): the difference that builds up during the approach never goes away; one second after a pass at Mach 0.9 sounds were 2.9 s late ([E21](../experiments/E21-fast-motion.md)). A delay above the wanted one instead: also exact after the pass, but the loudest moment comes late against the picture. |
+
+The change of level that goes with the change of pitch is a model of its own:
+[level of moving sources](source-motion.md).
 
 ## Verification
 
@@ -61,11 +78,14 @@ but not counted, so a teleport gap does not produce a "near-supersonic" warning.
 | `k = 0` / `k = 2` | 1000 / 1000, 1222.2 / 818.2 Hz | same |
 | `sync_to_picture`, two triggers at 343 m | on their frames | on their frames |
 
-Supersonic approach (330 m/s → rate 26): clamped to 4, warning, finite output.
+Supersonic approach (330 m/s → rate 26): clamped to 4, warning, finite output. Clicks after a pass at
+Mach 0.8, 0.9 and 0.95, one-shots with `doppler` 0.5 and with `sync_to_picture` on sources up to Mach 0.7:
+on time within 0.01 ms, near and far ([E21](../experiments/E21-fast-motion.md)).
 
 ## Limits
 
-- Near Mach 1 the clamp distorts pitch on purpose; the report warns.
+- Above Mach 0.75 the clamp lowers the pitch of the approach and lets it be heard early (at Mach 0.9 by up
+  to 0.14 s one second before the pass); the report warns with the largest value.
 - Doppler of the `standard` interpolator above 1.09× folds content above 22 kHz below 24 kHz
   ([fractional delay](fractional-delay.md)); use `quality = "high"` for extreme Doppler.
 

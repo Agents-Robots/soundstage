@@ -49,6 +49,7 @@ Decisions taken with the user (2026-10-25):
 | FR-8 | Native Blender Speaker objects are read as sources too (their sound, volume, distances, cone and NLA start frame), so sounds can also be placed in the UI. | 3 |
 | FR-9 | Tagged objects inside collection instances (and geometry-nodes instances) produce one source per instance; the number per tagged object is limited to the closest ones. | 3 |
 | FR-10 | Animated parameters: a keyframed custom property on the object (e.g. gain or pitch for engine throttle) modulates the sound over time. | 4 |
+| FR-11 | Every setting of a sound can be given to a Speaker object in Blender's UI without writing code or JSON: one custom property per setting. | 4 |
 
 ### Bake: from the scene to the scene file
 
@@ -66,6 +67,7 @@ Decisions taken with the user (2026-10-25):
 | FR-29 | A scan lists the shot's cameras, moving objects (distance range to the camera, closest frame, side, speed, keyframes) and static objects near the camera, so an agent can choose sound sources for an existing animation. | 1 |
 | FR-30 | Tags can be applied at bake time by a script, without modifying the .blend. | 1 |
 | FR-31 | Bake records the camera's frame edges (lens, sensor fit, aspect, shift) per time sample, for screen-relative panning (FR-55). | 4 |
+| FR-32 | Sound files in any format that Blender reads can be used; what the engine cannot read is converted by the bake, with unchanged timing. | 4 |
 
 ### Render: from the scene file to audio
 
@@ -88,6 +90,7 @@ Decisions taken with the user (2026-10-25):
 | FR-54 | Random variation of one-shots (gain, pitch, choice among several samples), seeded. | 4 |
 | FR-55 | Screen-relative panning: sources in the frame are heard where the viewer sees them on the screen, through the camera lens (zooms and lens shift included); on by default, the direction relative to the camera as the alternative. | 4 |
 | FR-56 | Shots with thousands of sources (traffic, swarms, crowds) render within minutes and bounded memory: the loudest sources of each group get the full chain, the rest a cheaper far-field rendering with the same distance, delay, Doppler, pan and air absorption; the bake computes the far sources' visibility from the direct path alone. | 4 |
+| FR-57 | The level of a source changes with its own motion as the pitch does: louder ahead of it, quieter behind it, nearly unchanged in the reverb; on by default, with a strength factor (0 = off, 1 = physical), and less where the source's Doppler is reduced. | 4 |
 
 ### Output and mixing
 
@@ -102,13 +105,14 @@ Decisions taken with the user (2026-10-25):
 | FR-66 | Preview: mux the mix with the rendered frame sequence (or a video) into an MP4 for a quick sync check without Resolve. | 1 |
 | FR-67 | Partial renders: a frame sub-range, solo/mute of sources or groups, for fast iteration. | 1 |
 | FR-68 | Culling for shots with many sources: sources and voices whose summed contribution stays below a budget relative to their group (`cull_db`) are skipped where they do not matter, in the render and in the bake's visibility pass; the error stays within the budget; `cull_db = null` turns it off. | 4 |
-
-## Non-functional requirements
+| FR-69 | One command from the .blend to a finished file (`make`), with its loudness set (−16 LUFS, true peak −1 dBTP) unless told otherwise. The separate steps keep levels as they are. | 4 |
+| FR-70 | FLAC, MP3 and OGG as well as WAV; every format keeps the exact length and the start of the shot. | 4 |
+| FR-71 | A run says what it ignored, what is missing and why a source is not heard, in words of the scene (object, setting, what to change). Faults (warnings) and advice (hints) are kept apart, in the output and in the report. | 4 |
 
 | ID | Requirement | Phase |
 |---|---|---|
 | NFR-1 | **Reproducible from scripts**: the .blend is a build artifact; generator scripts plus samples rebuild the tags, and bake plus render rebuild the audio. | 1 |
-| NFR-2 | **Deterministic**: same scene file, samples and settings give a bit-identical output. All randomness is seeded from source ids. | 1 |
+| NFR-2 | **Deterministic**: same scene file, samples and settings give bit-identical samples in the same installation (processor, Python packages). All randomness is seeded from source ids. | 1 |
 | NFR-3 | **Performance**: 50 sources over a 5-minute shot render in at most 5 minutes on a current desktop CPU from Phase 2 on (Phase 1 has no target). Bake of a 5-minute shot at 4 sub-frames takes at most a few minutes for scenes that rebuild quickly. | 2 |
 | NFR-4 | **No clicks or zipper noise** from parameter changes, cuts, loop seams, or sources passing through the camera. | 1 |
 | NFR-5 | **Headless**: everything runs on a Linux machine without GPU, display or audio device. | 1 |
@@ -116,7 +120,8 @@ Decisions taken with the user (2026-10-25):
 | NFR-7 | **Separation**: Blender-side code depends only on `bpy` and Blender's numpy; engine code does not depend on `bpy`. | 1 |
 | NFR-8 | **Documented defaults**: every constant has a documented default in the specs, and the code takes defaults from one place. | 1 |
 | NFR-9 | **Precision**: positions in float64; arrival time error below one sample; output level error of known-answer tests below 0.1 dB. | 1 |
-| NFR-10 | **Formats**: input samples WAV, FLAC or OGG at any sample rate and bit depth, mono or stereo. | 1 |
+| NFR-10 | **Formats**: input samples at any sample rate and bit depth, mono or stereo; the engine reads WAV, FLAC, OGG, MP3 and AIFF itself (others: FR-32). | 1 |
+| NFR-11 | **Versions**: Blender from the oldest supported LTS release on (4.5), Python from 3.11 on. | 4 |
 
 ## Out of scope
 

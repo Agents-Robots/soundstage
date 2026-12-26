@@ -91,9 +91,31 @@ def test_kinks_split_interpolation_but_smooth_fast_curves_do_not():
     t = np.arange(0, 2.0, 1 / 120)
     start_stop = np.where(t < 1.0, 0.0, 30.0 * (t - 1.0))  # stands still, then 30 m/s
     assert list(geometry.kinks(t, np.stack([start_stop, 0 * t, 0 * t], axis=1))) == [120]
-    w = np.sqrt(88.0 / 36.0)  # 9 g circle of radius 36 m (56 m/s)
-    circle = np.stack([36 * np.cos(w * t), 36 * np.sin(w * t), 0 * t], axis=1)
-    assert len(geometry.kinks(t, circle)) == 0
+    for speed, radius in ((56.0, 36.0), (170.0, 40.0)):  # 9 g and 74 g
+        w = speed / radius
+        circle = np.stack([radius * np.cos(w * t), radius * np.sin(w * t), 0 * t], axis=1)
+        assert len(geometry.kinks(t, circle)) == 0
+        corner = circle + np.stack([0 * t, 0 * t, 20.0 * np.maximum(t - 1.0, 0.0)], axis=1)  # climbs from 1 s on
+        assert list(geometry.kinks(t, corner)) == [120]
+
+
+@pytest.mark.parametrize("rate", [120, 30])
+def test_fast_curves_keep_their_velocity_between_the_samples(rate):
+    t = np.arange(0, 2.0, 1 / rate)
+    w = 170.0 / 40.0
+    circle = np.stack([40 * np.cos(w * t), 40 * np.sin(w * t), 0 * t], axis=1)
+    tt = np.linspace(0.2, 1.7, 1999)
+    velocity = 170.0 * np.stack([-np.sin(w * tt), np.cos(w * tt), 0 * tt], axis=1)
+    assert np.abs(geometry.Track(t, circle, np.array([0]))(tt, nu=1) - velocity).max() < 0.02
+
+
+@pytest.mark.parametrize("n", [1, 2, 3, 4, 5, 6, 7, 12])
+def test_kinks_of_short_tracks(n):
+    t = np.arange(n) / 120
+    x = np.where(t < 1.5 / 120, 0.0, 30.0 * (t - 1 / 120))  # moves from sample 1 on
+    found = list(geometry.kinks(t, np.stack([x, 0 * t, 0 * t], axis=1)))
+    assert found[:1] == ([1] if n >= 3 else [])
+    assert len(found) <= 1 or n in (5, 6)  # the last sample has only the kink itself to compare with
 
 
 def _heard_deg(lateral: np.ndarray, law=panning.sine_law) -> np.ndarray:

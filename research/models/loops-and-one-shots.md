@@ -29,6 +29,7 @@ The dry signal of a source: what it emits, in emission time, before any propagat
 | Question | Choice | Alternatives and why not |
 |---|---|---|
 | Seam law | Correlation-adaptive (Fink, Holters, Zölzer) | Equal power: +2.9 dB bump at the seam of correlated material (tonal loops, engine hums). Linear: −2.9 dB dip on uncorrelated material (noise, ambience). [E02](../experiments/E02-loop-crossfade.md). |
+| Resampling a seamless loop (`loop_crossfade` 0) | Circular, to a whole number of samples per period | As a sound with silence around it (until 0.1.3): the resampler's filter rings into the ends, and every seam ticks, 34 dB below a 5 kHz tone and 62 dB below one at 200 Hz. Found by [E22](../experiments/E22-source-motion.md), whose loops are whole periods of a tone. With a crossfade the ends are faded out and it does not matter. |
 | Correlation | One `ρ` per loop from the whole overlap, clipped to [0, 1] | Time-varying correlation: more accurate for loops whose head and tail drift apart, rarely needed. Negative correlation is clipped: it would demand gains above 1. |
 | Random phase | Seeded from the source id | Unseeded: renders not reproducible. Phase 0 for all: many copies of the same loop start in step and comb. |
 | Storage | Only what the dry timeline reads: the prefiltered cycle (loops) or sample (one-shots), in float32, and 1 ms block energies for the culling estimate | The sample, the cycle and its prefiltered copy in float64: 4× the memory per voice, 9 MB for an 11 s loop at the 2× emission rate ([E20](../experiments/E20-render-memory.md)); float32 rounds about 150 dB down. |
@@ -39,7 +40,8 @@ The dry signal of a source: what it emits, in emission time, before any propagat
 - [E02](../experiments/E02-loop-crossfade.md): seam level, min/max of 400-sample windows: tone
   −0.07/+0.04 dB, noise −0.74/+0.54 dB (the noise's own window variance), constant 0.00 dB.
 - `tests/test_signals.py`: seam without steps; level within 1 dB across the seam for tone, noise and
-  constant; exact repetition without crossfade; seeded phase; fades; one-shot placement.
+  constant; exact repetition without crossfade; a seamless loop at other rates and pitches has no
+  component besides its tone above −100 dB; seeded phase; fades; one-shot placement.
 
 ## References
 

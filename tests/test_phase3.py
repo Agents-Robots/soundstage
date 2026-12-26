@@ -187,7 +187,9 @@ def test_normalize_holds_when_the_gain_lets_quiet_blocks_through_the_gate():
     raised = x * mix.normalize_gain(x, RATE, -16)
     assert lufs(raised) == pytest.approx(-16, abs=0.01)
     assert lufs(raised * mix.normalize_gain(raised, RATE, -45)) == pytest.approx(-45, abs=0.01)
-    assert mix.normalize_gain(np.zeros((RATE, 2)), RATE, -16) == 1.0
+    assert mix.normalize_gain(np.zeros((RATE, 2)), RATE, -16) is None  # silence
+    assert mix.normalize_gain(x[: RATE // 4], RATE, -16) is None  # shorter than the meter's block
+    assert lufs(1e-4 * x * mix.normalize_gain(1e-4 * x, RATE, -16)) == pytest.approx(-16, abs=0.01)  # below its gate
 
 
 def test_report_lufs_and_true_peak_match_references(make_scene, sine, tmp_path):
@@ -227,6 +229,10 @@ def test_presets_command_lists_the_environments(capsys):
     assert main(["presets", "hangar"]) == 0
     out = capsys.readouterr().out
     assert "hangar" in out and "10.05" in out and "concerthall" not in out
+    assert main(["presets", "stone", "corridor"]) == 0
+    assert "stonecorridor" in capsys.readouterr().out
+    assert main(["presets", "hanger"]) == 1
+    assert "did you mean hangar" in capsys.readouterr().err
 
 
 def test_reverb_is_already_built_up_at_the_first_sample(make_scene, wav):

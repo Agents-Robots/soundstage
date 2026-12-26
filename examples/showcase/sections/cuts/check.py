@@ -58,13 +58,14 @@ def run(c: Check) -> None:
                  f"{f_got:.1f} Hz (before {before:.1f})", f"{f_ref:.1f} Hz ± 0.5 %", abs(f_got / f_ref - 1) <= 0.005)
         c.near(f"cut {j} to {name.upper()}: sine level in the 50 ms after, against {name.upper()} alone",
                power_db(got) - power_db(ref), 0.0, 0.5, "dB", 2)
-        # the crossfade: no sample step around the cut larger than the signal's own on either side
+        # the equal-power crossfade: no sample step around the cut larger than the two sides' own can add up to
         n = c.t("per_camera", t)
         d = np.abs(np.diff(x, axis=0))
-        around = d[n - int(0.002 * rate):n + int(0.012 * rate)].max()
-        sides = max(d[n - int(0.06 * rate):n - int(0.002 * rate)].max(), d[n + int(0.012 * rate):n + int(0.06 * rate)].max())
-        c.expect(f"cut {j}: largest sample step from 2 ms before to 12 ms after", f"{around:.2e} (sides {sides:.2e})",
-                 "at most 1.05 x the sides", around <= 1.05 * sides)
+        around = d[n - int(0.002 * rate):n + int(0.012 * rate)].max(axis=0)
+        sides = np.hypot(d[n - int(0.06 * rate):n - int(0.002 * rate)].max(axis=0),
+                         d[n + int(0.012 * rate):n + int(0.06 * rate)].max(axis=0))
+        c.expect(f"cut {j}: largest sample step from 2 ms before to 12 ms after, per ear, against the sides'",
+                 f"{(around / sides).max():.3f} x", "at most 1.05 x their power sum", np.all(around <= 1.05 * sides))
     # the whole pass: shot by shot, what that camera alone hears
     worst = 0.0
     for j, name in enumerate(SHOTS):

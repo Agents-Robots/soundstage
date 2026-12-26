@@ -32,7 +32,8 @@ No script is needed to hear a racer pass. In Blender:
    level; it falls by 6 dB for each doubling beyond. A speaker's Volume ends at 1, so a source that
    is too quiet gets a larger reference, not more volume.
 5. A Speaker plays its sound once. An engine runs on: Object Properties → Custom Properties → New,
-   type String, name `sfx_speaker`, value `{"mode": "loop", "group": "engines"}`.
+   name `sfx_loop`, value 1. A second one, type String, name `sfx_group`, value `engines`, gives the
+   engines a stem of their own.
 
 ![Blender's window: a racer in the viewport with a Speaker object at its engine, and the speaker's properties with the sound pod_roar_b.wav](../site/img/speaker.webp)
 
@@ -106,7 +107,7 @@ Three decisions behind the script:
   one of the objects, and the box around a hilly tile reaches over the flat ground beside it, which
   hid the racer in 136 of the shot's 288 frames. Where buildings do stand in the way, keep occlusion
   on and mark such objects `sfx_occluder = "mesh"`
-  ([usage](usage.md#2c-environment-occluders-and-reverb)).
+  ([usage](usage.md#4-environment-occluders-and-reverb)).
 
 ## Check it without listening
 

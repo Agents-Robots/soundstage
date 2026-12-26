@@ -31,7 +31,7 @@ those, per source, and shares the rest.
 by every voice of the same sample file (prefiltered once at twice the output rate), at the position
 `(e − origin) · pitch + phase` with the emission index `e = (t − τ_read) · 2 f_s` (Doppler, delay
 and pitch in one read), and a few multiply-adds into the buses with its gain and pan. Its geometry
-(retarded delay by fixed-point steps on the baked positions, linear between baked samples) is
+(retarded delay by Newton steps on the baked positions, linear between baked samples) is
 computed every 4 control points for the chunk only, and interpolated (Catmull-Rom for the delay, so
 the playback rate stays smooth).
 
@@ -102,7 +102,8 @@ chain's resampled one (ρ = 0).
   (the bake ranks per sample, the render per 4 s chunk); it is then among the quieter sources of
   its group.
 - **No playback-rate clamp**: a far voice moving near the speed of sound reads at whatever rate the
-  geometry gives.
+  geometry gives. Its retarded delay is solved by Newton steps like the full chain's (the fixed-point
+  steps used until 0.1.3 do not converge for fast sources, [E07](../experiments/E07-retarded-time.md)).
 - **Loop phase at pitch ≠ 1** differs from the full chain (another random phase). Sums of loops with
   nearly the same tone beat differently, so per 0.4 s block band levels differ from a full render by
   about as much as two full renders with different random phases do (E18).

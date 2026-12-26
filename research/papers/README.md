@@ -28,6 +28,9 @@ python3 research/papers/fetch.py        # stdlib only; skips files already prese
 | `ebu_r128` | EBU R 128, "Loudness normalisation and permitted maximum level of audio signals" | Loudness targets, −1 dBTP ([mixing and loudness](../models/mixing-and-loudness.md)) | EBU (free) |
 | `ebu_tech3341` | EBU Tech 3341, "Loudness Metering: 'EBU Mode' metering to supplement EBU R 128 loudness normalization" | Test signals for the loudness meter ([E14](../experiments/E14-loudness-and-limiter.md)); the 400 ms momentary window as culling's decision block ([culling](../models/culling.md)) | EBU (free) |
 | `ebu_tech3342` | EBU Tech 3342, "Loudness Range: A measure to supplement EBU R 128 loudness normalization" | Loudness-range algorithm and test signals ([mixing and loudness](../models/mixing-and-loudness.md)) | EBU (free) |
+| `forssen2023` | J. Forssén, "A technical note on modelling the effect of source motion on amplitude and Doppler shift using resampling", Chalmers University of Technology, 2023 | Amplitude of a moving simple source ([level of moving sources](../models/source-motion.md)) | Chalmers |
+| `varnier2025` | J. Varnier, "Doppler effect considered as a distortion of time, application to an engineering case", Comptes Rendus. Mécanique 353:863–877, 2025, doi:10.5802/crmeca.312 | Review of the level laws in use for moving sources ([level of moving sources](../models/source-motion.md)) | Centre Mersenne (CC BY 4.0) |
+| `stone1976` | J. R. Stone, "Flight effects on exhaust noise for turbojet and turbofan engines – comparison of experimental data with prediction", NASA TM X-73552, 1976 | Exponent of the level change ([level of moving sources](../models/source-motion.md)) | NASA NTRS |
 
 Without an open copy (cited by reference only):
 
@@ -37,6 +40,7 @@ Without an open copy (cited by reference only):
 | ISO 9613-2:1996, Table 2 | Reference values for the test of the ISO 9613-1 implementation |
 | T. I. Laakso, V. Välimäki, M. Karjalainen, U. K. Laine, "Splitting the Unit Delay – Tools for Fractional Delay Filter Design", IEEE Signal Processing Magazine 13(1):30–60, 1996, doi:10.1109/79.482137 | Background on fractional-delay filters ([fractional delay](../models/fractional-delay.md)) |
 | H. Lee, F. Rumsey, "Level and Time Panning of Phantom Images for Musical Sources", J. Audio Eng. Soc. 61(12), 2013 ([abstract](https://eprints.hud.ac.uk/19670)) | Why level panning stays primary on loudspeakers ([ITD](../models/itd.md)) |
+| P. M. Morse, K. U. Ingard, *Theoretical Acoustics*, McGraw-Hill, 1968 | Moving sources ([level of moving sources](../models/source-motion.md)) |
 | R. S. Woodworth, *Experimental Psychology*, Holt, 1938 | ITD formula ([ITD](../models/itd.md)) |
 | G. F. Kuhn, "Model for the interaural time differences in the azimuthal plane", J. Acoust. Soc. Am. 62(1):157–167, 1977 | Low-frequency ITD, why Woodworth is a high-frequency formula ([ITD](../models/itd.md)) |
 | N. Tsingos, J.-D. Gascuel, "Soundtracks for Computer Animation: Sound Rendering in Dynamic Environments with Occlusions", Graphics Interface 1997 (`tsingos1997` in `fetch.py`; the proceedings server answers 403 to scripted downloads) | Fresnel-ellipsoid visibility for occlusion ([occlusion](../models/occlusion.md)) |

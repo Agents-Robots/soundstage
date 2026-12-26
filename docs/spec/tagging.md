@@ -13,7 +13,7 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 
 | Key | Type | Default | Meaning |
 |---|---|---|---|
-| `sample` | str | required | Path to the sample. `//` prefix = relative to the .blend; a bare relative path resolves against the scene's `samples_root`. |
+| `sample` | str | required | Path to the sample, in [any format that Blender reads](cli.md#sound-files). `//` prefix = relative to the .blend; a bare relative path resolves against the scene's `samples_root`. |
 | `id` | str | `"<object name>:<index>"` | Stable source id: used in reports, solo/mute, and as random seed. Set it explicitly when object names are not stable. |
 | `mode` | `"loop"` \| `"once"` | `"loop"` | Loop the sample, or play it once. |
 | `frame` | float \| [float] \| null | null | Once: trigger frame, or a list of trigger frames (required). Loop: start frame; null = running since before the shot. Fractional frames allowed. |
@@ -35,7 +35,7 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `cone_inner_deg` | float | 360 | Full angle of the cone with full gain. |
 | `cone_outer_deg` | float | 360 | Full angle beyond which the gain is `cone_outer_gain_db`. |
 | `cone_outer_gain_db` | float | −12.0 | Gain outside the outer cone. |
-| `doppler` | float | 1.0 | Multiplies the scene's `doppler_factor` for this source. |
+| `doppler` | float | 1.0 | Multiplies the scene's `doppler_factor` for this source. 0 for a recording of a real pass, whose pitch and level change already. |
 | `air_absorption` | float | 1.0 | Multiplies the scene's `air_absorption`. |
 | `sync_to_picture` | bool | false | One-shots: remove the propagation delay at the trigger, so the onset lands on `frame`. Doppler during playback stays. |
 | `occlusion` | bool | true | Bake visibility for this source and apply occlusion ([model](../../research/models/occlusion.md)). |
@@ -59,6 +59,7 @@ A dict on the scene. Missing keys take the default. Command-line `--set key=valu
 | `sample_rate` | 48000 | Output sample rate. |
 | `speed_of_sound` | 343.0 m/s | Propagation speed. |
 | `doppler_factor` | 1.0 | 0 = no Doppler (constant delay), 1 = physical, >1 exaggerated. |
+| `doppler_level` | 1.0 | Level change that goes with the Doppler shift: louder ahead of a moving source, quieter behind it ([formula](signal-model.md#level-of-moving-sources)). 1 = physical, 0 = off. A source whose Doppler is reduced gets less of it. |
 | `air_absorption` | 1.0 | Scales the air absorption coefficient (ISO 9613-1); 0 = off. |
 | `air_temperature_c` | 20.0 | Air temperature for the absorption coefficient. |
 | `air_humidity_pct` | 50.0 | Relative humidity for the absorption coefficient. |
@@ -98,13 +99,14 @@ warns. Ranges and the full signal meaning: [signal-model.md](signal-model.md).
 ## Speaker objects
 
 With `read_speakers` (default), every unmuted Speaker object in the view layer is a source, so a
-scene can be set up by hand in Blender's UI without scripts. Each unmuted NLA sound strip is a
-trigger frame (Blender creates one when a sound is added to a speaker), so the speaker plays its
-sound once at each strip's start. The id is `"<object name>:speaker"`.
+scene can be set up by hand in Blender's UI without scripts ([tutorial](../tutorial.md)). Each
+unmuted NLA sound strip is a trigger frame (Blender creates one, at the current frame, when a
+speaker is added), so the speaker plays its sound once at each strip's start. The id is
+`"<object name>:speaker"`.
 
 | Speaker property | Tag key |
 |---|---|
-| sound (file; packed sounds are written to `<bake out>/sounds/`) | `sample` |
+| sound (file; packed sounds are written to `<bake out>/sounds/`, and [formats the engine cannot read](cli.md#sound-files) are converted there) | `sample` |
 | NLA sound strip starts | `frame` (`mode = "once"`) |
 | volume | `gain_db` = 20 log₁₀(volume) |
 | pitch | `pitch` |
@@ -114,11 +116,24 @@ sound once at each strip's start. The id is `"<object name>:speaker"`.
 | cone inner / outer angle, outer cone volume | `cone_inner_deg` / `cone_outer_deg`, `cone_outer_gain_db` |
 | mute | skipped |
 
-The speaker's −Z axis is its forward axis, as in Blender. Not used: `volume_min`, `volume_max` (a
-warning says so). Anything else (loop instead of once, group, reverb send, occlusion mode) goes in a
-custom property `sfx_speaker` on the speaker object: a dict of tag keys that overrides the mapping,
-or the same as JSON text (type String in Blender's custom property dialog), e.g.
-`{"mode": "loop", "group": "engines"}`. A loop starts at the first strip.
+The speaker's −Z axis is its forward axis, as in Blender.
+
+What a speaker has no field for is set with custom properties, on the speaker object or on its data
+(the object's count more). They also override the mapping above:
+
+| Custom property | Meaning |
+|---|---|
+| `sfx_loop` | true (or 1, the value of a new property in Blender): the sound repeats. With the first strip at or before the scene's first frame, or without a strip, it runs since before the shot; with a later strip it starts there, from the beginning of the file. |
+| `sfx_<key>` | Any [key of an object tag](#object-tag-objsfx): `sfx_group`, `sfx_reverb_send_db`, `sfx_occlusion_mode`, `sfx_frame` … Values may be text, as in `--set` (`null`, `false`, `[1, 31, 61]`); switches also take 0 and 1. |
+| `sfx_speaker` | Several keys at once, for scripts: a dict, or the same as JSON text, e.g. `{"mode": "loop", "group": "engines"}`. A single `sfx_<key>` counts more. |
+
+A property beginning with `sfx_` that is none of these fails the bake, with the closest name as a
+suggestion.
+
+Skipped with a warning: a speaker without a sound; one without a strip that is neither a loop nor
+has `sfx_frame`. Not used, with a warning: `volume_min` and `volume_max`, repeat and scale of a
+strip, and animation of volume and pitch (the value at the file's current frame applies throughout).
+A speaker that is hidden in renders is heard; muting leaves it out.
 
 ## Tags inside instances
 
@@ -148,8 +163,8 @@ below `occluder_min_size` drop out. Except:
   holograms). Glass and every other surface occlude;
 - text objects (a box over lettering closes the gaps between the letters);
 - objects that travel with the listener (their position relative to the camera stays within their
-  own size (at least 2 m) at the shot's first, middle and last frame while they move further than that): the
-  camera's vehicle, a cockpit;
+  own size (at least 2 m) at the shot's first, middle and last frame while they move further than
+  that): the camera's vehicle, a cockpit;
 - for one source, any box that contains the listener or that source (the emitter's own body, the
   camera's cabin, a box of a merged mesh that is too coarse to tell), and any box that lies beyond
   both (the ground under both, a wall behind both: it reflects instead).
@@ -196,13 +211,14 @@ tag.add_sound(scene_root, "station_ambience.wav", spatial=False, gain_db=-20, gr
 
 ## Validation at bake time
 
-- Unknown key, wrong type, value out of range → error naming object, entry index and key.
+- Unknown key, wrong type, value out of range → error naming object, entry index and key, and the
+  closest known key.
 - `mode="once"` without `frame` → error; a list of frames for a loop → error.
 - `distance_model="linear_clamped"` without `max_distance` → error; `max_distance` below
   `ref_distance` → error.
 - `end_frame` before `frame` → error.
 - Two sources with the same `id` → error.
-- Sample file missing or unreadable → error (bake checks existence; the engine decodes).
+- Sample file missing or unreadable → error.
 - `--skip-invalid` turns errors into warnings and drops the entry.
 
 Storage: lists of dicts are stored as ID property group arrays; checked in Blender 5.2 including

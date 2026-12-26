@@ -41,6 +41,7 @@ POINTS_PER_BAND = 4
 PATHS = 1 + len(BANDS_HZ) * POINTS_PER_BAND  # paths per source and sample: the direct path and the ring points
 RING_OFFSET_DEG, RING_STEP_DEG = 22.5, 15.0
 SPEED_OF_SOUND = 343.0
+RETARDED_STEPS = 4  # Newton steps for a source's retarded position
 BOX_FACES = np.array([[0, 1, 2], [0, 2, 3], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4],
                       [1, 2, 6], [1, 6, 5], [2, 3, 7], [2, 7, 6], [3, 0, 4], [3, 4, 7]])
 BOX_ORDER = [0, 4, 7, 3, 1, 5, 6, 2]  # Blender bound_box corners -> bottom quad, top quad
@@ -510,23 +511,37 @@ def fresnel_points(listener: np.ndarray, source: np.ndarray, scale: float, min_r
 
 
 def retarded_positions(times: np.ndarray, positions: np.ndarray, listener: np.ndarray,
-                       speed_of_sound: float) -> np.ndarray:
-    """Where the sources were when they emitted the sound the listener hears at ``times[-1]``.
+                       speed_of_sound: float) -> tuple[np.ndarray, np.ndarray]:
+    """Where the sources were when they emitted the sound the listener hears at ``times[-1]``, and their
+    velocities there.
 
-    Solves ``t_e = t - |x(t_e) - listener| / c`` by fixed-point iteration (converges for sources
-    slower than sound), with positions linear between the samples so far: ``times`` (K,),
+    Solves ``tau = |x(t - tau) - listener| / c`` by Newton steps (as the engine's far field; good for
+    any source slower than sound), with positions linear between the samples so far: ``times`` (K,),
     ``positions`` (K, S, 3) and ``listener`` (3,) in metres. Before the first sample: the first.
     """
     x = positions[-1]
     if len(times) < 2:
-        return x
+        return x, np.zeros_like(x)
     cols = np.arange(positions.shape[1])
-    for _ in range(6):
-        te = times[-1] - np.linalg.norm(x - listener, axis=1) / speed_of_sound
+    tau = np.linalg.norm(x - listener, axis=1) / speed_of_sound
+    for _ in range(RETARDED_STEPS):
+        te = times[-1] - tau
         i = np.clip(np.searchsorted(times, te), 1, len(times) - 1)
-        w = np.clip((te - times[i - 1]) / (times[i] - times[i - 1]), 0.0, 1.0)[:, None]
-        x = positions[i - 1, cols] * (1 - w) + positions[i, cols] * w
-    return x
+        dt = times[i] - times[i - 1]
+        w = (te - times[i - 1]) / dt
+        step = positions[i, cols] - positions[i - 1, cols]
+        rel = positions[i - 1, cols] + step * np.clip(w, 0.0, 1.0)[:, None] - listener
+        dist = np.maximum(np.linalg.norm(rel, axis=1), 1e-12)
+        speed = np.where((w >= 0.0) & (w <= 1.0), np.sum(rel * step, axis=1) / (dist * dt), 0.0)
+        tau = np.maximum(tau - (tau - dist / speed_of_sound) / np.maximum(1.0 + speed / speed_of_sound, 0.05), 0.0)
+    te = times[-1] - tau
+    i = np.clip(np.searchsorted(times, te), 1, len(times) - 1)
+    dt = times[i] - times[i - 1]
+    w = (te - times[i - 1]) / dt
+    moving = ((w >= 0.0) & (w <= 1.0)) / dt
+    w = np.clip(w, 0.0, 1.0)[:, None]
+    a, b = positions[i - 1, cols], positions[i, cols]
+    return a * (1 - w) + b * w, (b - a) * moving[:, None]
 
 
 def direct_visibility(occluders: Occluders, listener: np.ndarray, sources: np.ndarray,

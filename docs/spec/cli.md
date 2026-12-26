@@ -1,18 +1,113 @@
 # Spec: command-line interface and outputs
 
-One entry point, `soundstage`, with subcommands. Exit code 0 on success, 1 on errors (bad input,
-missing files), 2 on usage errors. Warnings go to stderr and into the report; they never change
-the exit code unless `--strict` is given.
+One entry point, `soundstage`, with subcommands; `python -m soundstage` is the same. Exit code 0 on
+success, 1 on errors (bad input, missing files), 2 on usage errors and without a command. Warnings
+and hints go to stderr and into the report ([below](#warnings-and-hints)); they never change the
+exit code, except that warnings do with `--strict`. `--version` prints the version,
+`<command> --help` a command's options.
 
-Blender is found as `--blender PATH`, else `$SOUNDSTAGE_BLENDER`, else `blender` on `PATH`. The
-`scan` and `bake` wrappers run
-`blender -b <file.blend> --factory-startup -y --python-exit-code 1 --python soundstage/blender/<script>.py -- ...`,
-print the script's own output lines (prefixed `[soundstage]` by the script) and, on failure, the
-tail of Blender's output. The scripts also work when run that way directly.
+`soundstage make` is the whole way from a .blend to a sound file. `scan`, `bake`, `inspect` and
+`render` are its steps, for control over each and for rendering again without Blender.
+
+`make`, `scan` and `bake` run Blender 4.5 LTS or newer, found as `--blender PATH`, else
+`$SOUNDSTAGE_BLENDER`, else `blender` on `PATH`, else in the usual places of the system (macOS:
+`Applications`; Windows: `Program Files\Blender Foundation`, the newest version; Linux: the snap).
+They start
+`blender -b <file.blend> --factory-startup -y --python-exit-code 1 --python soundstage/blender/<script>.py -- ...`
+and print what the script says about the scene; `--verbose` adds counts and timings of its steps.
+Blender's own output is shown when a run fails without a reason of the script's. The scripts also
+work when run that way directly: they mark their lines with `[soundstage]`, `[soundstage.detail]`
+and `[soundstage.progress]`.
 
 `--run SCRIPT.py` (repeatable) runs a script inside Blender before scanning or baking, in the same
 session; nothing is saved to the .blend. This is how tags are applied to an existing animation
-without modifying it, and how scenes built from scripts are rebuilt (NFR-1).
+without modifying it, and how scenes built from scripts are rebuilt (NFR-1). A script may end in
+`sys.exit()` or `sys.exit(0)`; any other exit stops the command with an error.
+
+## `soundstage make`
+
+```
+soundstage make <file.blend>
+    [-o <output>]            .wav, .flac, .mp3 or .ogg (default: the .blend's name with .wav, next to it)
+    [--loudness LUFS|off]    loudness of the result (default -16); off: the level as it comes from the scene
+    [--set KEY=VALUE ...]    scene settings, for example reverb=forest
+    [--frames A-B] [--scene NAME] [--run SCRIPT.py ...] [--skip-invalid] [--blender PATH] [--verbose]    as for bake
+    [--stems] [--pcm24] [--strict]                                                                       as for render
+    [--plot]                 also draw distance, level, side, delay and pitch over the shot
+```
+
+Bakes, renders and masters: `bake`, then `render --normalize -16 --limit -1 --report`. −16 LUFS lies
+between online video (about −14) and broadcast (−23). With `--loudness off` the mix keeps the
+scene's own level and only the limiter (−1 dBTP) works on it.
+
+The files in between stay in `<output>.soundstage/` beside the output (`shot.wav` →
+`shot.wav.soundstage/`): `scene.json`, `scene.npz`, `sounds/` (converted and packed sounds),
+`report.json` and, with `--plot`, `plot.png`. `soundstage render shot.wav.soundstage -o …` renders the
+shot again with other settings, without Blender; `preview` finds first frame and frame rate there.
+
+A scene without sounds is an error here, and the message says what to do. An output or stem that one
+of the scene's sounds is read from is refused, and so is the default output name if a file of that name
+exists that no earlier `make` wrote.
+
+## Warnings and hints
+
+A **warning** says that something is wrong or was ignored: a speaker without a sound, a setting that
+has no effect, a source that is never heard. A **hint** is advice on a result that is correct as it
+stands: sources far below the others, a quiet mix. Both are printed (`warning: …`, `hint: …`) and
+stand in the report. `--strict` makes warnings an error (exit 1), not hints.
+
+Warnings:
+
+- of the bake (kept in `scene.json`): speakers without a sound or a strip, and what of a speaker is
+  not read (animated volume or pitch, a strip's repeat and scale, volume limits); invalid sounds
+  dropped by `--skip-invalid`; more instances of a tagged object than `instance_limit`; padding
+  shorter than the way of the sound at the start of the shot;
+- of the settings: bake settings given to `render --set`; keys of [Phase 4](tagging.md) that are
+  ignored;
+- of the render: an empty `--solo`/`--mute` selection; a group named `reverb`, which shares the
+  reverb's stem; sound emitted before the baked range; playback rate clamped (near- or supersonic
+  motion); samples that are not finite numbers (replaced by silence) and a master peak above +20
+  dBFS, which point to a damaged file or a render that diverged;
+- `<source>: never audible (peak below -60 dBFS in every frame): <reason>`, after normalization. The
+  reason is what takes the most: the distance (with the closest one and `ref_distance`), a
+  `max_distance` that is never reached, the gain, a quiet or silent file, hidden all the time, or
+  outside the rendered frames. Not for sources that culling skipped entirely (they count in
+  `culling`), nor for sources of another part of the shot with `--frames`;
+- samples above full scale that the output's format cuts off (all but 32-bit float WAV).
+
+Hints:
+
+| Hint | When |
+|---|---|
+| a speaker plays its sound once and is silent for the rest of the shot | its only sound starts with the shot and ends more than 1 s before it |
+| a speaker is hidden in renders and heard all the same | – |
+| sound strips in the video sequencer are not in this mix | the scene has unmuted ones |
+| *n* of *m* sources will hardly be heard | their peak is more than 40 dB below the loudest source's |
+| the reverb is louder than the direct sound | by more than 10 dB (`--report`, `make`); names the `reverb_send_db` that makes them equal |
+| the mix is quiet | below −35 LUFS, or a peak below −50 dBFS where there is no loudness; not after normalization |
+| the mix peaks above 0 dBFS | in a 32-bit float WAV, which keeps it |
+| the loudness cannot be measured | `--normalize` on a mix under 0.4 s or next to silent (peak below −120 dBFS), which stays as it is |
+| the mix is not at the loudness asked for | the limiter holds it more than 0.5 LU below |
+| the limiter takes *n* dB off | more than 6 dB |
+
+## Sound files
+
+**Output.** The name decides the format:
+
+| Name | Format |
+|---|---|
+| `.wav` | 32-bit float; with `--pcm24` 24-bit with TPDF dither |
+| `.flac` | 24-bit with TPDF dither |
+| `.mp3` | 320 kb/s (at 32 kHz and above); the scene's `sample_rate` must be one that MP3 has (48000 at most) |
+| `.ogg` | Vorbis, about 370 kb/s for noise |
+
+Every format holds exactly as many samples as the shot is long, and starts with the first frame.
+Only the float WAV keeps samples above full scale. WAV, FLAC and MP3 files are byte-identical from
+run to run on the same machine; an OGG file has a random stream number (its sound is the same).
+
+**Input.** The engine reads WAV, FLAC, OGG, Opus, MP3, AIFF, AU, CAF, W64 and RF64. Anything else that Blender can read (M4A
+and other AAC, WMA, the sound of video files) is converted by the bake: a 32-bit float WAV in
+`<dir>/sounds/`, with the timing that `ffmpeg -i` gives.
 
 ## `soundstage scan`
 
@@ -27,7 +122,7 @@ soundstage scan <file.blend>
     [--limit N]              rows per printed table (default 25)
     [--run SCRIPT.py ...]
     [--scene NAME]           default: the file's active scene
-    [--blender PATH]
+    [--blender PATH] [--verbose]
 ```
 
 JSON content: `blend_file`, `scene`, `fps`, `frame_start`, `frame_end`, `duration_s`,
@@ -37,9 +132,9 @@ length, max speed), `counts`, `moving` (per object: `name`, `type`, `parent`, `c
 `side_at_closest` (front/behind, left/right), `path_length_m`, `max_speed_m_s`, `moving_frames`,
 `moves_with_camera`, `keyframes`), `static_near` (same fields without motion, nearest first),
 `scene_settings`, `tagged` (existing tags), `speakers` (Speaker objects: `name`, `sound`, `packed`,
-`strip_frames`, `muted`, `volume`, `overrides` from `sfx_speaker`), `instanced_tags` (tagged objects
-reached through instances, with the number of instances). Distances in metres; speeds are estimates
-from the sampled frames.
+`strip_frames`, `muted`, `volume`, `overrides` from their `sfx_` properties), `instanced_tags`
+(tagged objects reached through instances, with the number of instances). Distances in metres;
+speeds are estimates from the sampled frames.
 
 ## `soundstage bake`
 
@@ -51,17 +146,20 @@ soundstage bake <file.blend> --out <dir>
     [--substeps N]           default: scene setting (4)
     [--pad SECONDS]          default: scene setting (3.0)
     [--run SCRIPT.py ...]    tagging or generator scripts to run first
+    [--set KEY=VALUE ...]    scene settings for this bake; they win over the scene's own
     [--skip-invalid]         drop invalid tags with a warning instead of failing
-    [--blender PATH]
+    [--blender PATH] [--verbose]
     [--scene NAME]           default: the file's active scene
 ```
 
-Writes `<dir>/scene.json`, `<dir>/scene.npz` (and `<dir>/sounds/` for packed Speaker sounds).
-Prints a one-line summary per source. Invalid tags fail the bake with object, entry index and
-reason. The bake-time scene settings (`samples_root`, `substeps`, `pad_seconds`, `listener`,
-`read_speakers`, `occlusion_rate`, `occluder_min_size`, `instance_limit`) come from
-`scene["sfx_settings"]`, which a `--run` script can set; `--substeps` and `--pad` override two of
-them.
+Writes `<dir>/scene.json`, `<dir>/scene.npz` (and `<dir>/sounds/` for packed and converted sounds).
+Prints one line per source: what plays, and when (the first 20; all with `--verbose`). Invalid tags
+fail the bake with object, entry index and reason, and so does a scene without a camera. A scene
+without sounds gives an empty scene file and a warning. The bake-time scene settings
+(`samples_root`, `substeps`, `pad_seconds`, `listener`, `read_speakers`, `occlusion_rate`,
+`occluder_min_size`, `instance_limit`) come from `scene["sfx_settings"]`, which a `--run` script can
+set; `--set`, `--substeps` and `--pad` override them. All other settings given with `--set` go into
+the scene file, as the defaults of its renders.
 
 `--scene` (bake and scan) makes the named scene the context scene before the `--run` scripts run,
 so scripts that use `bpy.context.scene` see it too; the manifest records it as `scene`.
@@ -69,7 +167,7 @@ so scripts that use `bpy.context.scene` see it too; the manifest records it as `
 ## `soundstage inspect`
 
 ```
-soundstage inspect <scene.json> [--json]
+soundstage inspect <scene.json|dir> [--json]
 ```
 
 Table of sources: id, group, sample, mode, frames, distance min/max over the shot, maximum radial
@@ -83,16 +181,16 @@ renders nothing. `--json` for machine use.
 ## `soundstage render`
 
 ```
-soundstage render <scene.json>
-    [-o <mix.wav>]           default: mix.wav next to scene.json
+soundstage render <scene.json|dir>
+    [-o <output>]            .wav, .flac, .mp3 or .ogg (default: mix.wav next to scene.json)
     [--frames A-B]           sub-range within the scene's frames (output sample 0 = frame A)
     [--solo ID|GROUP ...]    render only these (globs allowed: "Ship:*", "group:engines")
     [--mute ID|GROUP ...]
     [--set KEY=VALUE ...]    override scene settings, e.g. --set master_gain_db=-6 (bake settings: warning)
-    [--pcm24]                24-bit PCM with TPDF dither instead of 32-bit float
+    [--pcm24]                24-bit PCM with TPDF dither instead of 32-bit float in a WAV
     [--report]               write <mix>.report.json
     [--strict]               warnings become errors (exit 1)
-    [--stems]                also write <mix>_stem_<group>.wav per group, and <mix>_stem_reverb.wav
+    [--stems]                also write <mix>_stem_<group> per group, and <mix>_stem_reverb, in the mix's format
     [--quality standard|high] fractional-delay interpolation (same as --set quality=...)
     [--normalize LUFS]       normalize the master to a target loudness (e.g. -23, -14)
     [--limit DBTP]           true-peak limiter on the master (e.g. -1)
@@ -111,9 +209,9 @@ soundstage render shot/scene.json -o out/shot.wav --normalize -23 --limit -1    
 soundstage render shot/scene.json -o out/preview.wav --set cull_db=-20             # faster, less exact
 ```
 
-The render prints a culling line (flyby example: `culling (-40 dB): 0 of 5 sources skipped entirely
-(0 before setup), 90 % of voice time rendered`); `--set cull_db=null` renders every source
-everywhere (reference).
+Where culling left something out, the render prints a line (flyby example:
+`culling (-40 dB): 0 of 5 sources skipped entirely (0 before setup), 90 % of voice time rendered`);
+`--set cull_db=null` renders every source everywhere (reference).
 
 The plot (`<mix>.plot.png`) shows, for up to the 12 loudest spatial sources on a frame axis over
 the rendered range: distance, level (gain × distance × cone × rear × occlusion with the pan law's
@@ -123,12 +221,13 @@ a render without listening. Without spatial sources no plot is written.
 ## `soundstage presets`
 
 ```
-soundstage presets [TEXT]    list the reverb presets whose names contain TEXT (default: all 113)
+soundstage presets [WORD ...]    list the reverb presets with all these words in name or description (default: all 113)
 ```
 
 Table of the EFX environments: name, decay time at mid frequencies, low and high decay times (s),
-and the preset's early-plus-late level (dB). Use a name as `--set reverb=<name>` or scene setting
-`reverb`.
+the preset's early-plus-late level (dB) and what it sounds like, in a few words. Use a name as
+`--set reverb=<name>` or scene setting `reverb`. A name that does not exist is answered with the
+closest ones.
 
 ## `soundstage preview`
 
@@ -136,8 +235,8 @@ and the preset's early-plus-late level (dB). Use a name as `--set reverb=<name>`
 soundstage preview <mix.wav>
     (--frames DIR|PREFIX | --video FILE)
     [-o <preview.mp4>]       default: <mix>_preview.mp4 next to the WAV
-    [--fps F]                default: from <mix>.report.json
-    [--start-frame N]        frame of the mix's first sample; default: from <mix>.report.json
+    [--fps F]                default: from the mix's report
+    [--start-frame N]        frame of the mix's first sample; default: from the mix's report
     [--video-start-frame N]  frame of the video's first frame; default: --start-frame
     [--width W]              output width, 0 keeps the size (default 1280)
     [--ffmpeg PATH]          default: $SOUNDSTAGE_FFMPEG, else ffmpeg on PATH
@@ -158,7 +257,8 @@ the deliverables are the WAVs.
   mix is trimmed (or delayed with silence) by a whole number of samples so that the sound of frame
   N plays with picture frame N, and padded with silence if the picture runs longer. The MP4 is as
   long as the picture (AAC rounds the audio up to a whole 1024-sample frame).
-- Without a report next to the mix, `--start-frame` and `--fps` are required.
+- The report is `<mix>.report.json` (`render --report`) or `report.json` in the folder that `make`
+  keeps beside the mix. Without one, `--start-frame` and `--fps` are required.
 - EXR frames are shown as ffmpeg decodes them (linear, not view-transformed); render PNG or JPG
   previews for a faithful picture.
 
@@ -178,8 +278,8 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
 
 ## Report (`<mix>.report.json`)
 
-Example from the flyby example rendered with `--report --set reverb=city` (three of its sources,
-two of its groups):
+`make` writes it as `<output>.soundstage/report.json`. Example from the flyby example rendered with
+`--report --set reverb=city` (three of its sources, two of its groups):
 
 ```json
 {
@@ -199,24 +299,25 @@ two of its groups):
     "reverb": "city"
   },
   "master": {
-    "peak_dbfs": -6.05,
-    "true_peak_dbtp": -6.05,
-    "lufs_integrated": -22.9,
-    "loudness_range_lu": 4.11
+    "peak_dbfs": -6.33,
+    "true_peak_dbtp": -6.33,
+    "lufs_integrated": -23.01,
+    "loudness_range_lu": 3.55
   },
+  "processing": {},
   "reverb": "city",
   "groups": {
     "engines": {
-      "peak_dbfs": -9.01,
-      "true_peak_dbtp": -9.0,
-      "lufs_integrated": -25.52,
-      "loudness_range_lu": 5.46
+      "peak_dbfs": -8.34,
+      "true_peak_dbtp": -8.3,
+      "lufs_integrated": -25.3,
+      "loudness_range_lu": 5.34
     },
     "reverb": {
-      "peak_dbfs": -24.18,
-      "true_peak_dbtp": -24.17,
-      "lufs_integrated": -36.78,
-      "loudness_range_lu": 0.75
+      "peak_dbfs": -26.5,
+      "true_peak_dbtp": -26.45,
+      "lufs_integrated": -41.48,
+      "loudness_range_lu": 3.27
     },
     "…": "one entry per group"
   },
@@ -245,7 +346,7 @@ two of its groups):
         180.0,
         225.0
       ],
-      "peak_dbfs": -7.77,
+      "peak_dbfs": -7.89,
       "audible_frames": 41,
       "culled_s": 4.0,
       "distance_m": [
@@ -259,6 +360,10 @@ two of its groups):
       "rate": [
         0.9995,
         1.0113
+      ],
+      "motion_db": [
+        -0.05,
+        0.15
       ],
       "visibility": [
         1.0,
@@ -276,7 +381,7 @@ two of its groups):
         1,
         240
       ],
-      "peak_dbfs": -11.14,
+      "peak_dbfs": -11.7,
       "audible_frames": 240,
       "culled_s": 0.0,
       "distance_m": [
@@ -291,6 +396,10 @@ two of its groups):
         0.9204,
         1.0942
       ],
+      "motion_db": [
+        -1.44,
+        1.55
+      ],
       "visibility": [
         1.0,
         1.0
@@ -300,6 +409,7 @@ two of its groups):
   ],
   "cuts": [],
   "warnings": [],
+  "hints": [],
   "culling": {
     "cull_db": -40.0,
     "sources": 5,
@@ -307,13 +417,13 @@ two of its groups):
     "skipped_entirely": 0,
     "rendered_share": 0.9
   },
+  "far_field": null,
   "timing_s": {
-    "load": 1.186,
-    "dsp": 0.175,
+    "load": 0.917,
+    "dsp": 0.181,
     "workers": 5,
-    "cull": 0.038
-  },
-  "processing": {}
+    "cull": 0.039
+  }
 }
 ```
 
@@ -324,27 +434,27 @@ Fields:
   null for silence or clips shorter than 0.4 s), loudness range (LU, EBU Tech 3342; null for clips
   shorter than 3 s).
 - `reverb`: the environment (preset name or file), null without reverb.
-- `processing`: `normalize_gain_db`, `limiter_max_reduction_db`, `limiter_active_s` when
-  `--normalize` / `--limit` were given.
+- `processing`: what `--normalize` and `--limit` (or `make`) did: `normalize_lufs` (the loudness
+  asked for) and `normalize_gain_db` (missing if the loudness could not be measured); `limiter_dbtp`
+  (the ceiling), `limiter_max_reduction_db` and `limiter_active_s`. Empty without them.
 - `culling` (null with `cull_db` null): the budget, the selected sources, those skipped before
   setup and those skipped for the whole render, and the share of voice time rendered (voices ×
   4 s chunks). In the example, the crate's one-shot is silent in the first chunk and skipped there.
+- `far_field` (null when no group has more than `detail_voices` voices): the limit, the sources and
+  voices that were rendered in the far field, their share of the source time and the most voices
+  rendered in full at a time.
 - Per source: `active_frames` [first, last] within the rendered range, `peak_dbfs` of its
-  contribution (with the master gain, before normalization and limiting), `audible_frames` (frames
-  whose peak is above −60 dBFS); spatial sources also
-  `distance_m` [min, max] (propagation distance), `delay_ms` [min, max] (propagation delay as read,
-  after the Doppler factor), `rate` [min, max] (playback rate: above 1 approaching, below 1
-  receding); with baked visibility `visibility` [min, max] (per frame, mean of the bands) and
-  `occluded_frames` (frames with visibility below 0.5); with culling `culled_s`, the seconds of the
-  rendered range in which the source was skipped. Sources skipped before setup have no distance,
-  delay, rate or visibility fields.
-- Warnings: the bake's warnings (from `scene.json`), then the render's: bake settings given with
-  `--set`, Phase 4 keys that are ignored, an empty `--solo`/`--mute` selection, a group named
-  `reverb` sharing the reverb stem, sources never audible (not listed for sources culling skipped
-  entirely; they count in `culling`), playback rate clamped (near- or supersonic motion), sound
-  emitted before the baked range (padding too short), non-finite output samples (replaced by
-  silence; a sample file with such values, or a render that diverged) and a master peak above
-  +20 dBFS.
+  contribution (with the master gain and the gain of the normalization, before the limiter),
+  `audible_frames` (frames whose peak is above −60 dBFS); spatial sources also `distance_m` [min,
+  max] (propagation distance), `delay_ms` [min, max] (propagation delay as read, after the Doppler
+  factor), `rate` [min, max] (playback rate: above 1 approaching, below 1 receding), `motion_db`
+  [min, max] ([level change](signal-model.md#level-of-moving-sources) from the source's own motion);
+  with baked visibility `visibility` [min, max] (per frame, mean of the bands) and `occluded_frames`
+  (frames with visibility below 0.5); with culling `culled_s`, the seconds of the rendered range in
+  which the source was skipped. Sources skipped before setup have no distance, delay, rate or
+  visibility fields.
+- `warnings` and `hints`: see [Warnings and hints](#warnings-and-hints). The hints of a bake are in
+  the report of `make` only.
 
 ## Exit criteria for agents
 

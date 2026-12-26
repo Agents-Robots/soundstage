@@ -3,8 +3,9 @@
 - Tags on objects in the view layer (``obj["sfx"]``, docs/spec/tagging.md).
 - Native Speaker objects (FR-8): sound file, volume, pitch, reference/maximum distance,
   attenuation, cone, mute; each unmuted NLA sound strip is a trigger frame. The scene's audio
-  distance model picks the distance law. An optional ``sfx_speaker`` custom property (a dict of tag
-  keys) overrides the mapping, e.g. ``{"mode": "loop", "group": "engines"}``.
+  distance model picks the distance law. Custom properties named after the tag keys override the
+  mapping (``sfx_group``, ``sfx_reverb_send_db``; ``sfx_loop`` for a loop), as does ``sfx_speaker``, a
+  dict of tag keys.
 - Tags inside instances (FR-9): collection instances and geometry-nodes instances found through the
   depsgraph at the scene's current frame, one source per instance; at most ``instance_limit`` per
   tagged object, keeping those that come closest to the camera. A geometry-nodes instance that is
@@ -24,7 +25,8 @@ import bpy
 import numpy as np
 from mathutils import Matrix
 
-from soundstage.blender import tag, util
+from soundstage import presets
+from soundstage.blender import schema, tag, util
 
 NO_ID = 2 ** 31 - 1  # unused persistent-id component
 
@@ -34,6 +36,9 @@ DISTANCE_MODELS = {
     "EXPONENT": "exponential_clamped", "EXPONENT_CLAMPED": "exponential_clamped",
     "NONE": "none",
 }
+LOOP_PROP = "sfx_loop"
+SPEAKER_PROPS = [LOOP_PROP, *(f"sfx_{key}" for key in schema.SOURCE_KEYS)]
+OTHER_PROPS = {"sfx_speaker", "sfx_occluder", "sfx_settings"}
 
 
 @dataclass
@@ -46,6 +51,7 @@ class Emitter:
     pid: tuple | None = None  # persistent id (geometry-nodes instances)
     fast: bool = True  # collection-instance empty: matrix by formula; otherwise from the depsgraph lookup
     entries: list = field(default_factory=list)  # (index, entry) of its tags
+    problems: list[str] = field(default_factory=list)  # found while reading it (a misspelt property)
     last: Matrix | None = None  # latest matrix from the lookup, held where the instance is missing
     missing: int = 0  # lookups that did not find the instance (it is not generated at that frame)
 
@@ -91,19 +97,68 @@ def tagged_objects(scene) -> list[Emitter]:
     return out
 
 
-def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str]]:
-    """Tag entry for a Speaker object (None if it plays nothing), and warnings."""
-    spk, warnings = obj.data, []
-    if spk.muted or spk.sound is None:
-        return None, warnings
-    frames = []
-    if obj.animation_data:
-        for track in obj.animation_data.nla_tracks:
-            if track.mute:
+def speaker_properties(obj) -> tuple[dict, list[str]]:
+    """Tag keys from the custom properties ``sfx_<key>`` of a Speaker object or its data (the object's
+    count more), and what is wrong with them. Values may be text, as Blender's dialog offers it."""
+    entry, problems = {}, []
+    for holder in (obj.data, obj):
+        for prop in holder.keys():
+            if not prop.startswith("sfx_") or prop in OTHER_PROPS:
                 continue
-            frames += [s.frame_start for s in track.strips if s.type == "SOUND" and not s.mute]
-    if not frames:
-        return None, [f"speaker {obj.name}: no unmuted NLA sound strip, skipped"]
+            value = tag._plain(holder[prop])
+            if prop not in SPEAKER_PROPS:
+                problems.append(f"unknown property {prop!r}{presets.did_you_mean(prop, SPEAKER_PROPS)}")
+                continue
+            key = "mode" if prop == LOOP_PROP else prop[len("sfx_"):]
+            kind = "bool" if prop == LOOP_PROP else schema.SOURCE_KEYS[key].kind
+            if kind == "bool" and value in (0, 1):  # an Integer property used as a switch
+                value = bool(value)
+            if prop == LOOP_PROP:
+                value = schema.switch(value) if isinstance(value, str) else value
+                if not isinstance(value, bool):
+                    problems.append(f"{prop}: expected true/false, got {holder[prop]!r}")
+                value = "loop" if value else "once"
+            elif isinstance(value, str):
+                try:
+                    value = schema.parse_value(key, value, schema.SOURCE_KEYS)
+                except ValueError as e:
+                    problems.append(f"sfx_{e}")
+                    continue
+            entry[key] = value
+    overrides = tag._plain(obj.get("sfx_speaker"))
+    if isinstance(overrides, str):  # a JSON string, as accepted for obj["sfx"]
+        try:
+            overrides = json.loads(overrides)
+        except ValueError:
+            pass
+    if isinstance(overrides, dict):
+        entry = {**overrides, **entry}
+    elif overrides is not None:
+        problems.append("sfx_speaker: expected a dict of tag keys, for example {\"mode\": \"loop\"}")
+    return entry, problems
+
+
+def strip_frames(obj) -> tuple[list[float], bool]:
+    """Start frames of a speaker's unmuted NLA sound strips, and whether a strip repeats or is stretched."""
+    strips = [s for track in (obj.animation_data.nla_tracks if obj.animation_data else ()) if not track.mute
+              for s in track.strips if s.type == "SOUND" and not s.mute]
+    return sorted(float(s.frame_start) for s in strips), any(s.repeat != 1.0 or abs(s.scale - 1.0) > 1e-3 for s in strips)
+
+
+def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], list[str]]:
+    """Tag entry for a Speaker object (None if it plays nothing), the problems of its custom properties,
+    and warnings."""
+    spk, warnings = obj.data, []
+    if spk.muted:
+        return None, [], warnings
+    if spk.sound is None:
+        return None, [], [f"speaker {obj.name} has no sound (choose one in its Object Data properties), skipped"]
+    overrides, problems = speaker_properties(obj)
+    frames, stretched = strip_frames(obj)
+    looped = overrides.get("mode") == "loop"
+    if not frames and not looped and "frame" not in overrides:
+        return None, problems, [f"speaker {obj.name}: no unmuted sound strip in the NLA editor says when it plays, "
+                                "skipped (custom property sfx_loop: plays all the time)"]
     sound = spk.sound
     if sound.packed_file is not None:
         sound_dir.mkdir(parents=True, exist_ok=True)
@@ -115,7 +170,7 @@ def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str]]:
     entry = {
         "sample": str(path),
         "mode": "once",
-        "frame": sorted(float(f) for f in frames),
+        "frame": frames or None,
         "gain_db": round(20 * math.log10(max(spk.volume, 1e-6)), 3),
         "pitch": float(spk.pitch),
         "ref_distance": max(float(spk.distance_reference), 1e-3),
@@ -131,21 +186,24 @@ def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str]]:
     elif model == "linear_clamped":
         entry["distance_model"] = "inverse_clamped"
         warnings.append(f"speaker {obj.name}: linear distance model without a maximum distance; inverse used")
+    if looped:  # Blender puts the strip of a new speaker at the current frame: at the start, it means "always"
+        later = frames and frames[0] > scene.frame_start
+        entry["frame"] = frames[0] if later else None
+        if later:
+            entry["loop_phase"] = 0.0
+        if isinstance(overrides.get("frame"), list) and overrides["frame"]:  # one-shot frames: it starts at the first
+            overrides["frame"] = overrides["frame"][0]
     if spk.volume_min > 0 or spk.volume_max < 1:
         warnings.append(f"speaker {obj.name}: volume_min/volume_max are not used")
-    overrides = tag._plain(obj.get("sfx_speaker"))
-    if isinstance(overrides, str):  # a JSON string, as accepted for obj["sfx"]
-        try:
-            overrides = json.loads(overrides)
-        except ValueError:
-            pass
-    if isinstance(overrides, dict):
-        entry.update(overrides)
-        if entry.get("mode") == "loop" and isinstance(entry.get("frame"), list):
-            entry["frame"] = entry["frame"][0]  # a loop starts at the first strip
-    elif overrides is not None:
-        warnings.append(f"speaker {obj.name}: sfx_speaker must be a dict of tag keys, ignored")
-    return entry, warnings
+    if stretched:
+        warnings.append(f"speaker {obj.name}: repeat and scale of its NLA strip are not used; the sound "
+                        + ("loops at its own speed" if looped else "plays once per strip, at its own speed "
+                           "(custom property sfx_loop: repeats it)"))
+    for prop in ("volume", "pitch"):
+        if util.animated(spk, prop):
+            warnings.append(f"speaker {obj.name}: its {prop} is animated, which the bake does not read; the value at frame "
+                            f"{scene.frame_current} ({getattr(spk, prop):.3g}) is used throughout")
+    return {**entry, **overrides}, problems, warnings
 
 
 def speakers(scene, sound_dir: Path) -> tuple[list[Emitter], list[str]]:
@@ -153,11 +211,11 @@ def speakers(scene, sound_dir: Path) -> tuple[list[Emitter], list[str]]:
     for obj in view_layer_objects(scene):
         if obj.type != "SPEAKER":
             continue
-        entry, w = speaker_entry(obj, scene, sound_dir)
+        entry, problems, w = speaker_entry(obj, scene, sound_dir)
         warnings += w
-        if entry is not None:
-            entry.setdefault("id", f"{obj.name}:speaker")
-            out.append(Emitter(obj.name, obj, entries=[(0, entry)]))
+        if entry is not None or problems:
+            entries = [] if entry is None else [(0, {"id": f"{obj.name}:speaker", **entry})]
+            out.append(Emitter(obj.name, obj, entries=entries, problems=problems))
     return out, warnings
 
 

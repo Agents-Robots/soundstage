@@ -8,7 +8,7 @@ its own from `main` (see [The website](#the-website)).
 
 | Where | What | How |
 |---|---|---|
-| [PyPI `soundstage`](https://pypi.org/project/soundstage/) | sdist and wheel of the package `soundstage` (engine, CLI, Blender side); no examples, samples or tests | `.github/workflows/publish.yaml`, started by pushing a tag `v<version>` |
+| [PyPI `soundstage`](https://pypi.org/project/soundstage/) | sdist and wheel of the package `soundstage` (engine, CLI, Blender side); the sdist also holds the test modules; no examples or samples | `.github/workflows/publish.yaml`, started by pushing a tag `v<version>` |
 | [GitHub releases](https://github.com/Agents-Robots/soundstage/releases) | a page per tag with release notes | by hand with `gh release create` |
 
 ## Who may do what

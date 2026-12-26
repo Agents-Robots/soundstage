@@ -125,6 +125,19 @@ def test_far_delay_and_side(make_scene, click, tiers):
     assert rms_db(out[:, 1]) > rms_db(out[:, 0]) + 3  # on the right
 
 
+@pytest.mark.parametrize("mach", [0.3, 0.7])
+@pytest.mark.parametrize("options", [{}, {"doppler": 0.5}, {"sync_to_picture": True}])
+def test_far_one_shot_of_a_fast_source_is_on_time(make_scene, click, tiers, mach, options):
+    tiers(lambda i, c: False)
+    frames = np.arange(1, 302, dtype=float)
+    y = 800.0 - mach * C * (frames - 1) / 30
+    pos = np.stack([np.full_like(y, 5.0), y, np.zeros_like(y)], axis=1)[:, None, :]
+    entry = {"sample": click, "mode": "once", "frame": 31, **options}
+    out = render.render(make_scene([entry], pos, frame_end=300, settings=PLAIN)).audio
+    travel = 0.0 if "sync_to_picture" in options else np.hypot(5.0, 800.0 - mach * C) / C
+    assert np.argmax(np.abs(out).sum(axis=1)) / RATE == pytest.approx(1.0 + travel, abs=1e-4)
+
+
 def test_tier_switches_are_smooth(make_scene, noise, tiers):
     # near in the second of three chunks: far -> near -> far at 4 s and 8 s
     tiers(lambda i, c: c == 1)

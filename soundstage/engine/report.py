@@ -1,8 +1,8 @@
 """Render report (``<mix>.report.json``).
 
 Metrics: sample peak, true peak (4x oversampling), integrated loudness (pyloudnorm, ITU-R BS.1770),
-loudness range (EBU Tech 3342), per group (stems) and per source, plus the render's warnings. The
-report is how agents verify renders without listening (NFR-6).
+loudness range (EBU Tech 3342), per group (stems) and per source, plus the render's warnings and
+hints (advice.py). The report is how agents verify renders without listening (NFR-6).
 
 Format: docs/spec/cli.md#report-mixreportjson.
 """
@@ -16,7 +16,7 @@ import numpy as np
 import pyloudnorm
 from pyloudnorm.iirfilter import IIRfilter
 
-from soundstage.engine import mix
+from soundstage.engine import advice, mix
 from soundstage.engine.filters import gain_to_db
 from soundstage.engine.render import RenderResult
 from soundstage.engine.scene import Scene
@@ -69,9 +69,12 @@ def metrics(audio: np.ndarray, rate: int) -> dict:
 
 
 def build_report(scene: Scene, result: RenderResult, output: Path, settings_overrides: dict,
-                 groups: bool = True) -> dict:
-    """The render report. ``groups=False`` leaves out the per-group metrics (true peak, loudness and
-    range of every group bus, about 1.5 s per group), for a render that writes stems but no report."""
+                 groups: bool = True, processing: dict | None = None, **advise) -> dict:
+    """The render report. ``processing``: what ``mix.finish`` did to the result. ``groups=False`` leaves
+    out the per-group metrics (true peak, loudness and range of every group bus, about 1.5 s per group),
+    for a render that writes stems but no report. ``advise``: for ``advice.hints``."""
+    master, processing = metrics(result.audio, result.rate), processing or {}
+    by_group = {g: metrics(a, result.rate) for g, a in result.stems.items()} if groups else {}
     return {
         "scene": str(scene.path.resolve()),
         "output": str(output.resolve()),
@@ -81,12 +84,14 @@ def build_report(scene: Scene, result: RenderResult, output: Path, settings_over
         "length_samples": len(result.audio),
         "settings": scene.settings,
         "overrides": settings_overrides,
-        "master": metrics(result.audio, result.rate),
+        "master": master,
+        "processing": processing,
         "reverb": result.reverb,
-        "groups": {g: metrics(a, result.rate) for g, a in result.stems.items()} if groups else {},
+        "groups": by_group,
         "sources": [{k: v for k, v in s.items() if not k.startswith("_")} for s in result.sources],
         "cuts": [float(c) for c in scene.cuts],
         "warnings": result.warnings,
+        "hints": advice.hints(scene, result, master, processing, output, by_group, **advise),
         "culling": result.culling,
         "far_field": result.lod,
         "timing_s": result.timing_s,

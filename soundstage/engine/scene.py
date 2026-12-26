@@ -102,16 +102,10 @@ class Scene:
 
 def parse_overrides(pairs: list[str]) -> dict:
     """``["key=value", ...]`` from the command line into typed settings."""
-    out = {}
-    for pair in pairs:
-        key, sep, value = pair.partition("=")
-        if not sep:
-            raise SceneError(f"--set expects key=value, got {pair!r}")
-        try:
-            out[key.strip()] = schema.parse_value(key.strip(), value.strip())
-        except ValueError as e:
-            raise SceneError(str(e)) from None
-    return out
+    try:
+        return schema.parse_settings(pairs)
+    except ValueError as e:
+        raise SceneError(str(e)) from None
 
 
 def check_arrays(arrays: dict[str, np.ndarray], manifest: dict, where: Path) -> None:
@@ -148,12 +142,21 @@ def check_arrays(arrays: dict[str, np.ndarray], manifest: dict, where: Path) -> 
 
 def load_scene(path: str | Path, overrides: dict | None = None) -> Scene:
     path = Path(path)
+    if path.suffix.lower() == ".blend":
+        raise SceneError(f"{path} is a Blender file, not a baked scene: 'soundstage make {path.name}' goes from it to "
+                         f"the sound in one step, 'soundstage bake {path.name} --out <folder>' writes the scene file")
+    if path.is_dir():
+        path = path / "scene.json"  # the folder a bake wrote
+    if not path.exists():
+        raise SceneError(f"{path} not found")
     try:
-        manifest = json.loads(path.read_text())
-    except (OSError, json.JSONDecodeError) as e:
-        raise SceneError(f"cannot read {path}: {e}") from None
-    if manifest.get("format") != FORMAT:
-        raise SceneError(f"{path}: not a {FORMAT} file")
+        manifest = json.loads(path.read_text(encoding="utf-8"))
+    except OSError as e:
+        raise SceneError(f"cannot read {path}: {e.strerror}") from None
+    except ValueError as e:  # not JSON, or not even text
+        raise SceneError(f"{path} is not a scene file (the scene.json that 'soundstage bake' writes): {e}") from None
+    if not isinstance(manifest, dict) or manifest.get("format") != FORMAT:
+        raise SceneError(f"{path} is not a scene file (the scene.json that 'soundstage bake' writes)")
     if manifest.get("version") not in READABLE_VERSIONS:
         raise SceneError(f"{path}: unsupported version {manifest.get('version')} "
                          f"(supported: {', '.join(map(str, READABLE_VERSIONS))})")

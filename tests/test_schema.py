@@ -57,3 +57,8 @@ def test_settings_defaults_and_parse_value():
 def test_unimplemented_reports_only_non_default_later_phase_keys():
     entry = schema.resolve_source({"sample": "a", "pitch_jitter": 0.1, "occlusion": False, "gain_db": -3})
     assert schema.unimplemented(entry, schema.SOURCE_KEYS) == ["pitch_jitter"]
+
+
+def test_an_empty_reverb_is_none():
+    assert schema.validate_settings({"reverb": ""}) == []
+    assert "reverb" in schema.validate_settings({"reverb": "no such place"})[0]

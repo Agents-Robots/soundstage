@@ -9,8 +9,9 @@
   so the gain is already down when the peak arrives) and recovers with an exponential release; a
   check pass tightens the gain if the result still overshoots. It returns a gain curve, applied to
   the master and to every stem, so stems keep summing to the master.
-- ``write_wav``: 32-bit float by default, or 24-bit PCM with TPDF dither (seeded, deterministic).
-  Sample 0 = the first frame of the rendered range.
+- ``write_sound``: the file format by the file name (``FORMATS``). WAV holds 32-bit float by default, or
+  24-bit PCM; FLAC 24 bits; both 24-bit forms have TPDF dither (seeded, deterministic). MP3 at 320 kb/s
+  and Ogg Vorbis for handing around. Sample 0 = the first frame of the rendered range.
 
 Off by default (final mixing happens in Resolve, FR-64). Model and choices:
 research/models/mixing-and-loudness.md; spec: docs/spec/signal-model.md#mixing-and-output.
@@ -33,22 +34,37 @@ OVERSAMPLE = 4  # true-peak meter (BS.1770-4)
 LIMITER_OVERSAMPLE = 8  # the limiter's own check: 4x meters may read up to 0.5 dB low near 20 kHz
 NORMALIZE_TOLERANCE_LU = 0.005
 NORMALIZE_PASSES = 10
+SILENT_PEAK = 1e-6
+"""A mix that never gets above this (-120 dBFS) is left as it is."""
+FIRST_PEAK = 0.1
 SFC_SET_ADD_PEAK_CHUNK = 0x1050  # libsndfile command (sndfile.h)
+FORMATS = {".wav": "WAV", ".flac": "FLAC", ".mp3": "MP3", ".ogg": "Ogg Vorbis"}
+"""Output formats by file suffix."""
+COMPRESSED = {  # soundfile: compression_level 0 is the best quality; MP3: 320 kb/s
+    ".mp3": {"subtype": "MPEG_LAYER_III", "compression_level": 0.0, "bitrate_mode": "CONSTANT"},
+    ".ogg": {"subtype": "VORBIS", "compression_level": 0.1},
+}
+MP3_RATES = (8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000)
 
 
-def normalize_gain(audio: np.ndarray, rate: int, target_lufs: float) -> float:
-    """Linear gain that brings the integrated loudness to ``target_lufs`` (1.0 for silence).
+def normalize_gain(audio: np.ndarray, rate: int, target_lufs: float) -> float | None:
+    """Linear gain that brings the integrated loudness to ``target_lufs``; None where there is no loudness
+    to measure (silence, or less than one block of the meter).
 
     The meter's absolute gate (-70 LUFS) does not move with the gain: raising a quiet mix brings blocks
     into the measurement that were left out before, and the result reads lower than the difference
     promised. So the loudness is measured again with the gain applied until it holds; every correction
-    has the sign of the first one, two to four passes are usual."""
+    has the sign of the first one, two to four passes are usual. A mix that lies below the gate as a
+    whole is raised to ``FIRST_PEAK`` first."""
     meter = pyloudnorm.Meter(rate)
-    gain = 1.0
+    peak = float(np.abs(audio).max()) if audio.size else 0.0
+    if len(audio) < meter.block_size * rate or peak < SILENT_PEAK:
+        return None
+    gain = 1.0 if np.isfinite(meter.integrated_loudness(audio)) else FIRST_PEAK / peak
     for _ in range(NORMALIZE_PASSES):
         lufs = meter.integrated_loudness(audio * gain)
         if not np.isfinite(lufs):
-            return 1.0
+            return None
         if abs(target_lufs - lufs) < NORMALIZE_TOLERANCE_LU:
             break
         gain *= float(10.0 ** ((target_lufs - lufs) / 20.0))
@@ -103,37 +119,75 @@ def finish(audio: np.ndarray, stems: dict[str, np.ndarray], rate: int, *, normal
     """Normalize and limit the master in place, applying the same gains to the stems."""
     info: dict = {}
     if normalize is not None:
+        info["normalize_lufs"] = normalize
         g = normalize_gain(audio, rate, normalize)
-        audio *= g
-        for s in stems.values():
-            s *= g
-        info["normalize_gain_db"] = round(20 * np.log10(g), 2)
+        if g is not None:
+            audio *= g
+            for s in stems.values():
+                s *= g
+            info["normalize_gain_db"] = round(20 * np.log10(g), 2)
     if limit is not None:
         curve = true_peak_limiter(audio, rate, limit)
         audio *= curve[:, None]
         for s in stems.values():
             s *= curve[:, None].astype(s.dtype)
+        info["limiter_dbtp"] = limit
         info["limiter_max_reduction_db"] = round(abs(float(20 * np.log10(curve.min()))), 2)
         info["limiter_active_s"] = round(float(np.sum(curve < 0.999) / rate), 3)
     return info
 
 
 def stem_path(output: Path, group: str) -> Path:
-    """``<mix>_stem_<group>.wav`` next to the mix; characters other than letters, digits, ``-``, ``_``
+    """``<mix>_stem_<group>`` next to the mix, in its format; characters other than letters, digits, ``-``, ``_``
     and ``.`` in the group name become ``_``."""
     name = re.sub(r"[^\w.-]", "_", group)
     return output.with_name(f"{output.stem}_stem_{name}{output.suffix}")
+
+
+def check_output(path: str | Path, rate: int) -> None:
+    """Raises ``ValueError`` if a mix at ``rate`` cannot be written to a file of this name."""
+    suffix = Path(path).suffix.lower()
+    if suffix not in FORMATS:
+        raise ValueError(f"{path}: the file name decides the format, and must end in {', '.join(FORMATS)}")
+    if suffix == ".mp3" and rate not in MP3_RATES:
+        raise ValueError(f"{path}: MP3 cannot hold the scene's sample rate of {rate} Hz; use .flac or .wav, or "
+                         f"--set sample_rate={MP3_RATES[-1]}")
+
+
+def holds_overshoots(path: str | Path, pcm24: bool = False) -> bool:
+    """Whether the file format keeps samples above full scale; the others cut them off."""
+    return Path(path).suffix.lower() == ".wav" and not pcm24
+
+
+def write_sound(path: str | Path, audio: np.ndarray, rate: int, *, pcm24: bool = False) -> Path:
+    """Write a mix in the format its file name says. ``pcm24`` concerns WAV only."""
+    path = Path(path)
+    suffix = path.suffix.lower()
+    if suffix == ".wav":
+        return write_wav(path, audio, rate, pcm24=pcm24)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if suffix == ".flac":
+        sf.write(path, _dithered24(audio), rate, subtype="PCM_24")
+        return path
+    x = np.clip(audio, -1.0, 1.0)
+    with sf.SoundFile(path, "w", rate, x.shape[1] if x.ndim == 2 else 1, **COMPRESSED[suffix]) as f:
+        for i in range(0, len(x), rate // 2):  # libsndfile's Vorbis encoder crashes on long writes
+            f.write(x[i: i + rate // 2])
+    return path
+
+
+def _dithered24(audio: np.ndarray) -> np.ndarray:
+    lsb = 2.0 ** -23
+    rng = np.random.default_rng(0)
+    dither = (rng.random(audio.shape) - rng.random(audio.shape)) * lsb
+    return np.clip(audio + dither, -1.0, 1.0 - lsb)
 
 
 def write_wav(path: str | Path, audio: np.ndarray, rate: int, *, pcm24: bool = False) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     if pcm24:
-        lsb = 2.0 ** -23
-        rng = np.random.default_rng(0)
-        dither = (rng.random(audio.shape) - rng.random(audio.shape)) * lsb
-        data = np.clip(audio + dither, -1.0, 1.0 - lsb)
-        sf.write(path, data, rate, subtype="PCM_24")
+        sf.write(path, _dithered24(audio), rate, subtype="PCM_24")
     else:
         with sf.SoundFile(path, "w", rate, audio.shape[1] if audio.ndim == 2 else 1, subtype="FLOAT") as f:
             # no PEAK chunk: libsndfile stamps it with the time of writing, so files would differ (NFR-2)

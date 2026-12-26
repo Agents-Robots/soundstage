@@ -11,8 +11,11 @@ Meaning of each key: docs/spec/tagging.md and docs/spec/signal-model.md.
 
 from __future__ import annotations
 
+import json
 import math
 from dataclasses import dataclass
+
+from soundstage import presets
 
 REQUIRED = object()
 """Default marker for keys that must be given."""
@@ -81,6 +84,7 @@ SCENE_SETTINGS: dict[str, Field] = {
     "sample_rate": Field("int", 48000, min=8000, max=384000),
     "speed_of_sound": Field("float", 343.0, min=1.0, phase=2),
     "doppler_factor": Field("float", 1.0, min=0.0, phase=2),
+    "doppler_level": Field("float", 1.0, min=0.0, max=2.0, phase=4),  # level change of moving sources; 0: none
     "air_absorption": Field("float", 1.0, min=0.0, phase=2),
     "air_temperature_c": Field("float", 20.0, min=-50.0, max=60.0, phase=2),
     "air_humidity_pct": Field("float", 50.0, min=0.0, max=100.0, phase=2),
@@ -118,7 +122,7 @@ SCENE_SETTINGS: dict[str, Field] = {
 IMPLEMENTED_PHASE = 3
 """Keys with a higher phase are validated and stored, but the engine ignores them (with a warning)."""
 
-IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "detail_voices"})
+IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "detail_voices", "doppler_level"})
 """Phase 4 keys that are implemented (Phase 4 items are picked by need, in any order)."""
 
 BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_speakers", "occlusion_rate",
@@ -166,7 +170,7 @@ def _check(key: str, field: Field, value: object) -> str | None:
 
 
 def _validate(entry: dict, fields: dict[str, Field]) -> list[str]:
-    errors = [f"unknown key {k!r}" for k in entry if k not in fields]
+    errors = [f"unknown key {k!r}{presets.did_you_mean(k, fields)}" for k in entry if k not in fields]
     for key, field in fields.items():
         if key in entry:
             msg = _check(key, field, entry[key])
@@ -216,7 +220,14 @@ def resolve_source(entry: dict, default_id: str | None = None) -> dict:
 
 def validate_settings(settings: dict) -> list[str]:
     """Error messages for scene settings, empty if valid."""
-    return _validate(settings, SCENE_SETTINGS)
+    errors = _validate(settings, SCENE_SETTINGS)
+    reverb = settings.get("reverb")
+    if isinstance(reverb, str) and reverb and not presets.is_file(reverb):  # "": none, as null
+        try:
+            presets.preset(reverb)
+        except ValueError as e:
+            errors.append(f"reverb: {e}")
+    return errors
 
 
 def resolve_settings(settings: dict) -> dict:
@@ -235,19 +246,42 @@ def unimplemented(entry: dict, fields: dict[str, Field]) -> list[str]:
     ]
 
 
+def parse_settings(pairs: list[str]) -> dict:
+    """``["key=value", ...]`` from the command line into typed scene settings (not validated yet)."""
+    out = {}
+    for pair in pairs:
+        key, sep, value = pair.partition("=")
+        if not sep:
+            raise ValueError(f"--set expects KEY=VALUE, got {pair!r}")
+        out[key.strip()] = parse_value(key.strip(), value.strip())
+    return out
+
+
+def switch(text: str) -> bool | None:
+    """True or false given as text; None if it is neither."""
+    return {"true": True, "1": True, "yes": True, "false": False, "0": False, "no": False}.get(text.lower())
+
+
 def parse_value(key: str, text: str, fields: dict[str, Field] = SCENE_SETTINGS) -> object:
-    """Parse a command-line ``key=value`` value into the key's kind."""
+    """Parse a value given as text (``--set key=value``, a String property) into the key's kind."""
     if key not in fields:
-        raise ValueError(f"unknown setting {key!r}")
+        raise ValueError(f"unknown setting {key!r}{presets.did_you_mean(key, fields)}")
     field = fields[key]
     if text.lower() in ("null", "none") and field.nullable:
         return None
-    if field.kind == "float":
-        return float(text)
-    if field.kind == "int":
-        return int(text)
+    if field.kind in ("float", "int"):
+        try:
+            return float(text) if field.kind == "float" else int(text)
+        except ValueError:
+            what = "a number" if field.kind == "float" else "a whole number"
+            raise ValueError(f"{key}: expected {what}, got {text!r}") from None
     if field.kind == "bool":
-        if text.lower() not in ("true", "false", "1", "0", "yes", "no"):
+        if switch(text) is None:
             raise ValueError(f"{key}: expected true/false, got {text!r}")
-        return text.lower() in ("true", "1", "yes")
+        return switch(text)
+    if field.kind in ("frames", "vec3", "str_list", "phase"):
+        try:
+            return json.loads(text)
+        except ValueError:
+            return text  # "random"; anything else fails the validation
     return text

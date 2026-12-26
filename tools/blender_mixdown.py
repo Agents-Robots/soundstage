@@ -232,12 +232,14 @@ def render_audio(scene, seq, video: Path, out: Path, frame_start: int, frame_end
     nothing because the sequencer output replaces the 3D render.
     """
     black = seq.strips.new_effect("baseline_black", "COLOR", max((s.channel for s in seq.strips), default=0) + 1,
-                                  frame_start=frame_start, length=frame_end - frame_start + 1)
+                                  frame_start=frame_start, **({"length": frame_end - frame_start + 1}
+                                                              if bpy.app.version >= (5, 0) else {"frame_end": frame_end + 1}))
     black.color = (0.0, 0.0, 0.0)
     r = scene.render
     r.use_sequencer = True
     r.resolution_x, r.resolution_y, r.resolution_percentage = 16, 16, 100
-    r.image_settings.media_type = "VIDEO"
+    if hasattr(r.image_settings, "media_type"):  # Blender 5.0
+        r.image_settings.media_type = "VIDEO"
     r.image_settings.file_format = "FFMPEG"
     r.ffmpeg.format, r.ffmpeg.codec = "MKV", "H264"
     r.ffmpeg.audio_codec, r.ffmpeg.audio_channels, r.ffmpeg.audio_mixrate = "FLAC", "STEREO", rate

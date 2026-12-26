@@ -209,7 +209,7 @@ def run_bake(case: dict, rep: int) -> dict:
         shutil.rmtree(out)
     env = {**os.environ, "E15_SOURCES": str(case["n"]), "E15_KIND": cfg["kind"], "E15_BUILDINGS": str(cfg["buildings"]),
            "E15_SECONDS": str(cfg["seconds"]), "E15_SETTINGS": json.dumps(cfg["settings"])}
-    r = timed(soundstage_cmd() + ["bake", str(EMPTY), "--run", str(SCENE_SCRIPT), "--out", str(out)], env=env)
+    r = timed(soundstage_cmd() + ["bake", "--verbose", str(EMPTY), "--run", str(SCENE_SCRIPT), "--out", str(out)], env=env)
     built_at = vis_s = None
     occluders = None
     for line in r["output"].splitlines():

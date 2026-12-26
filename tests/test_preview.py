@@ -1,6 +1,7 @@
 """Preview mux: picture and mix aligned by frame number (needs ffmpeg)."""
 
 import json
+import os
 import shutil
 import subprocess
 from fractions import Fraction
@@ -118,6 +119,25 @@ def test_timing_needs_a_report_or_explicit_values(tmp_path):
     with pytest.raises(pv.PreviewError, match="--start-frame"):
         pv.mix_timing(wav, None, None)
     assert pv.mix_timing(wav, 7, 29.97002997) == (7, Fraction(30000, 1001))
+
+
+def test_timing_of_a_mix_from_make(tmp_path):
+    """``soundstage make`` keeps its report in a folder beside the mix."""
+    wav = mix(tmp_path / "shot.wav", 24, 101, 24, [], report=False)
+    folder = tmp_path / "shot.wav.soundstage"
+    folder.mkdir()
+    (folder / "report.json").write_text(json.dumps({"frames": [101, 124], "fps": 24.0}))
+    assert pv.mix_timing(wav, None, None) == (101, Fraction(24))
+    # shot.report.json may belong to shot.mp3, or be older
+    beside = tmp_path / "shot.report.json"
+    beside.write_text(json.dumps({"frames": [120, 124], "fps": 24.0, "output": str(tmp_path / "shot.mp3")}))
+    (folder / "report.json").write_text(json.dumps({"frames": [101, 124], "fps": 24.0, "output": str(wav)}))
+    assert pv.mix_timing(wav, None, None) == (101, Fraction(24))
+    beside.write_text(json.dumps({"frames": [110, 124], "fps": 24.0, "output": str(wav)}))
+    for newer, first in ((beside, 110), (folder / "report.json", 101)):
+        for report in (beside, folder / "report.json"):
+            os.utime(report, (2000, 2000) if report == newer else (1000, 1000))
+        assert pv.mix_timing(wav, None, None) == (first, Fraction(24))
 
 
 def test_cli_default_output_name(tmp_path):

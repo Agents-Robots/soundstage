@@ -24,3 +24,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0012](0012-speakers-and-instanced-tags-as-sources.md) | Speaker objects and tags inside instances are sources | Accepted |
 | [0013](0013-two-render-tiers.md) | Two render tiers: the full chain for the loudest sources, a far field for the rest | Accepted |
 | [0014](0014-reverb-send-falls-with-distance.md) | The reverb send falls with distance: the revised theory, then spreading | Accepted |
+| [0015](0015-level-of-moving-sources.md) | The level of a moving source: the field of a moving monopole, on by default | Accepted |

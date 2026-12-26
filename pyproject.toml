@@ -10,7 +10,7 @@ readme = "README.md"
 license = "GPL-3.0-or-later"
 license-files = ["LICENSE"]
 authors = [{ name = "Christian Gloor" }]
-requires-python = ">=3.12"
+requires-python = ">=3.11"
 keywords = ["blender", "spatial-audio", "doppler", "sound-design", "animation", "offline-rendering"]
 classifiers = [
     "Development Status :: 4 - Beta",
@@ -19,6 +19,7 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
     "Topic :: Multimedia :: Sound/Audio :: Sound Synthesis",
@@ -27,7 +28,7 @@ classifiers = [
 dependencies = [
     "numpy>=2.0",
     "scipy>=1.13",
-    "soundfile>=0.12",
+    "soundfile>=0.13",
     "soxr>=0.4",
     "numba>=0.60",
     "pyloudnorm>=0.1.1",
@@ -61,7 +62,7 @@ markers = [
 
 [tool.ruff]
 line-length = 120
-target-version = "py312"
+target-version = "py311"
 extend-exclude = ["research/papers/pdf"]
 
 [tool.ruff.lint]

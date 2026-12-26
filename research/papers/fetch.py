@@ -38,6 +38,10 @@ PAPERS = {
     "ebu_tech3341": "https://tech.ebu.ch/docs/tech/tech3341.pdf",
     "ebu_tech3342": "https://tech.ebu.ch/docs/tech/tech3342.pdf",
     "giannoulis2012": "https://www.eecs.qmul.ac.uk/~josh/documents/2012/GiannoulisMassbergReiss-dynamicrangecompression-JAES2012.pdf",
+    # Phase 4
+    "forssen2023": "https://research.chalmers.se/publication/538457/file/538457_Fulltext.pdf",
+    "varnier2025": "https://comptes-rendus.academie-sciences.fr/mecanique/item/10.5802/crmeca.312.pdf",
+    "stone1976": "https://ntrs.nasa.gov/api/citations/19770010119/downloads/19770010119.pdf",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

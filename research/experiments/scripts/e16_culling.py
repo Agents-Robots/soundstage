@@ -116,7 +116,7 @@ def run_bake(case: dict) -> dict:
     settings = {"cull_db": None} if case["bake"] == "off" else {}
     env = {**os.environ, "E15_SOURCES": str(case["n"]), "E15_SPREAD": str(SPREAD_M),
            "E15_SETTINGS": json.dumps(settings)}
-    r = timed(soundstage_cmd() + ["bake", str(EMPTY), "--run", str(SCENE_SCRIPT), "--out", str(out)], env=env)
+    r = timed(soundstage_cmd() + ["bake", "--verbose", str(EMPTY), "--run", str(SCENE_SCRIPT), "--out", str(out)], env=env)
     for line in r["output"].splitlines():
         if "e15 built_at" in line:
             r["bake_s"] = round(r["end"] - float(line.split()[-1]), 2)

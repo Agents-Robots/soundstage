@@ -56,13 +56,17 @@ class Geometry:
         return next(s for s in self.man["sources"] if s["id"] == source_id)
 
     def direct_gain_db(self, source_id: str, receive_frame: float) -> float:
-        """Distance law (inverse, clamped at ref_distance) and cone gain at the emission time
-        (docs/spec/signal-model.md): the expected level of the direct sound before panning."""
+        """Distance law (inverse, clamped at ref_distance), level change by the source's motion and cone gain at
+        the emission time (docs/spec/signal-model.md): the expected level of the direct sound before panning."""
         e = self.entry(source_id)
         ef = self.emission(source_id, receive_frame)
         to_listener = self.listener(receive_frame) - self.source(source_id, ef)
         d = float(np.linalg.norm(to_listener))
         g = min(1.0, e["ref_distance"] / d)
+        velocity = (self.source(source_id, ef + 0.25) - self.source(source_id, ef - 0.25)) * 2 * story.FPS
+        settings = self.man["settings"]
+        strength = settings.get("doppler_level", 1.0) * min(settings["doppler_factor"] * e["doppler"], 1.0)
+        g *= (1.0 - min(float(np.dot(velocity, to_listener)) / d / C, 0.75)) ** (-2.0 * strength)
         fwd = self.forward(source_id, ef)
         beta = np.degrees(np.arccos(np.clip(np.dot(fwd, to_listener) / (np.linalg.norm(fwd) * d), -1, 1)))
         inner, outer, g_out = e["cone_inner_deg"] / 2, e["cone_outer_deg"] / 2, 10 ** (e["cone_outer_gain_db"] / 20)

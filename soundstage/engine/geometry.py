@@ -1,12 +1,11 @@
 """Trajectories and listener-relative geometry at control rate.
 
 - Tracks: baked positions as cubic splines (scipy ``CubicSpline``, not-a-knot: exact for constant
-  velocity and acceleration) per piece, and separately on each side of a kink (an acceleration above
-  ``KINK_ACCELERATION`` between two samples, e.g. where keyframed motion starts or stops), so the
-  velocity steps there instead of ringing; pieces are split at
-  cuts and at teleports (speed between two baked samples above ``teleport_speed``). The listener
-  rotation uses ``RotationSpline`` per segment. A spline is only evaluated inside its own piece and
-  held at the piece's ends.
+  velocity and acceleration) per piece, and separately on each side of a kink (``kinks``: a spike in
+  the acceleration, e.g. where keyframed motion starts or stops), so the velocity steps there instead
+  of ringing; pieces are split at cuts and at teleports (speed between two baked samples above
+  ``teleport_speed``). The listener rotation uses ``RotationSpline`` per segment. A spline is only
+  evaluated inside its own piece and held at the piece's ends.
 - Retarded delay: ``tau = |s(t - tau) - p(t)| / c``, two fixed-point steps then Newton steps
   (``f'(tau) = 1 + u.v / c``), with the source piece chosen by emission time. Points that do not
   converge (the gap after a source teleports away, supersonic ambiguity) are marked inaudible.
@@ -36,20 +35,47 @@ R_MIN = 0.25
 FIXED_POINT_STEPS = 2
 NEWTON_STEPS = 8
 RETARDED_TOLERANCE_S = 1e-9
+TRAVEL_STEPS = 60
+"""Steps for the reception time of an emission; each shrinks the error by the listener's Mach number."""
+MACH_POINTS = 11
+"""Control points (about 10 ms) the Mach number is averaged over, so that a sudden stop does not click."""
 TELEPORT_FACTOR = 3.0
 """Default teleport speed as a multiple of the speed of sound."""
 
 KINK_ACCELERATION = 200.0
-"""m/s^2 (about 20 g): a larger velocity change between two baked samples is a kink, not smooth motion."""
+"""m/s^2 (about 20 g): a smaller spike in the acceleration is left to the spline (its ringing is inaudible)."""
 
 
 def kinks(times: np.ndarray, positions: np.ndarray) -> np.ndarray:
-    """Sample indices where the velocity jumps (keyframed motion starting, stopping, turning sharply)."""
+    """Sample indices where the velocity jumps (keyframed motion starting, stopping, turning sharply).
+
+    There the acceleration between the samples stands out from the accelerations two samples before and
+    after: from their mean, by more than the two differ. However fast it is, smooth motion does not do
+    that at neighbouring samples; a kink between two samples spreads over both, hence two samples away.
+    """
     if len(times) < 3:
         return np.zeros(0, dtype=np.int64)
     v = np.diff(positions, axis=0) / np.diff(times)[:, None]
-    accel = np.linalg.norm(np.diff(v, axis=0), axis=1) / (0.5 * (times[2:] - times[:-2]))
-    return np.nonzero(accel > KINK_ACCELERATION)[0] + 1
+    accel = np.diff(v, axis=0) / (0.5 * (times[2:] - times[:-2]))[:, None]
+    n = len(accel)
+    i = np.arange(n)
+    before, after = np.where(i >= 2, i - 2, i + 2), np.where(i + 2 < n, i + 2, i - 2)  # at the ends: twice the same
+    known = np.vstack([accel, np.zeros((3, accel.shape[1]))])  # zero where there is neither (indices n, n + 1, -2, -1)
+    before, after = known[before], known[after]
+    spike = np.linalg.norm(accel - 0.5 * (before + after), axis=1)
+    return np.nonzero((spike > KINK_ACCELERATION) & (spike > np.linalg.norm(after - before, axis=1)))[0] + 1
+
+
+def averaged(x: np.ndarray, jumps: np.ndarray) -> np.ndarray:
+    """Columns of x (n, k) averaged over ``MACH_POINTS`` neighbours (Hann weights), not across jumps."""
+    w, h = np.hanning(MACH_POINTS + 2)[1:-1], MACH_POINTS // 2
+    out = np.empty_like(x)
+    edges = [0, *(int(j) for j in jumps), len(x)]
+    for a, b in zip(edges[:-1], edges[1:]):
+        n = np.convolve(np.ones(b - a), w)[h:h + b - a]
+        for c in range(x.shape[1]):
+            out[a:b, c] = np.convolve(x[a:b, c], w)[h:h + b - a] / n
+    return out
 
 
 def camera_space(listener_matrix: np.ndarray, src_pos: np.ndarray) -> np.ndarray:
@@ -207,6 +233,7 @@ class Path:
     lateral: np.ndarray
     rear: np.ndarray
     cos_emit: np.ndarray  # cosine of the angle between emitter forward and the direction to the listener
+    mach: np.ndarray  # (n, 2) Mach number of the source's motion at emission: towards the listener, and its speed
     segment: np.ndarray  # listener segment
     piece: np.ndarray  # source piece (by emission time)
     audible: np.ndarray  # False where the retarded time has no solution (after a teleport away)
@@ -289,15 +316,17 @@ class SceneGeometry:
             s = self.scene.settings
             d["lateral"] = panning.screen_lateral(q, *self.frame, s["screen_edge_deg"],
                                                   panning.PAN_LAWS[s["pan_law"]], R_MIN)
-        _, fwd = self.tracks(track)
+        pos, fwd = self.tracks(track)
+        to_listener = -rel / np.maximum(np.linalg.norm(rel, axis=1, keepdims=True), 1e-12)
+        v = pos(self.t - tau, piece, nu=1) / self.c
         if fwd is not None:
             f = fwd(self.t - tau, piece)
             f = f / np.maximum(np.linalg.norm(f, axis=1, keepdims=True), 1e-12)
-            to_listener = -rel / np.maximum(np.linalg.norm(rel, axis=1, keepdims=True), 1e-12)
             cos_emit = np.einsum("ni,ni->n", f, to_listener)
         else:
             cos_emit = np.ones(len(tau))
         changed = (np.diff(self.segment) != 0) | (np.diff(piece) != 0) | (np.diff(ok.astype(np.int8)) != 0)
+        jumps = np.nonzero(changed)[0] + 1
         return Path(
             grid=self.grid,
             tau=tau,
@@ -306,11 +335,12 @@ class SceneGeometry:
             lateral=d["lateral"],
             rear=d["rear"],
             cos_emit=cos_emit,
+            mach=averaged(np.stack([np.einsum("ni,ni->n", v, to_listener), np.linalg.norm(v, axis=1)], axis=1), jumps),
             segment=self.segment,
             piece=piece,
             audible=ok,
             visibility=self.visibility(track),
-            jumps=np.nonzero(changed)[0] + 1,
+            jumps=jumps,
             before_bake=self.before_bake(track, tau),
         )
 
@@ -343,3 +373,14 @@ class SceneGeometry:
         p, _, _ = self.listener.pose(np.array([t]))
         tau, _, _, _ = self.retarded(track, np.array([t]), p)
         return float(tau[0])
+
+    def travel_time(self, track: int, t_emit: float) -> float:
+        """Delay with which a sound emitted at ``t_emit`` is heard. Where it was emitted is known, so only
+        the listener's motion during the travel needs iterations, however fast the source moves."""
+        s = self.tracks(track)[0](np.array([t_emit]))
+        tau = 0.0
+        for _ in range(TRAVEL_STEPS):
+            before, tau = tau, float(np.linalg.norm(s - self.listener.position(np.array([t_emit + tau])))) / self.c
+            if abs(tau - before) < RETARDED_TOLERANCE_S:
+                break
+        return tau

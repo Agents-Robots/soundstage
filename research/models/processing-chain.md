@@ -24,9 +24,9 @@ flowchart LR
         DL --> FD
         FD --> OCC["occlusion low-pass"]
         OCC --> HS["head shadow"]
-        HS --> G["× gain · distance · cone · rear · occlusion<br/>× pan law"]
+        HS --> G["× gain · distance · motion · cone · rear · occlusion<br/>× pan law"]
         DL --> SR["centre read (no ITD)"]
-        SR --> SG["× gain · send · distance (room rolloff, send law) · cone<br/>(occlusion in occlusion mode)"]
+        SR --> SG["× gain · send · distance (room rolloff, send law) · motion · cone<br/>(occlusion in occlusion mode)"]
     end
     V["visibility per band<br/>(baked)"] --> OCC
     V --> G
@@ -51,6 +51,7 @@ flowchart LR
 | ITD | [ITD](itd.md) | `panning.woodworth_itd`, `HybridPanner.itd` |
 | Head shadow | [head shadow](head-shadow.md) | `filters.head_shadow_*`, `filters.ShelfStage` |
 | Distance gain | [distance attenuation](distance-attenuation.md) | `filters.distance_gain` |
+| Level of moving sources | [level of moving sources](source-motion.md) | `levels.motion_gains`, `geometry.Path.mach` |
 | Cone | [directivity](directivity.md) | `filters.cone_gain` |
 | Pan law | [panning](panning.md) | `panning.PAN_LAWS` |
 | Filter structures | [time-varying filters](time-varying-filters.md) | `engine/kernels.py` |

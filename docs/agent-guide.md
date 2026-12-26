@@ -22,6 +22,10 @@ instanced assets as sources; stems per group, loudness report, optional normaliz
 a 48 kHz float WAV that starts exactly at the first frame; an MP4 preview on the rendered frames.
 Not yet: binaural or ambisonic output, animated parameters ([roadmap](roadmap.md)).
 
+This guide keeps the bake and the render apart, because you check each before the next.
+`soundstage make shot.blend` does both in one go and sets the loudness, for a user who only wants a
+file to listen to; its report and scene file are in `shot.wav.soundstage/`.
+
 ## 0. Setup (once per checkout)
 
 ```bash
@@ -30,7 +34,7 @@ python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python tools/make_test_samples.py     # placeholder sounds in samples/
 ```
 
-Blender 5.x must be on `PATH` (or set `SOUNDSTAGE_BLENDER`). Below, `soundstage` means
+Blender 4.5 LTS or newer must be on `PATH` (or set `SOUNDSTAGE_BLENDER`). Below, `soundstage` means
 `/path/to/soundstage/.venv/bin/soundstage`.
 
 ## 1. Collect the facts
@@ -59,9 +63,11 @@ Read the printed tables and the JSON:
   just the camera rig); these come last and are left out of the printed table.
 - `static_near`: static objects closest to the camera path: machines, doors, beacons, waterfalls.
 - `speakers`: Speaker objects already in the scene. The bake reads them as sources (unless muted),
-  so do not tag the same sound again; tell the user which speakers you found. `tagged` and
-  `instanced_tags`: sounds that are already there (an asset tagged once, placed in many instances,
-  gives one source per instance, the 32 closest by default).
+  so do not tag the same sound again; tell the user which speakers you found. What a speaker lacks
+  (a loop, a group) a script can add without touching the .blend:
+  `bpy.data.objects["Speaker"]["sfx_loop"] = True` ([keys](spec/tagging.md#speaker-objects)).
+  `tagged` and `instanced_tags`: sounds that are already there (an asset tagged once, placed in many
+  instances, gives one source per instance, the 32 closest by default).
 - If the scene is built by generator scripts, also read them: names and comments tell you what
   objects are.
 
@@ -91,7 +97,9 @@ Rules of thumb:
 - A sound that should point somewhere (a horn, a jet nozzle, a loudspeaker): `forward_axis` and
   `cone_inner_deg` / `cone_outer_deg` / `cone_outer_gain_db`.
 - Doppler too strong or too weak for the story: scene `doppler_factor` (0 = off, 1 = physical), or
-  per source `doppler`.
+  per source `doppler`. A moving source is also louder ahead of itself than behind; scene
+  `doppler_level` scales that alone. For a sample that is a recording of a real pass, set `doppler`
+  0: it holds both already.
 - Keep the number of sources small (up to ~50); prefer the few objects that the viewer looks at.
   For traffic or crowds that come from instanced assets, tag the asset object once and let
   `instance_limit` pick the nearest instances.
@@ -108,11 +116,12 @@ Then decide the **environment**:
   `reverb_send_db`, and `reverb_send_law=efx` keeps the reverberant level constant at any distance
   (right for a few sources in one closed room).
 - **Occluders**: rendered meshes block sound by their bounding boxes (merged meshes by the boxes of
-  their parts) automatically; light-only materials (fog, haze, light beams, holograms) and the camera's own
-  vehicle are left out, glass blocks. Look for objects whose boxes are wrong and mark them in the
-  tagging script: open objects (trees, fences, nets, scaffolding, helper meshes that render)
-  `obj["sfx_occluder"] = False`; parts with openings `obj["sfx_occluder"] = "mesh"`.
-  Instanced assets: set it on the collection (`bpy.data.collections["Trees"]["sfx_occluder"] = False`).
+  their parts) automatically; light-only materials (fog, haze, light beams, holograms) and the
+  camera's own vehicle are left out, glass blocks. Look for objects whose boxes are wrong and mark
+  them in the tagging script: open objects (trees, fences, nets, scaffolding, helper meshes that
+  render) `obj["sfx_occluder"] = False`; parts with openings `obj["sfx_occluder"] = "mesh"`.
+  Instanced assets: set it on the collection
+  (`bpy.data.collections["Trees"]["sfx_occluder"] = False`).
 - A source in another room (behind a closed door): `occlusion_mode="occlusion"`.
 
 ## 4. Write the tagging script
@@ -127,23 +136,24 @@ reason.
 
 ```bash
 soundstage bake <project>/shot.blend --run <project>/audio/sounds.py --out <project>/audio/bake/<shot>
-soundstage inspect <project>/audio/bake/<shot>/scene.json
+soundstage inspect <project>/audio/bake/<shot>
 ```
 
-The bake prints one line per source, the number of occluders (static and moving boxes) and the
-time the visibility took; `inspect` shows each source's distance range, the playback-rate range
-its motion implies (Doppler), its visibility range and, below the table, the objects that block
-each occluded source most. If a source that should be heard is blocked by something that does not
-block sound (a railing, trees, a helper mesh, a part whose box closes an opening), mark that object
-in the tagging script (`sfx_occluder = False` or `"mesh"`) and bake again. Keep the defaults (`--substeps 4 --pad 3`) when
-you can: sub-frames keep fast motion smooth, and the padding must cover the travel time of sound that is
-heard from the first frame on but was emitted before it (the bake warns otherwise, with the `--pad`
-it needs; sources that start with a later shot need none). The bake costs one scene
-evaluation per sub-frame; for very heavy scenes `--substeps 2` is fine for objects slower than
-about 50 m/s, but never drop the padding below what the warning asks for. Visibility adds ray casts
-per occluding source every 0.1 s; with many sources and moving occluders, lower it with
-`tag.set_scene_settings(occlusion_rate=5)` or switch it off per source (`occlusion=False`) for
-sources that are never hidden (beds are never occluded).
+If the bake fails without a reason you can act on, `--verbose` shows everything Blender said. The
+bake prints one line per source, the number of occluders (static and moving boxes) and the time the
+visibility took; `inspect` shows each source's distance range, the playback-rate range its motion
+implies (Doppler), its visibility range and, below the table, the objects that block each occluded
+source most. If a source that should be heard is blocked by something that does not block sound (a
+railing, trees, a helper mesh, a part whose box closes an opening), mark that object in the tagging
+script (`sfx_occluder = False` or `"mesh"`) and bake again. Keep the defaults
+(`--substeps 4 --pad 3`) when you can: sub-frames keep fast motion smooth, and the padding must
+cover the travel time of sound that is heard from the first frame on but was emitted before it (the
+bake warns otherwise, with the `pad_seconds` it needs; sources that start with a later shot need none).
+The bake costs one scene evaluation per sub-frame; for very heavy scenes `--substeps 2` is fine for
+objects slower than about 50 m/s, but never drop the padding below what the warning asks for.
+Visibility adds ray casts per occluding source every 0.1 s; with many sources and moving occluders,
+lower it with `tag.set_scene_settings(occlusion_rate=5)` or switch it off per source
+(`occlusion=False`) for sources that are never hidden (beds are never occluded).
 
 ## 6. Render
 
@@ -162,13 +172,15 @@ Culling is on by default (`cull_db` −40): per group, sources that add less tha
 are skipped where they do not matter. `--set cull_db=-20` for a quicker preview; `--set
 cull_db=null` for a reference render. Beyond 64 sources in a group (`detail_voices`), the quieter
 ones render in the far field, so shots with thousands of sources (traffic, crowds) render in minutes:
-tag every car, not a selection ([usage](usage.md#4-render)).
+tag every car, not a selection ([usage](usage.md#6-render)).
 
 ## 7. Verify (you cannot listen)
 
 Read `<shot>.report.json` and check:
 
-- exit code 0, and no `warnings` you cannot explain;
+- exit code 0, and no `warnings` you cannot explain (something is wrong or was ignored); `hints` are
+  advice: sources that will hardly be heard, reverb that covers the direct sound, a quiet mix ([what
+  they mean](spec/cli.md#warnings-and-hints));
 - every source has `audible_frames > 0`; a source that should be prominent has a `peak_dbfs`
   between about −30 and −3. A source with `culled_s` equal to the shot length was skipped by
   culling: it is more than 40 dB below its group; if it matters, give it its own group or raise
@@ -179,6 +191,8 @@ Read `<shot>.report.json` and check:
   `c / (c ∓ v)` for speed `v` (30 m/s ≈ 1.10 / 0.92); a warning "playback rate clamped" means
   near-supersonic motion (lower `doppler` for that source) or a jump the engine did not recognize
   as a teleport (check `scene["sfx_settings"]["teleport_speed"]`);
+- `motion_db` [min, max]: how much its own motion makes the source louder (ahead) or quieter
+  (behind); 0 for one at rest, about ±1.5 at 30 m/s, +12 / −7 at 170 m/s;
 - `visibility` [min, max] and `occluded_frames` per source: a source in the open should stay at 1;
   one that passes behind a building should drop where the picture hides it. A source muffled while
   in view points to an occluder to mark `sfx_occluder = False` or `"mesh"`: `soundstage inspect`
@@ -209,7 +223,7 @@ It reads the first frame and fps from `<shot>.report.json`, places each image by
 in its file name and holds the previous image over missing frames (it prints how many). Ask the
 user where the frames are if you cannot find them; never render frames yourself for this.
 
-Tell the user where the WAV (and the preview) is, what each source is, and what you measured. Ask them to listen:
-put the WAV on the Resolve timeline at the first frame of the shot (timeline frame rate = the
-scene's fps). Adjust `gain_db`, `ref_distance` or the samples from their feedback and re-run
-steps 5-7.
+Tell the user where the WAV (and the preview) is, what each source is, and what you measured. Ask
+them to listen: put the WAV on the Resolve timeline at the first frame of the shot (timeline frame
+rate = the scene's fps). Adjust `gain_db`, `ref_distance` or the samples from their feedback and
+re-run steps 5-7.

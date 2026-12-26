@@ -29,6 +29,7 @@ flowchart LR
 | [ITD](models/itd.md) | Interaural time difference |
 | [Head shadow](models/head-shadow.md) | Brown–Duda shelf |
 | [Rear cue](models/rear-cue.md) | Marking sources behind the camera |
+| [Level of moving sources](models/source-motion.md) | Louder ahead of a source, quieter behind it; what the room gets |
 | [Directivity](models/directivity.md) | Cones |
 | [Time-varying filters](models/time-varying-filters.md) | Filter structures under modulation |
 | [Cuts and teleports](models/cuts-and-teleports.md) | Switching without glides |
@@ -64,6 +65,8 @@ flowchart LR
 | [E18](experiments/E18-traffic.md) | Thousands of flying cars with the far field (`detail_voices`) | 10 000 cars over 60 s at the default 64: render 172 s and 11.5 GB (every car in the full chain: 0.22 s and 25 MB per car); band levels within what other loop phases change, 0.6–0.7 dB at pitch 1 (p95); distance bands √2 apart; far field 0.25–0.4 dB duller at 1.6–6.4 kHz (0.6–1.3 dB before the full chain absorbed at the received, Doppler-shifted frequency, #40); direct-path visibility for far cars makes the bake 2.3–3.6× faster at no measurable render difference |
 | [E19](experiments/E19-reverb-send.md) | Reverb send over distance with thousands of sources | EFX law (constant send): reverb 13–14 LU louder than 2000–10 000 cars, 94 % of it from cars beyond 100 m; revised law (Barron and Lee, then spreading): 3–4 LU below the cars, 1 % from beyond 1 km; far-field send with band air absorption matches the full chain within 0.2 dB up to 8 kHz (8–25 dB too bright before) |
 | [E20](experiments/E20-render-memory.md) | Memory a near voice holds | 11.9 → 4.6 MB per near renderer (only the float32 prefiltered loop cycle kept, not the sample and two cycles in float64); 30 s of 1000 cars at 128: peak RSS 14.8 → 7.4 GB |
+| [E21](experiments/E21-fast-motion.md) | Fast motion: rate clamp, reference delay, kinks | Sounds after a pass above Mach 0.75 were up to 3.8 s late (delay re-integrated from the clamped rate), now on time; `sync_to_picture` of a moving source 298 ms late at Mach 0.3, now on its frame; kinks relative to the neighbouring samples: velocity error on a 74 g curve 3 m/s → 0 |
+| [E22](experiments/E22-source-motion.md) | Level of moving sources against an exact solution | Passes at 30 to 250 m/s within 0.02 dB of the field of a moving monopole; without the level change up to 22 dB off; a pass at 170 m/s is loudest 39 ms before the source is beside the listener and falls twice as fast as it rises; found a tick at the seam of loops with `loop_crossfade` 0 |
 
 ## Conventions
 

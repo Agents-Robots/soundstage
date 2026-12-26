@@ -1,6 +1,6 @@
 """Reverb: environment impulse responses and the send bus.
 
-- Presets: the EFX reverb presets (I3DL2/EAX parameter sets, ``data/efx_presets.json``), from which a
+- Presets: the EFX reverb presets (I3DL2/EAX parameter sets, ``soundstage/presets.py``), from which a
   stereo impulse response is synthesized: sparse early reflections, then a late tail of
   exponentially decaying noise whose decay time follows the preset's low/mid/high decay times over
   frequency (Moorer: decaying noise is a natural late reverberation; high frequencies decay
@@ -20,10 +20,8 @@ Model and choices: research/models/reverb.md; spec: docs/spec/signal-model.md#re
 
 from __future__ import annotations
 
-import difflib
 import functools
 import hashlib
-import json
 import math
 from dataclasses import dataclass
 from pathlib import Path
@@ -32,23 +30,10 @@ import numpy as np
 from scipy.fft import next_fast_len
 from scipy.signal import oaconvolve, sosfilt
 
-DATA = Path(__file__).resolve().parent / "data" / "efx_presets.json"
+from soundstage.presets import is_file, preset
+
 MAX_SECONDS = 15.0
 SPEED_OF_SOUND = 343.0
-
-
-@functools.lru_cache(maxsize=1)
-def presets() -> dict[str, dict]:
-    return json.loads(DATA.read_text())["presets"]
-
-
-def preset(name: str) -> dict:
-    table = presets()
-    key = name.lower()
-    if key not in table:
-        close = difflib.get_close_matches(key, table, n=4)
-        raise ValueError(f"unknown reverb preset {name!r}" + (f"; did you mean {', '.join(close)}?" if close else ""))
-    return table[key]
 
 
 def decay_times(p: dict) -> tuple[float, float, float]:
@@ -222,12 +207,15 @@ def _synthesized(name: str, rate: int) -> np.ndarray:
 
 def environment(spec: str, rate: int, room_rolloff: float | None = None) -> Environment:
     """A preset name (``hangar``, ``city``, ``spacestation_hall`` ...) or an impulse-response file."""
-    path = Path(spec).expanduser()
-    if path.suffix.lower() in (".wav", ".flac", ".ogg", ".aif", ".aiff") or path.exists():
+    if is_file(spec):
         import soundfile as sf
         import soxr
 
-        data, file_rate = sf.read(str(path), dtype="float64", always_2d=True)
+        path = Path(spec).expanduser()
+        try:
+            data, file_rate = sf.read(str(path), dtype="float64", always_2d=True)
+        except sf.LibsndfileError as e:
+            raise ValueError(f"reverb: impulse response {path} not readable: {e.error_string}") from None
         data = data[:, :2] if data.shape[1] >= 2 else np.repeat(data, 2, axis=1)
         if file_rate != rate:
             data = soxr.resample(data, file_rate, rate, quality="VHQ")

@@ -9,3 +9,6 @@ Two halves share this package and must not import each other's dependencies:
 Keep this module free of third-party imports so Blender can import ``soundstage.blender``.
 See docs/architecture.md.
 """
+
+MIN_BLENDER = (4, 5)
+"""Oldest Blender version the bake runs in (tested; docs/usage.md)."""

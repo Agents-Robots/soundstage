@@ -117,7 +117,7 @@ def run_bake(case: dict) -> dict:
         WALK_SCRIPT.write_text(f"import sys\nsys.path.insert(0, {str(REPO)!r})\n"
                                "from soundstage.blender import occlusion\nocclusion.BY_INSTANCER = False\n")
         run += ["--run", str(WALK_SCRIPT)]
-    r = timed(soundstage_cmd() + ["bake", str(EMPTY), *run, "--out", str(out), *BAKE_ARGS], env=env)
+    r = timed(soundstage_cmd() + ["bake", "--verbose", str(EMPTY), *run, "--out", str(out), *BAKE_ARGS], env=env)
     if clutter:
         shutil.rmtree(out, ignore_errors=True)
     for line in r["output"].splitlines():

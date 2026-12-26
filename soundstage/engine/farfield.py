@@ -14,9 +14,9 @@ one mono bus per band, filtered by the band's air absorption as well.
 What the far field leaves out, compared with the full chain (``source.SpatialRenderer``): ITD, head
 shadow, the rear low-pass (the rear cue stays as a level), the per-band occlusion low-pass, and the
 occlusion low-pass of the send in ``occlusion`` mode (its gain stays). Geometry is computed per chunk
-from the baked positions (linear between baked samples, retarded delay by fixed-point steps):
-nothing is kept per voice over the whole shot. Jumps (camera cuts, teleports) fade the voice out and in over ``JUMP_FADE_CTL``
-control points instead of crossfading a held branch.
+from the baked positions (linear between baked samples, retarded delay by Newton steps): nothing is
+kept per voice over the whole shot. Jumps (camera cuts, teleports) fade the voice out and in over
+``JUMP_FADE_CTL`` control points instead of crossfading a held branch.
 
 Spec: docs/spec/signal-model.md#far-field; model: research/models/level-of-detail.md; ADR 0013.
 """
@@ -30,6 +30,7 @@ import numpy as np
 
 from soundstage.engine import filters, geometry, kernels, panning, signals
 from soundstage.engine.scene import Scene, Source
+from soundstage.levels import motion_gains, motion_strength
 
 OVERSAMPLE = 2
 """The far field reads with the optimal-2x interpolator from buffers at twice the output rate."""
@@ -48,7 +49,9 @@ JUMP_FADE_CTL = 8
 than ``COARSE``, so the fade covers the interpolation across the jump."""
 CULL_RAMP_CTL = 10
 """Control points of the gain ramp into and out of a block skipped by culling."""
-FIXED_POINT_STEPS = 6
+NEWTON_STEPS = 4
+"""Steps for the retarded delay. Between baked samples the motion is linear and Newton converges at
+any subsonic speed; fixed-point steps shrink the error only by the Mach number each."""
 TASKS = 16
 """Worker tasks per group and chunk, each with its own buses and bus filter states (fixed, so the
 output does not depend on the number of workers)."""
@@ -153,7 +156,7 @@ class Buffers:
         loop = params["mode"] == "loop"
         key = (params["sample"], loop, params["loop_crossfade"] if loop else 0.0)
         if key not in self.cache:
-            x = signals.load_sample(params["sample"], self.rate)
+            x = signals.load_sample(params["sample"], self.rate, cyclic=signals.seamless(params))
             m = len(self.prefilter) // 2
             if loop:
                 cycle = signals.loop_cycle(x, int(round(params["loop_crossfade"] * self.rate)))
@@ -246,12 +249,12 @@ class FarField:
         self.tracks = np.array(sorted({v.track for v in self.voices}), dtype=np.int64)
         # teleports per track: speed between two baked samples above the teleport speed
         self.teleport = np.zeros((max(len(self.times) - 1, 0), scene.src_pos.shape[1]), dtype=bool)
-        max_speed = float(s["teleport_speed"] or geometry.TELEPORT_FACTOR * self.c)
+        self.max_speed = float(s["teleport_speed"] or geometry.TELEPORT_FACTOR * self.c)
         dt = np.diff(self.times)
         for a in range(0, len(self.tracks), 512):
             tr = self.tracks[a:a + 512]
             speed = np.linalg.norm(np.diff(scene.src_pos[:, tr], axis=0), axis=2) / dt[:, None]
-            self.teleport[:, tr] = speed > max_speed
+            self.teleport[:, tr] = speed > self.max_speed
         seg = self.geo.segment
         self.cut = np.zeros(self.grid.count, dtype=bool)
         self.cut[1:] = seg[1:] != seg[:-1]
@@ -270,51 +273,56 @@ class FarField:
 
     # ---------------------------------------------------------------- geometry
 
-    def _positions(self, te: np.ndarray, tracks: np.ndarray) -> np.ndarray:
-        """Source positions (n, B, 3) at emission times te (n, B), linear between baked samples."""
+    def _positions(self, te: np.ndarray, tracks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        """Source positions and velocities (n, B, 3) at emission times te (n, B): linear between baked
+        samples, held (at rest) outside them."""
         times, pos = self.times, self.scene.src_pos
         if len(times) < 2:
-            return np.broadcast_to(pos[0, tracks], te.shape + (3,)).copy()
+            s = np.broadcast_to(pos[0, tracks], te.shape + (3,)).copy()
+            return s, np.zeros_like(s)
         idx = np.clip(np.searchsorted(times, te, side="right") - 1, 0, len(times) - 2)
-        f = np.clip((te - times[idx]) / (times[idx + 1] - times[idx]), 0.0, 1.0)[..., None]
+        dt = times[idx + 1] - times[idx]
+        f = (te - times[idx]) / dt
         a = pos[idx, tracks[None, :]]
-        return a + (pos[idx + 1, tracks[None, :]] - a) * f
+        step = pos[idx + 1, tracks[None, :]] - a
+        moving = (f >= 0.0) & (f <= 1.0)
+        return a + step * np.clip(f, 0.0, 1.0)[..., None], step * (moving / dt)[..., None]
 
-    def retarded(self, t: np.ndarray, p: np.ndarray, tracks: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
-        """Retarded delay (n, B) and emitting position (n, B, 3) for reception times t (n,) at
-        listener positions p (n, 3)."""
-        te = np.broadcast_to(t[:, None], (len(t), len(tracks)))
-        s = self._positions(te, tracks)
-        tau = np.linalg.norm(s - p[:, None, :], axis=2) / self.c
-        for _ in range(FIXED_POINT_STEPS):
-            s = self._positions(t[:, None] - tau, tracks)
-            tau = np.linalg.norm(s - p[:, None, :], axis=2) / self.c
-        return tau, s
-
-    def _delays_at(self, t: np.ndarray, tracks: np.ndarray) -> np.ndarray:
-        """Retarded delay of track ``tracks[i]`` heard at time ``t[i]`` (pairwise)."""
-        p, _, _ = self.geo.listener.pose(t)
-        s = self._positions(t[None, :], tracks)[0]
-        tau = np.linalg.norm(s - p, axis=1) / self.c
-        for _ in range(FIXED_POINT_STEPS):
-            s = self._positions((t - tau)[None, :], tracks)[0]
-            tau = np.linalg.norm(s - p, axis=1) / self.c
-        return tau
+    def retarded(self, t: np.ndarray, p: np.ndarray, tracks: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        """Retarded delay (n, B), emitting position (n, B, 3) and velocity there (n, B, 3) for reception
+        times t, (n,) or one per track (n, B), at listener positions p, (n, 3) or (n, B, 3)."""
+        t = t[:, None] if t.ndim == 1 else t
+        p = p[:, None, :] if p.ndim == 2 else p
+        s, v = self._positions(np.broadcast_to(t, (len(t), len(tracks))), tracks)
+        tau = np.linalg.norm(s - p, axis=2) / self.c
+        for _ in range(NEWTON_STEPS):
+            s, v = self._positions(t - tau, tracks)
+            rel = s - p
+            dist = np.maximum(np.linalg.norm(rel, axis=2), 1e-12)
+            slope = 1.0 + np.einsum("nbi,nbi->nb", rel, v) / (dist * self.c)
+            tau = np.maximum(tau - (tau - dist / self.c) / np.maximum(slope, 0.05), 0.0)
+        s, v = self._positions(t - tau, tracks)
+        return np.linalg.norm(s - p, axis=2) / self.c, s, v
 
     def _reference_delays(self) -> None:
-        """tau0 per voice, as ``SpatialRenderer._reference_delay``: the delay heard at the trigger or
-        loop start (at the shot start when there is none)."""
+        """tau0 per voice, as ``SpatialRenderer._reference_delay``: the delay with which the trigger or
+        loop start is heard (``geometry.SceneGeometry.travel_time``), with ``sync`` the delay heard at the
+        trigger's own frame, without either the delay at the shot start."""
         if not self.voices:
             return
         tracks = np.array([v.track for v in self.voices], dtype=np.int64)
-        has = np.array([v.params["frame"] is not None for v in self.voices])
-        t_emit = np.array([float(self.scene.seconds(v.params["frame"])) if v.params["frame"] is not None else 0.0
-                           for v in self.voices])
-        t = t_emit.copy()
-        for _ in range(6):  # reception time t with t - tau(t) = t_emit
-            t = np.where(has, t_emit + self._delays_at(t, tracks), 0.0)
-        for v, tau in zip(self.voices, self._delays_at(t, tracks)):
-            v.tau0 = float(tau)
+        t = np.array([float(self.scene.seconds(v.params["frame"])) if v.params["frame"] is not None else 0.0
+                      for v in self.voices])
+        heard = np.array([v.params["frame"] is None or v.sync for v in self.voices])
+        at_t = self.retarded(t[None, :], self.geo.listener.pose(t)[0][None], tracks)[0][0]
+        s = self._positions(t[None, :], tracks)[0][0]
+        tau = np.zeros(len(t))
+        for _ in range(geometry.TRAVEL_STEPS):
+            before, tau = tau, np.linalg.norm(s - self.geo.listener.position(t + tau), axis=1) / self.c
+            if np.all(np.abs(tau - before) < geometry.RETARDED_TOLERANCE_S):
+                break
+        for v, x in zip(self.voices, np.where(heard, at_t, tau)):
+            v.tau0 = float(x)
 
     # ---------------------------------------------------------------- one chunk
 
@@ -365,8 +373,9 @@ class FarField:
         jh = np.minimum(jc, grid.count - 1)
         tc = (grid.start + jc * grid.step) / grid.rate
         pc, rotc = geo.p[jh], geo.rot[jh]
-        tau_c, pos_c = self.retarded(tc, pc, tracks)
-        qc = np.einsum("nji,nbj->nbi", rotc, pos_c - pc[:, None, :])
+        tau_c, pos_c, v_c = self.retarded(tc, pc, tracks)
+        rel_c = pos_c - pc[:, None, :]
+        qc = np.einsum("nji,nbj->nbi", rotc, rel_c)
         nc, b = tau_c.shape
         flat = qc.reshape(-1, 3)
         dc = geometry.derived(flat)
@@ -379,6 +388,9 @@ class FarField:
         te_c = tc[:, None] - tau_c
         k_tel = np.clip(np.searchsorted(self.times, te_c, side="right") - 1, 0, max(len(self.times) - 2, 0))
         bad_c = self.teleport[k_tel, tracks[None, :]] if len(self.teleport) else np.zeros((nc, b), dtype=bool)
+        v_c[np.linalg.norm(v_c, axis=2) > self.max_speed] = 0.0  # a teleport is no motion
+        toward_c = -np.einsum("nbi,nbi->nb", rel_c, v_c) / np.maximum(self.c * np.linalg.norm(rel_c, axis=2), 1e-12)
+        speed_c = np.linalg.norm(v_c, axis=2) / self.c
         x = (J - j0) / COARSE
         kc = np.minimum(np.floor(x).astype(np.int64), nc - 2)
         f = (x - kc)[:, None]
@@ -387,6 +399,9 @@ class FarField:
         rear_c = dc["rear"].reshape(nc, b)
         rear = rear_c[kc] + (rear_c[kc + 1] - rear_c[kc]) * f
         pos = pos_c[kc] + (pos_c[kc + 1] - pos_c[kc]) * f[..., None]
+        moving, moving_send = motion_gains(toward_c[kc] + (toward_c[kc + 1] - toward_c[kc]) * f,
+                                           speed_c[kc] + (speed_c[kc + 1] - speed_c[kc]) * f,
+                                           np.array([motion_strength(s, prm) for prm in prms]))
         p = geo.p[J]
         n = len(J)
         distance = self.c * tau
@@ -422,7 +437,7 @@ class FarField:
             if prm["cone_inner_deg"] < 360.0 or prm["cone_outer_deg"] < 360.0:
                 common[:, col] *= self._cone(v, te[:, col], pos[:, col] - p, prm)
         level = 10.0 ** (np.array([prm["gain_db"] for prm in prms]) / 20.0)
-        g = common * level * self._distance_gains(distance, prms)
+        g = common * level * self._distance_gains(distance, prms) * moving
         if self.rear_cue:
             g = g * filters.rear_gain(rear, s["rear_gain_db"])
         sounds = np.any(g != 0.0, axis=0)
@@ -444,7 +459,7 @@ class FarField:
         if self.send is not None:
             send_db = np.array([(prm["reverb_send_db"] or 0.0) for prm in prms]) + s["reverb_send_db"]
             gs = common * 10.0 ** ((send_db + np.array([prm["gain_db"] for prm in prms])) / 20.0) * \
-                self._distance_gains(distance, prms, self.send.room_rolloff) * self.send.factor(distance)
+                self._distance_gains(distance, prms, self.send.room_rolloff) * self.send.factor(distance) * moving_send
             mode = np.array([prm["occlusion_mode"] == "occlusion" for prm in prms])
             gs = np.where(mode, gs * (open_w + occ_w), gs)
             sounds |= np.any(gs != 0.0, axis=0)
@@ -453,7 +468,7 @@ class FarField:
             dt = grid.step / grid.rate
             rate = 1.0 - np.gradient(tau_read, dt, axis=0) if n > 1 else np.ones((1, b))
             ranges = {key: (x[inside].min(axis=0), x[inside].max(axis=0))
-                      for key, x in (("distance", distance), ("delay", tau_read), ("rate", rate))}
+                      for key, x in (("distance", distance), ("delay", tau_read), ("rate", rate), ("motion", moving))}
             for col, v in enumerate(voices):
                 if not sounds[col]:
                     continue

@@ -58,7 +58,7 @@ def bake(tmp_path: Path, body: str, sine: str, run: list[str] = ()) -> tuple[dic
                        check=True, capture_output=True)
     out = tmp_path / "bake"
     args = [x for r in run for x in ("--run", r)]
-    assert main(["bake", str(blend), "--out", str(out), "--substeps", "1", "--pad", "0", *args]) == 0
+    assert main(["bake", "--verbose", str(blend), "--out", str(out), "--substeps", "1", "--pad", "0", *args]) == 0
     manifest = json.loads((out / "scene.json").read_text())
     arrays = np.load(out / "scene.npz")
     vis = {s["id"]: arrays["src_visibility"][:, s["track"]] for s in manifest["sources"]}

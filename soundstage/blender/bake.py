@@ -4,13 +4,15 @@ Run headless (or through ``soundstage bake``)::
 
     blender -b shot.blend --factory-startup -y --python-exit-code 1 \
         --python soundstage/blender/bake.py -- --out audio/bake/shot1 \
-        [--frames A-B] [--substeps N] [--pad SECONDS] [--run tag_script.py ...] [--skip-invalid]
+        [--frames A-B] [--substeps N] [--pad SECONDS] [--run tag_script.py ...] [--set KEY=VALUE ...] \
+        [--skip-invalid]
 
 Steps: run tagging scripts (``--run``, not saved to the .blend), validate tags and resolve their
-defaults and sample paths, step through frames and sub-frames over the shot plus padding, record
-the listener (active camera per frame) with its frame edges and every emitter's world position in
-metres, record camera switches as cuts, sample each source's visibility (occlusion.py) at ``occlusion_rate`` (only for
-sources that may be heard, cull.py), write the scene file (docs/spec/scene-format.md).
+defaults and sample paths (formats that the engine does not read become WAV copies, samples.py),
+step through frames and sub-frames over the shot plus padding, record the listener (active camera
+per frame) with its frame edges and every emitter's world position in metres, record camera switches
+as cuts, sample each source's visibility (occlusion.py) at ``occlusion_rate`` (only for sources that
+may be heard, cull.py), write the scene file (docs/spec/scene-format.md).
 
 Uses bpy, stdlib and Blender's bundled numpy only.
 """
@@ -48,11 +50,18 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 from mathutils import Matrix, Vector  # noqa: E402
 
-from soundstage.blender import cull, emitters, occlusion, schema, tag, util  # noqa: E402
-from soundstage.blender.util import log  # noqa: E402
+from soundstage import presets  # noqa: E402
+from soundstage.blender import cull, emitters, occlusion, samples, schema, tag, util  # noqa: E402
+from soundstage.blender.util import detail, log  # noqa: E402
+from soundstage.console import count  # noqa: E402
 
 FORMAT = "soundstage.scene"
 VERSION = 2
+LISTED_SOURCES = 20
+"""Sources named one by one at the end; the rest only with ``--verbose``."""
+PROGRESS_EVERY_S = 0.5
+ENDS_EARLY_S = 1.0
+"""Silence after a speaker's only sound that is worth a hint."""
 
 
 def parse_args(argv: list[str]) -> argparse.Namespace:
@@ -63,7 +72,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--pad", type=float, help="padding in seconds before and after (default: scene setting)")
     p.add_argument("--run", action="append", default=[], help="script to run before baking")
     p.add_argument("--scene", help="scene name (default: the active scene)")
+    p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="scene setting for this bake")
     p.add_argument("--skip-invalid", action="store_true", help="drop invalid tags instead of failing")
+    p.add_argument("--need-sounds", action="store_true", help="fail on a scene without sounds")
     return p.parse_args(argv)
 
 
@@ -118,8 +129,8 @@ def padding_warnings(spatial: list[dict], frames, listener_matrix, src_pos, spee
         return []
     worst = int(over[np.argmax(need[over])])
     return [f"padding {pad_seconds:.2f} s is shorter than the travel time of {len(over)} source(s) heard from before "
-            f"the first frame (up to {need[worst]:.2f} s, {spatial[worst]['id']}); bake with --pad "
-            f"{math.ceil(need[worst] * 10) / 10:g} for exact delays and Doppler at the start of the shot"]
+            f"the first frame (up to {need[worst]:.2f} s, {spatial[worst]['id']}); bake with "
+            f"--set pad_seconds={math.ceil(need[worst] * 10) / 10:g} for exact delays and Doppler at the start of the shot"]
 
 
 def resolve_sample_path(sample: str, samples_root: str) -> str:
@@ -128,6 +139,75 @@ def resolve_sample_path(sample: str, samples_root: str) -> str:
     if os.path.isabs(sample):
         return os.path.normpath(sample)
     return os.path.normpath(os.path.join(bpy.path.abspath(samples_root), sample))
+
+
+def resolve_reverb(reverb: str | None, samples_root: str) -> str | None:
+    """The reverb setting with an impulse-response file as an absolute path: relative to the .blend
+    (``//``), to the current folder or to ``samples_root``. Exits if there is no such file."""
+    if reverb is None or not presets.is_file(reverb):
+        return reverb
+    path = os.path.expanduser(reverb)
+    here = not path.startswith("//") and os.path.isfile(path)
+    path = os.path.abspath(path) if here else resolve_sample_path(path, samples_root)
+    if not os.path.isfile(path):
+        raise SystemExit(f"scene settings: reverb: impulse response not found: {path}")
+    return path
+
+
+def check_listener(scene, name: str | None) -> None:
+    """Exits if nothing in the scene can listen; a camera may also come from a timeline marker."""
+    if util.listener_object(scene, name) is None and not any(m.camera for m in scene.timeline_markers):
+        raise SystemExit(f"scene {scene.name!r} has no camera, and the sound is heard from there: add one, or select one "
+                         "and choose View > Cameras > Set Active Object as Camera")
+
+
+def sequencer_sounds(scene) -> int:
+    """Sound strips in the video sequencer that are heard there."""
+    editor = scene.sequence_editor
+    strips = () if editor is None else getattr(editor, "strips_all", None) or getattr(editor, "sequences_all", ())
+    return sum(s.type == "SOUND" and not s.mute for s in strips)
+
+
+def has_sounds(scene) -> bool:
+    return any(o.get(tag.PROP) or (o.type == "SPEAKER" and o.data.sound and not o.data.muted) for o in scene.objects)
+
+
+def nothing_to_hear(scene, read_speakers: bool) -> str:
+    """What to do about a scene without sounds."""
+    others = [s.name for s in bpy.data.scenes if s != scene and has_sounds(s)]
+    if others:
+        return f"no sounds in scene {scene.name!r}, but in {', '.join(others)}: choose it with --scene"
+    if not read_speakers and any(o.type == "SPEAKER" for o in scene.objects):
+        return "no sounds: the scene setting read_speakers is off, and no object has a sound tag"
+    silent = [o for o in scene.objects if o.type == "SPEAKER" and o.data.sound]
+    if silent:
+        why = "are muted (Object Data properties)" if all(o.data.muted for o in silent) else \
+            "are muted, have no strip in the NLA editor or lie in collections excluded from the view layer"
+        return f"no sounds in this scene: its speakers {why}"
+    strips = ("; the sound strips in the video sequencer have no place in the scene and are not read"
+              if sequencer_sounds(scene) else "")
+    return ("no sounds in this scene: add a speaker where a sound comes from (Add > Speaker) and choose its sound "
+            f"in the Object Data properties, or tag objects in a script (--run){strips}")
+
+
+def ends_early(em: emitters.Emitter, s: dict, frame_start: int, frame_end: int, fps: float) -> str | None:
+    """A hint for a speaker that sounds from the start of the shot and falls silent long before its end:
+    a loop was probably meant."""
+    if em.obj.type != "SPEAKER" or s["mode"] != "once":
+        return None
+    triggers = s["frame"] if isinstance(s["frame"], list) else [s["frame"]]
+    if len(triggers) != 1 or triggers[0] > frame_start:
+        return None
+    try:
+        length = samples.level(s["sample"])[2] / s["pitch"]
+    except Exception:  # aud reads less than the engine; the render reports what neither reads
+        return None
+    end = (triggers[0] - frame_start) / fps + length
+    shot = (frame_end + 1 - frame_start) / fps
+    if end > shot - ENDS_EARLY_S:
+        return None
+    return (f"speaker {em.label} plays its sound once, {length:.1f} s, and is silent for the rest of the shot "
+            f"({shot:.1f} s). To repeat it, give the speaker the custom property {emitters.LOOP_PROP} (value: true)")
 
 
 def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_range: tuple[int, int],
@@ -143,10 +223,13 @@ def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_
                                  emitters.sample_frames(*frame_range), scale)
     found += inst
     warnings += w
-    sources, owners, errors, seen = [], [], [], set()
+    sources, owners, errors, seen, converted = [], [], [], set(), set()
     for em in found:
+        is_speaker = em.instancer is None and em.obj.type == "SPEAKER" and tag.PROP not in em.obj
+        if em.problems:
+            (warnings if skip_invalid else errors).extend(f"speaker {em.label}: {m}" for m in em.problems)
         for index, entry in em.entries:
-            where = f"{em.label}[{index}]"
+            where = f"speaker {em.label}" if is_speaker else f"{em.label}[{index}]"
             problems = schema.validate_source(entry)
             resolved = None
             if not problems:
@@ -154,6 +237,15 @@ def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_
                 resolved["sample"] = resolve_sample_path(resolved["sample"], settings["samples_root"])
                 if not os.path.isfile(resolved["sample"]):
                     problems.append(f"sample not found: {resolved['sample']}")
+                else:
+                    given = resolved["sample"]
+                    try:
+                        resolved["sample"] = samples.readable(given, out / "sounds")
+                    except ValueError as e:
+                        problems.append(str(e))
+                    if resolved["sample"] != given and given not in converted:
+                        converted.add(given)
+                        log(f"converted {os.path.basename(given)} to WAV")
                 if resolved["id"] in seen:
                     problems.append(f"duplicate id {resolved['id']!r}")
             if problems:
@@ -169,12 +261,28 @@ def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_
     return sources, owners, warnings
 
 
+def describe(s: dict) -> str:
+    """One source for people: what plays, and when."""
+    f = s["frame"]
+    if s["mode"] == "loop":
+        when = "loops all the time" if f is None else f"loops from frame {f:g}"
+    else:
+        f = f if isinstance(f, list) else [f]
+        when = f"once at frame {f[0]:g}" if len(f) == 1 else \
+            f"at frames {', '.join(f'{x:g}' for x in f[:4])}" + (f" and {len(f) - 4} more" if len(f) > 4 else "")
+    return f"{s['id']}: {os.path.basename(s['sample'])}, {when}" + ("" if s["spatial"] else ", without a place (bed)")
+
+
 def bake(args: argparse.Namespace) -> None:
     util.activate_scene(args.scene)
     util.run_scripts(args.run)
     scene = bpy.context.scene
 
     raw_settings = tag.get_scene_settings(scene)
+    try:
+        raw_settings.update(schema.parse_settings(args.set))
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
     errors = schema.validate_settings(raw_settings)
     if errors:
         for e in errors:
@@ -192,12 +300,27 @@ def bake(args: argparse.Namespace) -> None:
     pad = math.ceil(settings["pad_seconds"] * fps)
     scale = scene.unit_settings.scale_length or 1.0
     out = Path(args.out).resolve()
+    settings["reverb"] = resolve_reverb(settings["reverb"], settings["samples_root"])
+    check_listener(scene, settings["listener"])
 
     sources, owners, warnings = collect_sources(scene, settings, args.skip_invalid, out, (frame_start, frame_end), scale)
     for w in warnings:
         log(f"WARNING {w}")
     if not sources:
-        log("WARNING no sound tags or speakers found")
+        what_to_do = nothing_to_hear(scene, settings["read_speakers"])
+        if args.need_sounds:
+            raise SystemExit(what_to_do)
+        log(f"WARNING {what_to_do}")
+    for em, s in zip(owners, sources):
+        if hint := ends_early(em, s, frame_start, frame_end, fps):
+            log(f"HINT {hint}")
+    for em in owners:
+        if em.obj.type == "SPEAKER" and em.obj.hide_render:
+            log(f"HINT speaker {em.label} is hidden in renders and is heard all the same; mute it to leave it out")
+    strips = sequencer_sounds(scene)
+    if strips:
+        log(f"HINT {strips} sound strip(s) in the video sequencer are not in this mix, which holds the speakers and "
+            "tagged objects")
 
     spatial = [s for s in sources if s["spatial"]]
     for track, s in enumerate(spatial):
@@ -228,10 +351,10 @@ def bake(args: argparse.Namespace) -> None:
         t0 = time.perf_counter()
         occluders = occlusion.Occluders(scene, [float(first), (first + last) / 2, float(last)],
                                         settings["occluder_min_size"], scale, settings["listener"])
-        log(f"occluders: {occluders.counts['static']} static, {occluders.counts['moving']} moving boxes, "
-            f"{occluders.counts['carried']} travelling with the listener ({time.perf_counter() - t0:.1f} s; "
-            f"{occluders.walked} moving boxes looked up per sample in the instances); "
-            f"visibility every {vis_step} samples")
+        detail(f"occluders: {occluders.counts['static']} static, {occluders.counts['moving']} moving boxes, "
+               f"{occluders.counts['carried']} travelling with the listener ({time.perf_counter() - t0:.1f} s; "
+               f"{occluders.walked} moving boxes looked up per sample in the instances); "
+               f"visibility every {vis_step} samples")
     radii = [spatial[j]["occlusion_radius"] for j in occluding]
     culler = None
     if occluders is not None and (settings["cull_db"] is not None or settings["detail_voices"] is not None):
@@ -248,20 +371,26 @@ def bake(args: argparse.Namespace) -> None:
     if occluders is not None:
         needed += occluders.evaluated_objects()
     hidden = util.hide_unneeded(scene, needed)
-    log(f"baking frames {first}..{last} x{substeps} ({n} samples), {len(spatial)} spatial sources"
-        + (f"; {len(hidden)} of {len(scene.objects)} objects hidden while sampling (nothing baked depends on them)"
-           if hidden else ""))
-    t_start, report_every = time.perf_counter(), max(1, n // 10)
+    followed = f"{count(len(spatial), 'sound source')} and the camera" if spatial else "the camera"
+    log(f"following {followed} over frames {frame_start} to {frame_end} "
+        f"({(frame_end - frame_start + 1) / fps:.1f} s at {fps:g} fps)")
+    detail(f"baking frames {first}..{last} x{substeps} ({n} samples), {len(spatial)} spatial sources"
+           + (f"; {len(hidden)} of {len(scene.objects)} objects hidden while sampling (nothing baked depends on them)"
+              if hidden else ""))
+    t_start = t_shown = time.perf_counter()
+    report_every = max(1, n // 10)
     for k, f in enumerate(frames):
+        now = time.perf_counter()
+        if k and now - t_shown > PROGRESS_EVERY_S:
+            util.progress(f"  {100 * k // n} %, about {(now - t_start) * (n - k) / k:.0f} s to go")
+            t_shown = now
         if k and k % report_every == 0:
-            spent = time.perf_counter() - t_start
-            log(f"  {k}/{n} samples, {spent:.0f} s, about {spent * (n - k) / k:.0f} s to go")
+            detail(f"  {k}/{n} samples, {now - t_start:.0f} s, about {(now - t_start) * (n - k) / k:.0f} s to go")
         util.set_frame(scene, float(f))
         depsgraph = bpy.context.evaluated_depsgraph_get()
         listener = util.listener_object(scene, settings["listener"])
         if listener is None:
-            log(f"ERROR no active camera at frame {f}")
-            raise SystemExit(1)
+            raise SystemExit(f"no camera is active at frame {f:g}")
         if listener.name not in listener_names:
             listener_names.append(listener.name)
         li = listener_names.index(listener.name)
@@ -286,12 +415,12 @@ def bake(args: argparse.Namespace) -> None:
             t_vis = time.perf_counter()
             occluders.update(depsgraph, frames[k] / fps, np.array(loc), settings["speed_of_sound"] / scale)
             update_seconds += time.perf_counter() - t_vis
-            emitted = occlusion.retarded_positions(frames[:k + 1] / fps, src_pos[:k + 1, occluding],
-                                                   np.array(loc) * scale, settings["speed_of_sound"])
+            emitted, velocity = occlusion.retarded_positions(frames[:k + 1] / fps, src_pos[:k + 1, occluding],
+                                                             np.array(loc) * scale, settings["speed_of_sound"])
             v = np.ones((len(spatial), len(occlusion.BANDS_HZ)), dtype=np.float32)
             todo, direct = np.arange(len(occluding)), np.zeros(len(occluding), dtype=bool)
             if culler is not None:
-                todo, direct = culler.keep(frames[k] / fps, np.array(loc) * scale, emitted, src_pos[k])
+                todo, direct = culler.keep(frames[k] / fps, np.array(loc) * scale, emitted, velocity, src_pos[k])
                 v[np.setdiff1d(occluding, np.asarray(occluding)[todo])] = np.nan  # filled in after the loop
             for few, part in ((False, todo[~direct]), (True, todo[direct])):
                 sel = [occluding[i] for i in part]
@@ -312,9 +441,9 @@ def bake(args: argparse.Namespace) -> None:
     scene.frame_set(original_frame)
     culled_share = direct_share = None
     if vis:
-        log(f"visibility: {len(vis)} samples x {len(occluding)} sources in {vis_seconds:.1f} s "
-            f"({vis_seconds / len(vis) * 1000:.0f} ms per sample, {update_seconds / len(vis) * 1000:.0f} ms of it "
-            f"moving the occluders)")
+        detail(f"visibility: {len(vis)} samples x {len(occluding)} sources in {vis_seconds:.1f} s "
+               f"({vis_seconds / len(vis) * 1000:.0f} ms per sample, {update_seconds / len(vis) * 1000:.0f} ms of it "
+               f"moving the occluders)")
         if culler is not None:
             culled_share, direct_share = (None if x is None else round(x, 4) for x in culler.report())
             vis = list(cull.fill(np.array(vis, dtype=np.float32)))
@@ -373,13 +502,12 @@ def bake(args: argparse.Namespace) -> None:
         "warnings": warnings,
     }
     util.write_json(out / "scene.json", manifest)
-    for s in sources:
-        where = "bed" if not s["spatial"] else f"track {s['track']}"
-        f = s["frame"]
-        when = "always" if f is None else f"frames {', '.join(f'{x:g}' for x in f)}" if isinstance(f, list) else f"frame {f:g}"
-        log(f"source {s['id']}: {os.path.basename(s['sample'])} {s['mode']} {when} ({where})")
-    log(f"wrote {out / 'scene.json'}")
+    for i, s in enumerate(sources):
+        (log if i < LISTED_SOURCES else detail)(f"  {describe(s)}")
+    if len(sources) > LISTED_SOURCES:
+        log(f"  and {len(sources) - LISTED_SOURCES} more (--verbose lists them all)")
+    (detail if args.need_sounds else log)(f"wrote {out / 'scene.json'}")  # one step of many in "make"
 
 
 if __name__ == "__main__":
-    bake(parse_args(util.script_args()))
+    util.run(bake, parse_args(util.script_args()))

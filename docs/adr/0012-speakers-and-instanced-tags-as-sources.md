@@ -21,8 +21,8 @@ suits generator scripts and agents. Two common cases were missing:
 - Every unmuted **Speaker object** is a source: sound, volume, pitch, distances, attenuation, cone,
   and the scene's distance model map to tag keys; each unmuted NLA sound strip is a trigger frame.
   A custom property `sfx_speaker` (a dict of tag keys) overrides the mapping for what Speakers
-  cannot express (loops, groups, reverb send, occlusion mode). Scene setting `read_speakers`
-  switches this off.
+  cannot express (loops, groups, reverb send, occlusion mode); single properties `sfx_<key>` and
+  `sfx_loop` do the same without JSON. Scene setting `read_speakers` switches this off.
 - A tagged object inside an **instance** (collection instance or geometry-nodes instance, found
   through the depsgraph) is one source per instance, with ids derived from the instancer and the
   instance's persistent id. At most `instance_limit` (32) per tagged object, keeping those that come

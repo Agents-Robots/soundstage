@@ -1,7 +1,8 @@
 """Preview: mux a rendered mix with the shot's frames (or a video) into an MP4 for a sync check.
 
 Picture and sound are aligned by frame number. The mix's first frame and fps come from its report
-(``<mix>.report.json``) or from the command line. A frame sequence's frame numbers come from the
+(``<mix>.report.json``, or ``report.json`` in the folder that ``soundstage make`` keeps beside it) or
+from the command line. A frame sequence's frame numbers come from the
 file names; it is linked into a gap-free numbered sequence in a temporary directory, with gaps
 holding the previous image, and read by ffmpeg at the exact (rational) frame rate, so video frame k
 is picture frame ``first + k``. The audio is trimmed or delayed by a whole number of samples, so
@@ -24,6 +25,8 @@ from fractions import Fraction
 from pathlib import Path
 
 import soundfile as sf
+
+from soundstage.produce import work_folder
 
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".tif", ".tiff", ".exr", ".bmp", ".webp"}
 NUMBERED = re.compile(r"(.*?)(\d+)(\.\w+)")
@@ -58,14 +61,17 @@ def as_fraction(fps: float) -> Fraction:
 
 
 def mix_timing(wav: Path, start_frame: int | None, fps: float | None) -> tuple[int, Fraction]:
-    """First frame and fps of a mix: explicit values win over the report next to the WAV."""
-    report = wav.with_suffix(".report.json")
-    if (start_frame is None or fps is None) and report.is_file():
-        data = json.loads(report.read_text())
+    """First frame and fps of a mix: explicit values win over its report. Of two reports, the one that
+    names the file counts (shot.wav and shot.mp3 share shot.report.json), then the newer one."""
+    beside = wav.with_suffix(".report.json")
+    reports = [(json.loads(p.read_text(encoding="utf-8")), p.stat().st_mtime_ns)
+               for p in (beside, work_folder(wav) / "report.json") if p.is_file()]
+    if (start_frame is None or fps is None) and reports:
+        data = max(reports, key=lambda r: (Path(r[0].get("output", "")).name == wav.name, r[1]))[0]
         start_frame = data["frames"][0] if start_frame is None else start_frame
         fps = data["fps"] if fps is None else fps
     if start_frame is None or fps is None:
-        raise PreviewError(f"no {report.name} next to the mix: pass --start-frame and --fps")
+        raise PreviewError(f"no {beside.name} next to the mix (render with --report): pass --start-frame and --fps")
     return int(start_frame), as_fraction(fps)
 
 

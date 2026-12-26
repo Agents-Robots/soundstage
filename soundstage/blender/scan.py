@@ -60,18 +60,7 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 def keyframes(obj, limit: int = 30) -> list[float]:
     """Frames of the object's own keyframes (location, rotation, scale and others), if any."""
-    ad = obj.animation_data
-    if not ad or not ad.action:
-        return []
-    fcurves = []
-    try:
-        from bpy_extras import anim_utils
-
-        bag = anim_utils.action_get_channelbag_for_slot(ad.action, ad.action_slot)
-        fcurves = list(bag.fcurves) if bag else []
-    except Exception:
-        fcurves = list(getattr(ad.action, "fcurves", []))
-    frames = sorted({round(k.co[0], 3) for fc in fcurves for k in fc.keyframe_points})
+    frames = sorted({round(k.co[0], 3) for fc in util.fcurves(obj) for k in fc.keyframe_points})
     return frames[:limit]
 
 
@@ -99,7 +88,7 @@ def speaker_info(obj) -> dict:
         "strip_frames": sorted(float(f) for f in frames),
         "muted": spk.muted,
         "volume": spk.volume,
-        "overrides": tag._plain(obj.get("sfx_speaker")),
+        "overrides": tag._plain(emitters.speaker_properties(obj)[0]),
     }
 
 
@@ -118,7 +107,7 @@ def scan(args: argparse.Namespace) -> None:
     cam_rot = np.zeros((len(sample_frames), 3, 3))
     cam_names: list[str | None] = []
     original_frame = scene.frame_current
-    log(f"scanning {len(objs)} objects at {len(sample_frames)} frames")
+    log(f"looking at {len(objs)} objects in {len(sample_frames)} frames")
     for k, f in enumerate(sample_frames):
         scene.frame_set(int(f))
         dg = bpy.context.evaluated_depsgraph_get()
@@ -209,8 +198,8 @@ def scan(args: argparse.Namespace) -> None:
         "instanced_tags": [{"object": k, "instances": v} for k, v in sorted(instanced.items())],
     }
     util.write_json(Path(args.out).resolve(), result)
-    log(f"wrote {Path(args.out).resolve()}")
+    util.detail(f"wrote {Path(args.out).resolve()}")
 
 
 if __name__ == "__main__":
-    scan(parse_args(util.script_args()))
+    util.run(scan, parse_args(util.script_args()))

@@ -16,13 +16,14 @@ import fnmatch
 import math
 import os
 import time
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 import numpy as np
 
 from soundstage.blender import schema
-from soundstage.engine import cull, farfield, filters, kernels, panning, propagation, reverb, signals
+from soundstage.engine import advice, cull, farfield, filters, kernels, panning, propagation, reverb, signals
 from soundstage.engine.control import CONTROL_STEP, ControlGrid
 from soundstage.engine.geometry import SceneGeometry
 from soundstage.engine.scene import Scene, Source
@@ -46,6 +47,7 @@ class RenderResult:
     frames: tuple[int, int]
     sources: list[dict]
     warnings: list[str] = field(default_factory=list)
+    unheard: list[str] = field(default_factory=list)  # those of the warnings that measure_sources wrote
     timing_s: dict = field(default_factory=dict)
     stems: dict[str, np.ndarray] = field(default_factory=dict)  # group -> (n, 2), and "reverb"
     reverb: str | None = None
@@ -78,7 +80,9 @@ def _active_frames(src: Source, sample_len: int, scene: Scene, fa: int, fb: int)
 
 
 def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] = (),
-           mute: list[str] = (), workers: int | None = None, stems: bool = False) -> RenderResult:
+           mute: list[str] = (), workers: int | None = None, stems: bool = False,
+           progress: Callable[[float], None] | None = None) -> RenderResult:
+    """``progress`` is called after every chunk with the share that is done."""
     t_start = time.perf_counter()
     rate = scene.sample_rate
     s = scene.settings
@@ -105,7 +109,9 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
                         f"bake with the same detail_voices for every path")
 
     selected = select(scene.sources, list(solo), list(mute))
-    if scene.sources and not selected:
+    if not scene.sources:
+        warnings.append("the scene file has no sources: the render is silent")
+    elif not selected:
         warnings.append("no source selected (--solo/--mute): the render is silent")
     interp = propagation.interpolator_for(s["quality"])
     env = reverb.environment(s["reverb"], rate, s["reverb_room_rolloff"]) if s["reverb"] else None
@@ -152,7 +158,7 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
     def build(src: Source, c: RenderContext = ctx) -> tuple[list, float]:
         sample_rate = c.emission_rate if src.spatial else rate
         sample = signals.load_sample(src.params["sample"], sample_rate, pitch=src.params["pitch"],
-                                     stereo=not src.spatial)
+                                     stereo=not src.spatial, cyclic=signals.seamless(src.params))
         return make_renderers(c, src, sample), len(sample) * rate / sample_rate
 
     master = np.zeros((n1 - n0, 2))
@@ -263,6 +269,8 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
                     master[c0 - n0: c1 - n0] += wet
                     if stems:
                         buses["reverb"][c0 - n0: c1 - n0] += wet
+                if progress is not None:
+                    progress((c1 - n0) / (n1 - n0))
         for i, v in enumerate(voices):
             infos[i] = [r.info for r in v]
     else:
@@ -414,12 +422,15 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
                         buses["reverb"][c0 - n0: c1 - n0] += wet
                 for i in [i for i, (_, last) in alive.items() if ci > last]:  # their crossfade out is done
                     infos[i] += [_summary(r.info) for r in alive.pop(i)[0]]
+                if progress is not None:
+                    progress((c1 - n0) / (n1 - n0))
         for i, (rs, _) in alive.items():
             infos[i] += [_summary(r.info) for r in rs]
         for v in far.voices:
             if v.stats:
                 infos[v.source].append({"distance": np.array(v.stats["distance"]), "rate": np.array(v.stats["rate"]),
-                                        "delay": np.array(v.stats["delay"]), "clamped": 0, "before_bake": 0.0})
+                                        "delay": np.array(v.stats["delay"]), "motion": np.array(v.stats["motion"]),
+                                        "clamped": 0, "ahead": 0.0, "before_bake": 0.0})
         far_chunks = int(np.sum(~near[far_ids])) if far_ids else 0
         lod = {"detail_voices": detail, "far_sources": len(far_ids), "far_voices": len(far.voices),
                "far_share": round(far_chunks / max(len(active) * n_chunks, 1), 4), "near_runs": run_stats["runs"],
@@ -446,17 +457,15 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
     before_bake: list[tuple[float, str]] = []
     stats: dict[str, dict] = {}
     fb_ok = np.array(frame_blocks[1:]) > np.array(frame_blocks[:-1])
-    threshold = float(filters.db_to_gain(AUDIBLE_DBFS))
     chunk_s = np.array([(c1 - c0) / rate for c0, c1 in chunks])
     total_s = (n1 - n0) / rate
     culled_whole = 0
     non_finite: list[str] = []
     for i, src in enumerate(active):
-        fp = frame_peak[i] * master_gain  # the source's peaks as they are in the output
+        fp = frame_peak[i] * master_gain
         if not np.isfinite(fp).all():
             non_finite.append(src.id)
             fp = np.where(np.isfinite(fp), fp, 0.0)
-        audible = int(np.sum((fp > threshold) & fb_ok)) if n_blocks else 0
         st = {
             "id": src.id,
             "group": src.group,
@@ -464,15 +473,15 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
             "mode": src.params["mode"],
             "spatial": src.spatial,
             "active_frames": _active_frames(src, sample_len[src.id], scene, fa, fb),
-            "peak_dbfs": round(float(filters.gain_to_db(fp.max() if n_blocks else 0.0)), 2),
-            "audible_frames": audible,
+            "peak_dbfs": None,  # these two: measure_sources
+            "audible_frames": 0,
+            "_frame_peaks": fp[fb_ok] if n_blocks else np.zeros(0),
         }
-        whole = False
         if keep is not None:
             culled = float(np.sum(chunk_s[~keep[i].any(axis=0)]))
             st["culled_s"] = round(culled, 2)
-            whole = culled >= total_s - 1e-9
-            culled_whole += whole
+            st["_silent"] = culled >= total_s - 1e-9
+            culled_whole += st["_silent"]
         if src.spatial and infos[i]:
             info = infos[i]
             dist = np.concatenate([x["distance"] for x in info])
@@ -481,11 +490,13 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
             st["distance_m"] = [round(float(dist.min()), 2), round(float(dist.max()), 2)]
             st["delay_ms"] = [round(float(delay.min()) * 1e3, 1), round(float(delay.max()) * 1e3, 1)]
             st["rate"] = [round(float(rates.min()), 4), round(float(rates.max()), 4)]
+            moving = np.concatenate([x["motion"] for x in info])
+            st["motion_db"] = [round(float(filters.gain_to_db(x)), 2) + 0.0 for x in (moving.min(), moving.max())]
             clamped = max(x["clamped"] for x in info)
             if clamped:
                 warnings.append(f"{src.id}: playback rate clamped to [{propagation.RATE_MIN:g}, "
-                                f"{propagation.RATE_MAX:g}] for {clamped * step / rate:.2f} s "
-                                "(near- or supersonic motion)")
+                                f"{propagation.RATE_MAX:g}] for {clamped * step / rate:.2f} s, heard up to "
+                                f"{max(x['ahead'] for x in info):.2f} s early there (near- or supersonic motion)")
             early = max(x["before_bake"] for x in info)
             if early:
                 before_bake.append((early, src.id))
@@ -499,23 +510,21 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
                     st["visibility"] = [round(float(v.min()), 2), round(float(v.max()), 2)]
                     st["occluded_frames"] = int(np.sum(v < 0.5))
         stats[src.id] = st
-        if audible == 0 and not whole:
-            warnings.append(f"{src.id}: never audible (peak below {AUDIBLE_DBFS:g} dBFS in every frame)")
     for src in skipped:
         length = signals.sample_stats(src.params["sample"])[2] * rate / src.params["pitch"]
         stats[src.id] = {"id": src.id, "group": src.group, "sample": os.path.basename(src.params["sample"]),
                          "mode": src.params["mode"], "spatial": src.spatial,
                          "active_frames": _active_frames(src, length, scene, fa, fb),
-                         "peak_dbfs": round(float(filters.gain_to_db(0.0)), 2), "audible_frames": 0,
-                         "culled_s": round(total_s, 2)}
+                         "peak_dbfs": None, "audible_frames": 0, "culled_s": round(total_s, 2),
+                         "_frame_peaks": np.zeros(0), "_silent": True}
     if non_finite:
         warnings.append(f"non-finite samples came from {', '.join(non_finite)}")
     if before_bake:
         worst, worst_id = max(before_bake)
         pad = worst - float(scene.seconds(scene.frames[0]))
         warnings.append(f"{len(before_bake)} source(s) need positions from before the baked range (up to "
-                        f"{worst:.2f} s, {worst_id}); positions are held there. Re-bake with --pad "
-                        f"{math.ceil(pad * 10) / 10:g} for exact delays and Doppler at the start")
+                        f"{worst:.2f} s, {worst_id}); positions are held there. Bake again "
+                        f"with --set pad_seconds={math.ceil(pad * 10) / 10:g} for exact delays and Doppler at the start")
     culling = None
     if cull_db is not None:
         n_voices = sum(len(k) for k in keep) + len(skipped) if keep is not None else 0
@@ -526,7 +535,7 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
     timing = {"load": round(t_loaded - t_start, 3), "dsp": round(t_dsp - t_loaded, 3), "workers": n_workers}
     if cull_db is not None:
         timing["cull"] = round(t_cull, 3)
-    return RenderResult(
+    result = RenderResult(
         audio=master,
         rate=rate,
         frames=(fa, fb),
@@ -538,13 +547,35 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
         culling=culling,
         lod=lod,
     )
+    measure_sources(scene, result)
+    return result
+
+
+def measure_sources(scene: Scene, result: RenderResult, gain: float = 1.0) -> None:
+    """Fill in how loud every source is in the output (``peak_dbfs``, ``audible_frames``) and warn about
+    those never audible. ``gain`` is what normalization put on the mix after the render: a scene far
+    below ``AUDIBLE_DBFS`` is heard well once it is raised."""
+    sources = {src.id: src for src in scene.sources}
+    result.warnings[:] = [w for w in result.warnings if w not in result.unheard]
+    result.unheard = []
+    whole_shot = result.frames == (scene.frame_start, scene.frame_end)
+    threshold = float(filters.db_to_gain(AUDIBLE_DBFS))
+    for st in result.sources:
+        peaks = st["_frame_peaks"] * gain
+        st["peak_dbfs"] = round(float(filters.gain_to_db(peaks.max() if len(peaks) else 0.0)), 2)
+        st["audible_frames"] = int(np.sum(peaks > threshold))
+        elsewhere = st["active_frames"] is None and not whole_shot  # it plays in a part that is not rendered
+        if not st["audible_frames"] and not st.get("_silent") and not elsewhere:
+            result.unheard.append(f"{st['id']}: never audible (peak below {AUDIBLE_DBFS:g} dBFS in every frame): "
+                                  f"{advice.why_unheard(sources[st['id']], st, scene.settings)}")
+    result.warnings += result.unheard
 
 
 def _summary(info: dict) -> dict:
     """A near renderer's statistics with its per-control-point arrays reduced to their range (a bed's
     renderer has none)."""
     out = dict(info)
-    for key in ("distance", "rate", "delay"):
+    for key in ("distance", "rate", "delay", "motion"):
         x = info.get(key)
         if x is not None:
             out[key] = np.array([x.min(), x.max()]) if len(x) else x

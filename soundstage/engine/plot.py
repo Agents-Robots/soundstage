@@ -1,6 +1,6 @@
 """Debug plot (``<mix>.plot.png``, FR-65): per-source tracks over a frame axis.
 
-Rows: propagation distance, level (distance, cone, rear and occlusion gains with the pan law's
+Rows: propagation distance, level (distance, motion, cone, rear and occlusion gains with the pan law's
 power), pan (lateral sine, -1 left .. +1 right), propagation delay, playback rate (Doppler), and
 occlusion visibility when baked. Up to ``MAX_SOURCES`` of the loudest spatial sources are drawn, so
 an agent can check a render by looking at it (NFR-6). Needs matplotlib (extra ``plot``).

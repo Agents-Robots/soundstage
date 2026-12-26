@@ -1,13 +1,15 @@
 """Level laws and the culling rule, shared by the bake (inside Blender) and the engine.
 
 - ``distance_gain``: the distance models (as in OpenAL and Blender).
+- ``motion_gains``: how a source's own motion changes its level (louder ahead of it, quieter behind).
 - ``skip_mask``: the culling rule. Per group and chunk, the quietest entries are skipped while
   their summed energy stays within ``10^(budget_db / 10)`` of the group's total, so the error of
   everything skipped stays within the budget however many quiet sources add up (a per-source
   threshold does not bound it). Entries that may not be skipped (beds) count towards the total.
 
 numpy only (no bpy, no scipy), so both halves can import it (NFR-7).
-Spec: docs/spec/signal-model.md#distance-gain, #culling; model: research/models/culling.md.
+Spec: docs/spec/signal-model.md#distance-gain, #level-of-moving-sources, #culling; models:
+research/models/source-motion.md, culling.md.
 """
 
 from __future__ import annotations
@@ -18,6 +20,9 @@ DISTANCE_MODELS = ("inverse_clamped", "linear_clamped", "exponential_clamped", "
 
 BOUND_MARGIN_DB = 20.0
 """Upper-bound estimates (the render before setup, the bake) skip only this far below the budget."""
+
+MOTION_MACH_MAX = 0.75
+"""Motion counts up to this Mach number, where the playback rate reaches its limit of 4 (+24 dB)."""
 
 
 def distance_gain(d: np.ndarray, model: str, ref: float, max_distance: float | None, rolloff: float) -> np.ndarray:
@@ -34,6 +39,23 @@ def distance_gain(d: np.ndarray, model: str, ref: float, max_distance: float | N
     if model == "none":
         return np.ones_like(dc)
     raise ValueError(f"unknown distance model {model!r}")
+
+
+def motion_gains(toward: np.ndarray, speed: np.ndarray, strength: float) -> tuple[np.ndarray, np.ndarray]:
+    """Linear gains of the direct sound and of the reverb send of a source that moves through the air.
+
+    ``toward``: the Mach number of its motion towards the listener (negative: away), ``speed``: of its
+    motion in any direction, both when the sound was emitted; ``strength``: share of the physical level
+    change in decibels. The direct sound of a moving source has the pressure of one at rest times
+    ``1 / (1 - toward)^2``; the room gets its power, the mean over all directions: ``1 / (1 - speed^2)``.
+    """
+    direct = (1.0 - np.minimum(toward, MOTION_MACH_MAX)) ** (-2.0 * strength)
+    return direct, (1.0 - np.minimum(speed, MOTION_MACH_MAX) ** 2) ** (-strength)
+
+
+def motion_strength(settings: dict, params: dict) -> float:
+    """``strength`` for ``motion_gains``: ``doppler_level``, less where the source's Doppler is reduced."""
+    return float(settings["doppler_level"] * min(settings["doppler_factor"] * params["doppler"], 1.0))
 
 
 def skip_mask(energy: np.ndarray, groups: list, budget_db: float, cullable: np.ndarray | None = None,

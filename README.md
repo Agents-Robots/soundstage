@@ -17,8 +17,9 @@ distant ones arrive late, as they would in air, and a source behind a building i
 file starts exactly on the first frame, so it drops straight onto the video editor's timeline
 (made for DaVinci Resolve) next to the rendered frames.
 
-- **Based on scientific research.** Every effect is a published acoustic model, and each is
-  checked by measurement in the rendered sound ([The science](#the-science)).
+- **Computed from physics.** Built on published acoustic models, with tuned values where the picture or
+  the loudspeakers need them. The implementation is checked by measurement in the rendered sound
+  ([The science](#the-science)).
 - **Scales to thousands of sound sources.** A street of 10 000 cars with 20 000 sources renders
   in about three minutes ([How long it takes](#how-long-it-takes)).
 
@@ -29,19 +30,26 @@ pitch bend per pass-by, and all of it again after each camera cut. The Blender s
 holds what those curves describe: where every object and the camera are on every frame, the
 lens, and what stands in between. SoundStage reads it from there, so when the camera path or the
 cut changes, one more run makes the sound fit the picture again. The same scene and the same
-samples give the same file, bit for bit.
+samples give the same sound, sample for sample, on the same installation.
 
 ```
-Blender scene (speakers or tags) ──▶ bake (camera + object paths) ──▶ render ──▶ stereo WAV ──▶ Resolve
+Blender scene (speakers or tags) ──▶ bake (camera + object paths) ──▶ render ──▶ stereo sound file ──▶ video editor
 ```
 
-SoundStage is a command-line tool, not an add-on: headless Blender bakes the scene, the engine
-renders it. The .blend file is only read.
+SoundStage is a command-line tool: headless Blender bakes the scene, the engine renders it.
+Nothing is installed in Blender, and the .blend file is only read.
+
+```bash
+pip install soundstage
+soundstage make shot.blend        # shot.wav, as long as the shot, at -16 LUFS
+```
 
 ## How to use it
 
+New to it? The [tutorial](docs/tutorial.md) goes from an animation to a finished file, without a script.
+
 There are three ways to say which object makes which sound. They can be mixed in one scene, and
-all end in the same two commands.
+all end in the same commands.
 
 ### 1. By hand, in Blender
 
@@ -50,17 +58,25 @@ Blender's own Speaker objects are the sources, and the scene's active camera is 
 1. Add → Speaker and parent it to the object that makes the sound.
 2. Object Data → Sound: open a sound file (mono for spatial sound). The speaker plays the file
    once at each of its NLA sound strips.
-3. Volume, Pitch, Distance and Cone of the speaker carry over. For a loop, such as an engine, add
-   a custom property `sfx_speaker` (type String) to the speaker: `{"mode": "loop", "group": "engines"}`.
+3. Volume, Pitch, Distance and Cone of the speaker carry over. Set Distance Reference to the distance
+   up to which the sound has its full volume. For a loop, such as an engine, add a custom property
+   named `sfx_loop` to the speaker.
 4. Animate as usual. If timeline markers switch between cameras, the sound cuts with the picture.
-5. Bake and render, then put the WAV on the editor's timeline at the first frame:
+5. Make the sound, then put it on the editor's timeline at the first frame:
+
+```bash
+soundstage make shot.blend --set reverb=city_streets
+```
+
+For a mix that goes on in an audio editor, the two halves of `make` run on their own, leave the
+levels as they are and write one file per group of sounds:
 
 ```bash
 soundstage bake shot.blend --out audio/bake                 # camera, speakers, what hides them
-soundstage render audio/bake/scene.json -o audio/shot.wav --report --plot --set reverb=city_streets
+soundstage render audio/bake -o audio/shot.wav --stems --report --plot --set reverb=city_streets
 ```
 
-Details: [usage, speakers](docs/usage.md#2b-or-place-speaker-objects-by-hand); a worked example:
+Details: [usage, speakers](docs/usage.md#2-place-speaker-objects); a worked example:
 [how a race film got its sound](docs/race-film.md).
 
 ### 2. In the script that builds the scene
@@ -77,7 +93,7 @@ tag.add_sound(crate, "impact.wav", mode="once", frame=180, sync_to_picture=True)
 ```
 
 For an existing .blend, the same lines go into a separate file that the bake applies
-(`soundstage bake shot.blend --run sounds.py --out audio/bake`); the .blend stays untouched.
+(`soundstage make shot.blend --run sounds.py`); the .blend stays untouched.
 Details: [scene-builder guide](docs/scene-builder-guide.md), [all tag keys](docs/spec/tagging.md).
 
 ### 3. With a coding agent
@@ -90,12 +106,13 @@ frames. The final check is by ear.
 
 ## What it does
 
-- **Placement**: loudness by distance (OpenAL distance models), constant-power panning with a
+- **Placement**: loudness by distance (OpenAL distance models) and by motion (louder ahead of a fast
+  source than behind it), constant-power panning with a
   small interaural delay and head shadow, a cue for sources behind the camera, directivity cones.
   Panning follows the picture: a source at the frame edge is heard at the screen edge whatever
   the lens, and zooms move sounds with the picture ([E17](research/experiments/E17-lens-and-pan.md)).
 - **Propagation**: sound travels at 343 m/s, so distant events are heard late; Doppler from the
-  motion of sources and camera (exact retarded time, not an approximation); air absorption after
+  motion of sources and camera, from the time at which each sound left its source; air absorption after
   ISO 9613-1; clean camera cuts.
 - **Environment**: occlusion behind buildings and vehicles, baked by ray casting in Blender
   (quieter, duller, low frequencies bending around edges); reverb from 113 named environments
@@ -103,20 +120,25 @@ frames. The final check is by ear.
   with distance so distant traffic does not fill the reverb.
 - **Scale**: thousands of sources. The loudest 64 of each group run the full chain, the rest a
   cheaper far field; culling skips what is inaudible within an error budget. 10 000 flying cars,
-  each with its engine, render 60 s in under 3 minutes and 12 GB ([E18](research/experiments/E18-traffic.md)).
-- **Output**: 48 kHz float WAV aligned to the first frame, stems per group for Fairlight, a
-  loudness report (LUFS, true peak), optional normalization and true-peak limiting, a debug plot,
-  an MP4 preview for sync checks.
-- **Reproducible**: the bake is headless, tags can live in scripts, renders are bit-identical for
-  the same inputs, every model is documented with its measurements ([research](research/README.md)).
+  each with its engine, render 60 s in under 3 minutes and 12 GB
+  ([E18](research/experiments/E18-traffic.md)).
+- **Output**: WAV (48 kHz, 32-bit float), FLAC, MP3 or OGG, aligned to the first frame; stems per
+  group for Fairlight, a loudness report (LUFS, true peak), normalization and true-peak limiting, a
+  debug plot, an MP4 preview for sync checks. Warnings and hints name what a scene lacks: a source
+  that is never heard and why, reverb that covers the direct sound, a setting without effect.
+- **Reproducible**: the bake is headless, tags can live in scripts, the same inputs on the same
+  installation render to the same samples, every model is documented with its measurements
+  ([research](research/README.md)).
 
 Not yet: binaural and ambisonic output, animated parameters, random variation of one-shots
 ([roadmap](docs/roadmap.md)).
 
 ## The science
 
-Every effect is a model from the acoustics and audio literature, and each one is measured in the
-rendered audio against an answer known from geometry, a standard or a preset.
+The effects are models from the acoustics and audio literature, and each one is measured in the
+rendered audio against an answer known from geometry, a standard or a preset. That shows that the
+models are computed correctly. Where a model leaves a choice, or a loudspeaker needs a gentler value
+than a listener in the field, the value is tuned, and the model's page says which and why.
 
 ![Spectrogram of a propeller plane passing: about fifteen harmonics bend downwards as it passes, with three dashed curves computed from its path lying on them](site/img/sci-spectrogram.webp)
 
@@ -127,20 +149,21 @@ curves are computed from the plane's baked path and the speed of sound alone.*
 |---|---|---|
 | Doppler and delay | One time-varying delay per source, driven by the geometry (Smith, Serafin, Abel, Berners 2002) | A 1 kHz tone on four vehicles stays within 0.11 % of the geometry; a blow 171.5 m away arrives after 500.09 ms (500.00) |
 | Distance and air | Inverse distance law (OpenAL 1.1); ISO 9613-1 | −24.15 dB over four doublings (−24.08); −48.6 dB around 8 kHz at 686 m (−48.8) |
-| Direction and the head | Constant-power panning (Pulkki 1997); Woodworth's time difference; head shadow of Brown and Duda (1998) | The near ear leads by 0.318 ms (0.321) |
+| Motion and level | The field of a moving monopole (Morse and Ingard 1968) | Within 0.02 dB of the exact field, at passes of 30 to 250 m/s ([E22](research/experiments/E22-source-motion.md)) |
+| Direction and the head | Constant-power panning (sine law); Woodworth's time difference, at half its size because loudspeakers add their own; head shadow of Brown and Duda (1998) | The near ear leads by 0.318 ms (0.321) |
 | Occlusion | Open share of the first Fresnel zone per band (Tsingos and Gascuel 1997) | −13.6 dB at 1 kHz behind a house (−13.6) |
 | Reverb | EFX presets as impulse responses of decaying noise (Moorer 1979; Välimäki et al. 2017) | A chapel decays in 4.64 s (4.62) |
 | Loudness | ITU-R BS.1770-4, EBU R 128 | Integrated loudness within 0.06 LU of the EBU test values and of ffmpeg's meter ([E14](research/experiments/E14-loudness-and-limiter.md)) |
 
 The numbers are checks of the feature video ([examples/showcase](examples/showcase/)); the
-[website](https://agents-robots.github.io/soundstage/science.html) shows more charts. Each of the 22
-models has a page with its formulas, alternatives and limits, 20 experiments reproduce the
+[website](https://agents-robots.github.io/soundstage/science.html) shows more charts. Every
+model has a page with its formulas, alternatives and limits, the experiments reproduce the
 measurements behind the defaults, and the sources are listed with open copies where they exist:
 [research](research/README.md), [papers and standards](research/papers/README.md).
 
 ## Try it
 
-Requires Linux, Python 3.12+ and Blender 5.x on `PATH`; ffmpeg for previews.
+Requires Linux, Python 3.11 or newer and Blender 4.5 LTS or newer on `PATH`; ffmpeg for previews.
 
 ```bash
 git clone https://github.com/Agents-Robots/soundstage && cd soundstage
@@ -153,16 +176,16 @@ blender -b --factory-startup --python examples/flyby.py -- --save out/flyby.blen
 ```
 
 The tool alone, without the examples, is on PyPI: `pip install soundstage` (or
-`'soundstage[plot]'` for the debug plot) gives the `soundstage` command (scan, bake, render,
-preview).
+`'soundstage[plot]'` for the debug plot) gives the `soundstage` command (make, scan, bake, render,
+preview and more, see `soundstage --help`).
 
 `out/flyby/mix.wav` is 8 seconds of a ship passing from left to right (its engine drops in pitch
 as it passes), a beacon beeping on the left and a crate hitting the ground on the right, in the
 reverb of a city street; `mix.plot.png` shows each source's distance, level, pan, delay, pitch and
 visibility over the frames.
 
-For your own animation, continue with [usage](docs/usage.md): samples, speakers and tags, baking,
-rendering, importing into Resolve.
+For your own animation, continue with the [tutorial](docs/tutorial.md), then with
+[usage](docs/usage.md): samples, speakers and tags, baking, rendering, importing into Resolve.
 
 ## How long it takes
 
@@ -230,15 +253,22 @@ this was within 17 % of the measured time.
 
 ## Documentation
 
+- [Tutorial](docs/tutorial.md): your first shot with sound, without a script
 - [Usage](docs/usage.md): speakers and tags, baking, rendering, importing into Resolve
-- [How a race film got its sound](docs/race-film.md): one shot from the first speaker to the mix, with the film's numbers
+- [How a race film got its sound](docs/race-film.md): one shot from the first speaker to the mix,
+  with the film's numbers
 - [Scene-builder guide](docs/scene-builder-guide.md): sound in scripts that build scenes
 - [Agent guide](docs/agent-guide.md): add sound to an existing animation, step by step
 - [Requirements](docs/requirements.md) and [roadmap](docs/roadmap.md)
-- [Architecture](docs/architecture.md) and the [specifications](docs/spec/): [tagging](docs/spec/tagging.md), [scene format](docs/spec/scene-format.md), [signal model](docs/spec/signal-model.md), [command line](docs/spec/cli.md)
-- [Research](research/README.md): survey of existing tools, one page per acoustic model with its choices, reproducible experiments, papers; and the [decision records](docs/adr/README.md)
-- [AGENTS.md](AGENTS.md) for coding agents working on this repo, [CONTRIBUTING.md](CONTRIBUTING.md) for people
-- The [website](https://agents-robots.github.io/soundstage/) is the folder [site/](site/), deployed by a workflow on every push to `main`
+- [Architecture](docs/architecture.md) and the [specifications](docs/spec/):
+  [tagging](docs/spec/tagging.md), [scene format](docs/spec/scene-format.md), [signal
+  model](docs/spec/signal-model.md), [command line](docs/spec/cli.md)
+- [Research](research/README.md): survey of existing tools, one page per acoustic model with its
+  choices, reproducible experiments, papers; and the [decision records](docs/adr/README.md)
+- [AGENTS.md](AGENTS.md) for coding agents working on this repo, [CONTRIBUTING.md](CONTRIBUTING.md)
+  for people
+- The [website](https://agents-robots.github.io/soundstage/) is the folder [site/](site/), deployed
+  by a workflow on every push to `main`
 
 ## Status
 

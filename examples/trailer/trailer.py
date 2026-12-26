@@ -75,7 +75,7 @@ def session() -> None:
     out = films.OUT / "window"
     soundstage = str(Path(sys.executable).parent / "soundstage")
     run = lambda *cmd: subprocess.run([soundstage, *cmd], check=True, cwd=out, capture_output=True, text=True).stdout.splitlines()  # noqa: E731
-    bake = run("bake", str(films.projects()["race"] / "film_test.blend"), "--run", str(HERE / "race_shot.py"), "--run", str(HERE / "sounds.py"), "--out", "race")
+    bake = run("bake", "--verbose", str(films.projects()["race"] / "film_test.blend"), "--run", str(HERE / "race_shot.py"), "--run", str(HERE / "sounds.py"), "--out", "race")
     render = run("render", "race/scene.json", "-o", "mix.wav", "--normalize", "-20")
     first = next(n for n, line in enumerate(render) if line.startswith("wrote"))
     answers = {"bake": next(line for line in bake if line.startswith("baking")).split(";")[0], "render": "\n".join(render[first:first + 6])}

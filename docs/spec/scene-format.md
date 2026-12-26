@@ -46,6 +46,7 @@ changing the meaning of a key does, together with this spec.
     "sample_rate": 48000,
     "speed_of_sound": 343.0,
     "doppler_factor": 1.0,
+    "doppler_level": 1.0,
     "air_absorption": 1.0,
     "air_temperature_c": 20.0,
     "air_humidity_pct": 50.0,

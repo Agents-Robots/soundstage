@@ -16,7 +16,7 @@ how to rebuild) `scene.json` and `scene.npz`, the command line, the `.report.jso
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python tools/make_test_samples.py        # the samples the tests and examples use
 .venv/bin/pytest -m "not blender"                  # unit tests, about a minute
-.venv/bin/pytest                                   # plus the end-to-end tests (Blender 5.x on PATH)
+.venv/bin/pytest                                   # plus the end-to-end tests (Blender 4.5 LTS or newer on PATH)
 .venv/bin/ruff check .                             # lint
 ```
 

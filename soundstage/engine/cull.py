@@ -7,9 +7,10 @@ there and not only on average over a 4 s chunk; a voice skips a chunk when every
 
 1. ``before_setup``: an upper bound per source and block from the baked positions alone: the
    straight-line distance at every baked sample, mapped to its reception time by the travel time,
-   the distance law, gain, send and the sample's highest 10 ms mean square. Cone, occlusion, pan
-   and filters can only lower it. Sources whose bounds stay ``BOUND_MARGIN_DB`` below the budget in
-   every block are not set up at all, which saves their setup time and memory.
+   the distance law, the level change of a moving source, gain, send and the sample's highest 10 ms
+   mean square. Cone, occlusion, pan and filters can only lower it. Sources whose bounds stay
+   ``BOUND_MARGIN_DB`` below the budget in every block are not set up at all, which saves their setup
+   time and memory.
 2. ``plan``: for the voices that were set up, the estimate from the renderers (gains on the control
    grid, the share of the sample's spectrum the filters pass, the dry signal's energy: ``power``),
    summed per block; True where a voice renders.
@@ -23,9 +24,10 @@ import numpy as np
 
 from soundstage.engine import signals
 from soundstage.engine.control import ControlGrid
+from soundstage.engine.geometry import TELEPORT_FACTOR
 from soundstage.engine.reverb import SendLaw
 from soundstage.engine.scene import Scene, Source
-from soundstage.levels import BOUND_MARGIN_DB, distance_gain, skip_mask
+from soundstage.levels import BOUND_MARGIN_DB, distance_gain, motion_gains, motion_strength, skip_mask
 
 BLOCK_S = 0.4
 """Length of the blocks the culling rule is applied to (EBU R 128 momentary-loudness window)."""
@@ -76,17 +78,31 @@ def _per_chunk(r: np.ndarray, value: np.ndarray, edges_s: np.ndarray, reduce: st
     return out
 
 
+def _mach(t: np.ndarray, pos: np.ndarray, rel: np.ndarray, d: np.ndarray, c: float,
+          max_speed: float) -> tuple[np.ndarray, np.ndarray]:
+    """Mach numbers of a source at its baked samples, towards the listener and in any direction: the
+    larger of the two intervals beside each sample (teleports left out)."""
+    if len(t) < 2:
+        return np.zeros(len(t)), np.zeros(len(t))
+    v = np.diff(pos, axis=0) / np.diff(t)[:, None]
+    v[np.linalg.norm(v, axis=1) > max_speed] = 0.0
+    sides = np.stack([np.concatenate([v[:1], v]), np.concatenate([v, v[-1:]])]) / c
+    toward = -np.einsum("sni,ni->sn", sides, rel) / np.maximum(d, 1e-12)
+    return toward.max(axis=0), np.linalg.norm(sides, axis=2).max(axis=0)
+
+
 def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, int]],
               send: SendLaw | None) -> tuple[np.ndarray, np.ndarray]:
     """Upper bound and estimate of each source's energy per decision block, (sources, blocks) each,
     from the baked positions alone (no setup): the straight-line distance mapped to its reception
-    time, distance law, gain, send (``send``: its distance law, None without a reverb), and the
+    time, distance law, motion, gain, send (``send``: its distance law, None without a reverb), and the
     sample's highest 10 ms (bound) or mean (estimate) mean square, while the source sounds. Cone,
     occlusion, pan and filters can only lower them."""
     s, rate = scene.settings, scene.sample_rate
     t = np.asarray(scene.seconds(scene.frames), dtype=np.float64)
     lpos = scene.listener_matrix[:, :3, 3]
     c = float(s["speed_of_sound"])
+    max_speed = float(s["teleport_speed"] or TELEPORT_FACTOR * c)
     slack = float(np.median(np.diff(t))) if len(t) > 1 else 0.0
     edges_s = np.array([a for a, _, _ in spans] + [spans[-1][1]], dtype=np.float64) / rate
     lengths = np.diff(edges_s)
@@ -101,11 +117,15 @@ def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, i
         if not src.spatial:  # reception time = emission time; counts towards its group's total
             estimate[i] = g2 * ms_mean * _per_chunk(t, act, edges_s, "mean") * lengths
             continue
-        d = np.linalg.norm(scene.src_pos[:, src.track] - lpos, axis=1)
-        pw = g2 * rear * distance_gain(d, p["distance_model"], p["ref_distance"], p["max_distance"], p["rolloff"]) ** 2
+        rel = scene.src_pos[:, src.track] - lpos
+        d = np.linalg.norm(rel, axis=1)
+        moving, moving_send = motion_gains(*_mach(t, scene.src_pos[:, src.track], rel, d, c, max_speed),
+                                           motion_strength(s, p))
+        pw = g2 * rear * (moving * distance_gain(d, p["distance_model"], p["ref_distance"], p["max_distance"],
+                                                 p["rolloff"])) ** 2
         if send is not None:
             send_db = (p["reverb_send_db"] or 0.0) + s["reverb_send_db"]
-            pw = pw + 10.0 ** ((p["gain_db"] + send_db) / 10.0) * (distance_gain(
+            pw = pw + 10.0 ** ((p["gain_db"] + send_db) / 10.0) * (moving_send * distance_gain(
                 d, p["distance_model"], p["ref_distance"], p["max_distance"], send.room_rolloff) * send.factor(d)) ** 2
         pw = pw * act
         r = t + d / c

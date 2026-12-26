@@ -291,7 +291,7 @@ bpy.ops.wm.save_as_mainfile(filepath={str(tmp_path / 'deps.blend')!r})
     everything.write_text("from soundstage.blender import util; util.HIDE_UNNEEDED = False\n")
     baked = []
     for name, run in (("hidden", []), ("all", ["--run", str(everything)])):
-        assert main(["bake", str(blend), "--out", str(tmp_path / name), "--substeps", "2", "--pad", "0", *run]) == 0
+        assert main(["bake", "--verbose", str(blend), "--out", str(tmp_path / name), "--substeps", "2", "--pad", "0", *run]) == 0
         baked.append(np.load(tmp_path / name / "scene.npz"))
     hidden, everything = baked
     assert sorted(hidden.files) == sorted(everything.files)
