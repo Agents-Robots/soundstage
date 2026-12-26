@@ -2,7 +2,7 @@
 
 A minute that shows what SoundStage does by drawing the sound into finished film frames. The
 pictures come from two animations that use the library: a city flown over by a drone, and
-[The Podrace](https://www.youtube.com/watch?v=EqXUZ9d5nv4) by Christian Gloor, a race along a coast,
+[The Podrace](https://www.youtube.com/watch?v=iHtTZ12hGik) by Christian Gloor, a race along a coast,
 through a swamp and into a city. What is drawn over them is read from the scene files that their sound
 was rendered from. There is no score and no added sound: everything heard is a `soundstage render` of a
 baked scene.

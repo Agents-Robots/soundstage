@@ -1,6 +1,6 @@
 # How a race film got its sound
 
-In [The Podrace](https://www.youtube.com/watch?v=EqXUZ9d5nv4), a film by Christian Gloor, six racers fly
+In [The Podrace](https://www.youtube.com/watch?v=iHtTZ12hGik), a film by Christian Gloor, six racers fly
 along a coast, through a swamp and into a city at about 170 m/s, half the speed of sound. Their engines,
 and the loudspeakers of the festival they fly past, are rendered by SoundStage for every camera of the
 film. This page goes through one of its shots, from the first speaker to the mix, and then through what
