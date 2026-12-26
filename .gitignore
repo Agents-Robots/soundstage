@@ -3,6 +3,8 @@ __pycache__/
 *.pyc
 .venv/
 *.egg-info/
+build/
+dist/
 .pytest_cache/
 
 # Audio and render outputs (binaries stay out of git)

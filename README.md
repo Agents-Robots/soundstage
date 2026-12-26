@@ -163,7 +163,8 @@ measurements behind the defaults, and the sources are listed with open copies wh
 
 ## Try it
 
-Requires Linux, Python 3.11 or newer and Blender 4.5 LTS or newer on `PATH`; ffmpeg for previews.
+Requires Linux, macOS or Windows, Python 3.11 or newer and Blender 4.5 LTS or newer on `PATH`; ffmpeg
+for previews. On Windows the programs of the environment are in `.venv\Scripts\` instead of `.venv/bin/`.
 
 ```bash
 git clone https://github.com/Agents-Robots/soundstage && cd soundstage

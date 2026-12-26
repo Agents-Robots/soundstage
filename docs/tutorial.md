@@ -10,12 +10,21 @@ drawn by hand; they follow from the motion.
 
 ## 1. Install
 
-You need Blender 4.5 LTS or newer and Python 3.11 or newer, on Linux.
+You need Blender 4.5 LTS or newer and Python 3.11 or newer. On Linux and macOS, in a terminal:
 
 ```bash
 python3 -m venv soundstage-env
 soundstage-env/bin/pip install soundstage
 source soundstage-env/bin/activate      # in each new terminal
+soundstage --version
+```
+
+On Windows, in the Command Prompt:
+
+```bat
+py -m venv soundstage-env
+soundstage-env\Scripts\pip install soundstage
+soundstage-env\Scripts\activate
 soundstage --version
 ```
 
@@ -80,6 +89,7 @@ Speaker:speaker  sfx    -1.37      120             14.02-42.39
 report: shot.wav.soundstage/report.json
 ```
 
+The first run takes some seconds longer than later ones: the engine is compiled for your processor.
 `shot.wav` is as long as the shot and set to a loudness that suits online video. The table shows,
 for every sound, its peak, how many frames it can be heard in, and its smallest and largest distance
 to the camera. Read the lines that start with `warning:` or `hint:`, if there are any: they say what

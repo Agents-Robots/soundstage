@@ -66,6 +66,15 @@ def frame_range(text: str | None, scene) -> tuple[int, int] | None:
     return first, last
 
 
+def plot_module():
+    """The module that draws the plot. ValueError without matplotlib, which is optional."""
+    try:
+        from soundstage.engine import plot
+    except ImportError as e:
+        raise ValueError(f"--plot needs matplotlib (pip install 'soundstage[plot]'): {e}") from None
+    return plot
+
+
 def stem_names(scene) -> set[str]:
     """The stems that a render of ``scene`` can have."""
     return {src.group for src in scene.sources} | {"reverb"}
@@ -89,16 +98,10 @@ def produce(job: Job) -> int:
         for src in scene.sources:
             if p := written.get(Path(src.params["sample"]).resolve()):
                 raise ValueError(f"{p} is the sound of {src.id}: name another output with -o")
+        plot = plot_module() if job.plot else None
     except (SceneError, ValueError) as e:
         show("error", str(e))
         return 1
-    plot_module = None
-    if job.plot:
-        try:
-            from soundstage.engine import plot as plot_module
-        except ImportError as e:
-            show("error", f"--plot needs matplotlib (pip install 'soundstage[plot]'): {e}")
-            return 1
 
     line = Progress()
     try:
@@ -125,7 +128,7 @@ def produce(job: Job) -> int:
         mix.write_sound(out, result.audio, result.rate, pcm24=job.pcm24)
         for group, audio in result.stems.items() if job.stems else ():
             mix.write_sound(mix.stem_path(out, group), audio, result.rate, pcm24=job.pcm24)
-        plotted = plot_module.write_plot(job.plot, scene, result) if plot_module else None
+        plotted = plot.write_plot(job.plot, scene, result) if plot else None
         if job.report:
             report.write_report(job.report, rep)
     except (OSError, RuntimeError) as e:  # soundfile reports unwritable files as RuntimeError
@@ -191,6 +194,8 @@ def make(blend: Path, output: Path | None, bake_args: list[str], *, loudness: fl
     out = output or blend.with_suffix(".wav")
     try:
         mix.check_output(out, mix.MP3_RATES[-1])  # the name; the rate once the scene file has it
+        if plot:
+            plot_module()  # said before the bake, which may take long
     except ValueError as e:
         show("error", str(e))
         return 1

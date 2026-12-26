@@ -1,0 +1,194 @@
+"""What is to be heard in a scene: its settings, its sources, and what is wrong or doubtful about them.
+
+``read_settings`` and ``collect_sources`` check what the tags, speakers and scene settings say, fill in
+the defaults and find the sound files; they exit with every error at once. ``hints`` says what may not be
+meant, ``nothing_to_hear`` what to do about a scene without sounds. Texts: docs/spec/cli.md, "Warnings and
+hints".
+"""
+
+from __future__ import annotations
+
+import os
+from pathlib import Path
+
+import bpy
+
+from soundstage import presets
+from soundstage.blender import emitters, samples, schema, tag, util
+from soundstage.blender.tracks import Shot
+from soundstage.blender.util import log
+
+ENDS_EARLY_S = 1.0
+"""Silence after a speaker's only sound that is worth a hint."""
+
+
+def give_up(errors: list[str]) -> None:
+    """Exit with a list of errors, if there are any."""
+    for e in errors:
+        log(f"ERROR {e}")
+    if errors:
+        raise SystemExit(1)
+
+
+def read_settings(scene, changes: list[str]) -> dict:
+    """The scene's settings with ``changes`` (``KEY=VALUE``) and the defaults."""
+    settings = tag.get_scene_settings(scene)
+    try:
+        settings.update(schema.parse_settings(changes))
+    except ValueError as e:
+        raise SystemExit(str(e)) from None
+    give_up([f"scene settings: {e}" for e in schema.validate_settings(settings)])
+    return schema.resolve_settings(settings)
+
+
+def resolve_sample_path(sample: str, samples_root: str) -> str:
+    if sample.startswith("//"):
+        return os.path.normpath(bpy.path.abspath(sample))
+    if os.path.isabs(sample):
+        return os.path.normpath(sample)
+    return os.path.normpath(os.path.join(bpy.path.abspath(samples_root), sample))
+
+
+def resolve_reverb(reverb: str | None, samples_root: str) -> str | None:
+    """The reverb setting with an impulse-response file as an absolute path: relative to the .blend
+    (``//``), to the current folder or to ``samples_root``. Exits if there is no such file."""
+    if reverb is None or not presets.is_file(reverb):
+        return reverb
+    path = os.path.expanduser(reverb)
+    here = not path.startswith("//") and os.path.isfile(path)
+    path = os.path.abspath(path) if here else resolve_sample_path(path, samples_root)
+    if not os.path.isfile(path):
+        raise SystemExit(f"scene settings: reverb: impulse response not found: {path}")
+    return path
+
+
+def check_listener(scene, name: str | None) -> None:
+    """Exits if nothing in the scene can listen; a camera may also come from a timeline marker."""
+    if util.listener_object(scene, name) is None and not any(m.camera for m in scene.timeline_markers):
+        raise SystemExit(f"scene {scene.name!r} has no camera, and the sound is heard from there: add one, or select one "
+                         "and choose View > Cameras > Set Active Object as Camera")
+
+
+def find_sample(path: str, sound_dir: Path) -> tuple[str | None, str | None]:
+    """A sound file as the engine reads it (converted into ``sound_dir`` if need be), or None and what is
+    wrong with it."""
+    if not os.path.isfile(path):
+        return None, f"sample not found: {path}"
+    try:
+        return samples.readable(path, sound_dir), None
+    except ValueError as e:
+        return None, str(e)
+
+
+def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_range: tuple[int, int],
+                    scale: float) -> tuple[list[dict], list[emitters.Emitter], list[str]]:
+    """Validated, resolved sources with their emitters, and warnings. Exits listing all fatal errors,
+    which with ``skip_invalid`` are warnings and cost only their source."""
+    found, warnings = emitters.tagged_objects(scene), []
+    if settings["read_speakers"]:
+        speakers, w = emitters.speakers(scene, out / "sounds")
+        found += speakers
+        warnings += w
+    inside, w = emitters.instances(scene, int(settings["instance_limit"]), emitters.sample_frames(*frame_range), scale)
+    found += inside
+    warnings += w
+    sources, owners, errors, seen, converted = [], [], [], set(), set()
+    faults = warnings if skip_invalid else errors
+    for em in found:
+        is_speaker = em.instancer is None and em.obj.type == "SPEAKER" and tag.PROP not in em.obj
+        faults.extend(f"speaker {em.label}: {m}" for m in em.problems)
+        for index, entry in em.entries:
+            where = f"speaker {em.label}" if is_speaker else f"{em.label}[{index}]"
+            if problems := schema.validate_source(entry):
+                faults.extend(f"{where}: {m}" for m in problems)
+                continue
+            source = schema.resolve_source(entry, default_id=f"{em.label}:{index}")
+            given = resolve_sample_path(source["sample"], settings["samples_root"])
+            source["sample"], problem = find_sample(given, out / "sounds")
+            if problem is None and source["sample"] != given and given not in converted:
+                converted.add(given)
+                log(f"converted {os.path.basename(given)} to WAV")
+            problems = [] if problem is None else [problem]
+            if source["id"] in seen:
+                problems.append(f"duplicate id {source['id']!r}")
+            if problems:
+                faults.extend(f"{where}: {m}" for m in problems)
+                continue
+            seen.add(source["id"])
+            sources.append({"object": em.label, "index": index, **source})
+            owners.append(em)
+    give_up(errors)
+    return sources, owners, warnings
+
+
+def sequencer_sounds(scene) -> int:
+    """Sound strips in the video sequencer that are heard there."""
+    editor = scene.sequence_editor
+    strips = () if editor is None else getattr(editor, "strips_all", None) or getattr(editor, "sequences_all", ())
+    return sum(s.type == "SOUND" and not s.mute for s in strips)
+
+
+def has_sounds(scene) -> bool:
+    return any(o.get(tag.PROP) or (o.type == "SPEAKER" and o.data.sound and not o.data.muted) for o in scene.objects)
+
+
+def nothing_to_hear(scene, read_speakers: bool) -> str:
+    """What to do about a scene without sounds."""
+    others = [s.name for s in bpy.data.scenes if s != scene and has_sounds(s)]
+    if others:
+        return f"no sounds in scene {scene.name!r}, but in {', '.join(others)}: choose it with --scene"
+    if not read_speakers and any(o.type == "SPEAKER" for o in scene.objects):
+        return "no sounds: the scene setting read_speakers is off, and no object has a sound tag"
+    silent = [o for o in scene.objects if o.type == "SPEAKER" and o.data.sound]
+    if silent:
+        why = "are muted (Object Data properties)" if all(o.data.muted for o in silent) else \
+            "are muted, have no strip in the NLA editor or lie in collections excluded from the view layer"
+        return f"no sounds in this scene: its speakers {why}"
+    strips = ("; the sound strips in the video sequencer have no place in the scene and are not read"
+              if sequencer_sounds(scene) else "")
+    return ("no sounds in this scene: add a speaker where a sound comes from (Add > Speaker) and choose its sound "
+            f"in the Object Data properties, or tag objects in a script (--run){strips}")
+
+
+def ends_early(em: emitters.Emitter, source: dict, shot: Shot) -> str | None:
+    """A hint for a speaker that sounds from the start of the shot and falls silent long before its end:
+    a loop was probably meant."""
+    if em.obj.type != "SPEAKER" or source["mode"] != "once":
+        return None
+    triggers = source["frame"] if isinstance(source["frame"], list) else [source["frame"]]
+    if len(triggers) != 1 or triggers[0] > shot.start:
+        return None
+    try:
+        length = samples.level(source["sample"])[2] / source["pitch"]
+    except Exception:  # aud reads less than the engine; the render reports what neither reads
+        return None
+    end = (triggers[0] - shot.start) / shot.fps + length
+    whole = (shot.end + 1 - shot.start) / shot.fps
+    if end > whole - ENDS_EARLY_S:
+        return None
+    return (f"speaker {em.label} plays its sound once, {length:.1f} s, and is silent for the rest of the shot "
+            f"({whole:.1f} s). To repeat it, give the speaker the custom property {emitters.LOOP_PROP} (value: true)")
+
+
+def hints(scene, shot: Shot, sources: list[dict], owners: list[emitters.Emitter]) -> list[str]:
+    """What may not be meant, though nothing is wrong with it."""
+    out = [hint for em, s in zip(owners, sources) if (hint := ends_early(em, s, shot))]
+    out += [f"speaker {em.label} is hidden in renders and is heard all the same; mute it to leave it out"
+            for em in owners if em.obj.type == "SPEAKER" and em.obj.hide_render]
+    if strips := sequencer_sounds(scene):
+        out.append(f"{strips} sound strip(s) in the video sequencer are not in this mix, which holds the speakers and "
+                   "tagged objects")
+    return out
+
+
+def describe(source: dict) -> str:
+    """One source for people: what plays, and when."""
+    f = source["frame"]
+    if source["mode"] == "loop":
+        when = "loops all the time" if f is None else f"loops from frame {f:g}"
+    else:
+        f = f if isinstance(f, list) else [f]
+        when = f"once at frame {f[0]:g}" if len(f) == 1 else \
+            f"at frames {', '.join(f'{x:g}' for x in f[:4])}" + (f" and {len(f) - 4} more" if len(f) > 4 else "")
+    return (f"{source['id']}: {os.path.basename(source['sample'])}, {when}"
+            + ("" if source["spatial"] else ", without a place (bed)"))

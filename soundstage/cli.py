@@ -271,7 +271,8 @@ def build_parser() -> argparse.ArgumentParser:
     in_blender.add_argument("--run", action="append", default=[], metavar="SCRIPT",
                             help="Python script to run in Blender first, for example one that tags objects")
     in_blender.add_argument("--scene", dest="scene_name", help="scene name (default: the file's active scene)")
-    in_blender.add_argument("--blender", metavar="PATH", help="Blender program (default: SOUNDSTAGE_BLENDER, then PATH)")
+    in_blender.add_argument("--blender", metavar="PATH",
+                            help="Blender program (default: SOUNDSTAGE_BLENDER, then PATH, then the usual folders)")
     in_blender.add_argument("--verbose", action="store_true", help="also print counts and timings of the steps in Blender")
     for_bake = argparse.ArgumentParser(add_help=False)
     for_bake.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",

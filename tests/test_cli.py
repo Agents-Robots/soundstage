@@ -32,6 +32,17 @@ def test_plot_without_spatial_sources_is_skipped(make_scene, wav, tmp_path, caps
     assert not (tmp_path / "m.plot.png").exists()
 
 
+def test_a_missing_matplotlib_is_said_before_the_bake(tmp_path, monkeypatch, capsys):
+    from soundstage import engine
+    monkeypatch.setitem(sys.modules, "matplotlib", None)
+    monkeypatch.delitem(sys.modules, "soundstage.engine.plot", raising=False)
+    monkeypatch.delattr(engine, "plot", raising=False)
+    monkeypatch.setattr("soundstage.launch.bake", lambda *a, **k: pytest.fail("baked"))
+    (tmp_path / "shot.blend").touch()
+    assert main(["make", str(tmp_path / "shot.blend"), "--plot"]) == 1
+    assert "--plot needs matplotlib" in capsys.readouterr().err
+
+
 def test_stem_names_are_safe_file_names(make_scene, sine, tmp_path):
     scene = make_scene([{"sample": sine, "group": "engines/left side"}], [[0, 10, 0]])
     assert main(["render", str(scene.path), "-o", str(tmp_path / "m.wav"), "--stems"]) == 0

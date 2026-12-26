@@ -75,17 +75,12 @@ def side(q: np.ndarray) -> str:
 def speaker_info(obj) -> dict:
     """What a Speaker object will play (read as a source by the bake unless muted)."""
     spk = obj.data
-    frames = []
-    if obj.animation_data:
-        for track in obj.animation_data.nla_tracks:
-            if not track.mute:
-                frames += [s.frame_start for s in track.strips if s.type == "SOUND" and not s.mute]
     sound = spk.sound
     return {
         "name": obj.name,
         "sound": None if sound is None else (sound.name if sound.packed_file else bpy.path.abspath(sound.filepath)),
         "packed": bool(sound and sound.packed_file),
-        "strip_frames": sorted(float(f) for f in frames),
+        "strip_frames": emitters.strip_frames(obj)[0],
         "muted": spk.muted,
         "volume": spk.volume,
         "overrides": tag._plain(emitters.speaker_properties(obj)[0]),

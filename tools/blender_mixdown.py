@@ -42,7 +42,7 @@ import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
 from soundstage.blender import schema, tag, util  # noqa: E402
-from soundstage.blender.bake import collect_sources  # noqa: E402
+from soundstage.blender.collect import collect_sources  # noqa: E402
 from soundstage.blender.util import log  # noqa: E402
 
 DISTANCE_MODELS = {

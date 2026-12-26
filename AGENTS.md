@@ -45,8 +45,10 @@ ticket, not in a document.
 
 ## Environment
 
-- Linux, Python 3.11+. Always use the repo venv (`python3 -m venv .venv && .venv/bin/pip install
-  -e '.[dev]'`); do not rely on system packages.
+- Python 3.11+. Always use the repo venv (`python3 -m venv .venv && .venv/bin/pip install
+  -e '.[dev]'`; on Windows `.venv\Scripts\` instead of `.venv/bin/`); do not rely on system packages.
+- The code runs on Linux, macOS and Windows: name `encoding="utf-8"` when reading and writing text, link
+  folders with `launch.link_folder`, and leave the choice of cache folders to `launch.cache_folder`.
 - Blender 4.5 LTS or newer on `PATH` (`blender -b`), headless
   is enough: bake needs no GPU, display or audio device. Always
   `blender -b <file> --factory-startup -y --python ...`.

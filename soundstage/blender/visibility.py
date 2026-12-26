@@ -1,0 +1,104 @@
+"""The visibility of every spatial source over a bake: which part of its sound passes the occluders.
+
+``Visibility`` ties the rays (occlusion.py) and their culling (cull.py) to the samples of a shot: at
+``occlusion_rate`` it moves the occluders, finds where the sound heard now was emitted, computes the
+sources that may be heard, and counts which objects block them. The rest are filled in at the end.
+"""
+
+from __future__ import annotations
+
+import time
+from collections import Counter
+
+import numpy as np
+
+from soundstage.blender import cull, occlusion
+from soundstage.blender.tracks import Shot
+from soundstage.blender.util import detail
+
+NAMED_BLOCKERS = 3
+"""Objects named per source in the scene file, those that block the most paths."""
+
+
+class Visibility:
+    """Visibility of the sources ``spatial`` over the samples of ``shot``; ``None`` from ``of`` if no
+    source asks for it."""
+
+    @classmethod
+    def of(cls, scene, shot: Shot, spatial: list[dict], settings: dict) -> Visibility | None:
+        wanted = [j for j, s in enumerate(spatial) if s["occlusion"]]
+        return cls(scene, shot, spatial, wanted, settings) if wanted and settings["occlusion_rate"] > 0 else None
+
+    def __init__(self, scene, shot: Shot, spatial: list[dict], wanted: list[int], settings: dict):
+        self.shot, self.spatial, self.wanted = shot, spatial, wanted
+        self.radii = [spatial[j]["occlusion_radius"] for j in wanted]
+        self.speed_of_sound = settings["speed_of_sound"]
+        self.every = max(1, round(shot.fps * shot.substeps / settings["occlusion_rate"]))
+        self.frames: list[float] = []
+        self.values: list[np.ndarray] = []  # per computed sample (sources, bands), NaN where culled
+        self.blockers = [Counter() for _ in spatial]  # per source: blocked paths by object, over the shot
+        self.seconds = self.update_seconds = 0.0
+        t0 = time.perf_counter()
+        self.occluders = occlusion.Occluders(scene, [float(shot.first), (shot.first + shot.last) / 2, float(shot.last)],
+                                             settings["occluder_min_size"], shot.scale, settings["listener"])
+        found = self.occluders.counts
+        detail(f"occluders: {found['static']} static, {found['moving']} moving boxes, "
+               f"{found['carried']} travelling with the listener ({time.perf_counter() - t0:.1f} s; "
+               f"{self.occluders.walked} moving boxes looked up per sample in the instances); "
+               f"visibility every {self.every} samples")
+        self.culler, self.problem = None, None
+        if settings["cull_db"] is not None or settings["detail_voices"] is not None:
+            try:
+                self.culler = cull.Culler(spatial, wanted, settings, shot.fps)
+            except Exception as e:  # a sample aud cannot decode: compute every source's visibility
+                self.problem = f"culling off in the bake: sample levels not readable ({e})"
+
+    def sample(self, k: int, depsgraph, listener: np.ndarray, src_pos: np.ndarray) -> None:
+        """Compute sample ``k`` if its turn has come: ``depsgraph`` stands at it, the listener is at
+        ``listener`` (scene units), the sources were at ``src_pos`` (metres) at the samples up to ``k``."""
+        if k % self.every:
+            return
+        t0 = time.perf_counter()
+        scale, c, now = self.shot.scale, self.speed_of_sound, self.shot.frames[k] / self.shot.fps
+        # the path of the sound heard now: from where the source emitted it to the listener and occluders now
+        self.occluders.update(depsgraph, now, listener, c / scale)
+        self.update_seconds += time.perf_counter() - t0
+        emitted, velocity = occlusion.retarded_positions(self.shot.frames[:k + 1] / self.shot.fps,
+                                                         src_pos[:, self.wanted], listener * scale, c)
+        v = np.ones((len(self.spatial), len(occlusion.BANDS_HZ)), dtype=np.float32)
+        todo, direct = np.arange(len(self.wanted)), np.zeros(len(self.wanted), dtype=bool)
+        if self.culler is not None:
+            todo, direct = self.culler.keep(now, listener * scale, emitted, velocity, src_pos[k])
+            v[np.setdiff1d(self.wanted, np.asarray(self.wanted)[todo])] = np.nan  # filled in by finish
+        for few, part in ((False, todo[~direct]), (True, todo[direct])):
+            sel = [self.wanted[i] for i in part]
+            counts = [Counter() for _ in sel]
+            if not sel:
+                continue
+            if few:  # far-field sources: one broadband visibility
+                v[sel] = occlusion.direct_visibility(self.occluders, listener, emitted[part] / scale, counts)
+            else:
+                v[sel] = occlusion.visibility(self.occluders, listener, emitted[part] / scale,
+                                              [self.radii[i] for i in part], scale, c, counts)
+            for j, blocked in zip(sel, counts):
+                self.blockers[j].update(blocked)
+        self.frames.append(float(self.shot.frames[k]))
+        self.values.append(v)
+        self.seconds += time.perf_counter() - t0
+
+    def finish(self) -> tuple[dict[str, np.ndarray], dict]:
+        """The arrays of the scene file and the entry ``occlusion`` of its manifest."""
+        n = len(self.values)
+        detail(f"visibility: {n} samples x {len(self.wanted)} sources in {self.seconds:.1f} s "
+               f"({self.seconds / n * 1000:.0f} ms per sample, {self.update_seconds / n * 1000:.0f} ms of it "
+               f"moving the occluders)")
+        values, culled, direct = np.array(self.values, dtype=np.float32), None, None
+        if self.culler is not None:
+            culled, direct = (None if x is None else round(x, 4) for x in self.culler.report())
+            values = cull.fill(values)
+        paths = n * occlusion.PATHS
+        blockers = {s["id"]: [[name, round(count / paths, 3)] for name, count in blocked.most_common(NAMED_BLOCKERS)]
+                    for s, blocked in zip(self.spatial, self.blockers) if blocked}
+        return {"vis_frames": np.array(self.frames), "src_visibility": values}, {
+            "bands_hz": list(occlusion.BANDS_HZ), "samples": n, "occluders": self.occluders.counts,
+            "geometry": "boxes", "culled_share": culled, "direct_share": direct, "blockers": blockers}

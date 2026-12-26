@@ -115,13 +115,14 @@ Decisions taken with the user (2026-10-25):
 | NFR-2 | **Deterministic**: same scene file, samples and settings give bit-identical samples in the same installation (processor, Python packages). All randomness is seeded from source ids. | 1 |
 | NFR-3 | **Performance**: 50 sources over a 5-minute shot render in at most 5 minutes on a current desktop CPU from Phase 2 on (Phase 1 has no target). Bake of a 5-minute shot at 4 sub-frames takes at most a few minutes for scenes that rebuild quickly. | 2 |
 | NFR-4 | **No clicks or zipper noise** from parameter changes, cuts, loop seams, or sources passing through the camera. | 1 |
-| NFR-5 | **Headless**: everything runs on a Linux machine without GPU, display or audio device. | 1 |
+| NFR-5 | **Headless**: everything runs on a machine without GPU, display or audio device. | 1 |
 | NFR-6 | **Agent-verifiable**: every behaviour can be checked with numbers (report, tests) or images (plots, spectrograms), since agents cannot listen. | 1 |
 | NFR-7 | **Separation**: Blender-side code depends only on `bpy` and Blender's numpy; engine code does not depend on `bpy`. | 1 |
 | NFR-8 | **Documented defaults**: every constant has a documented default in the specs, and the code takes defaults from one place. | 1 |
 | NFR-9 | **Precision**: positions in float64; arrival time error below one sample; output level error of known-answer tests below 0.1 dB. | 1 |
 | NFR-10 | **Formats**: input samples at any sample rate and bit depth, mono or stereo; the engine reads WAV, FLAC, OGG, MP3 and AIFF itself (others: FR-32). | 1 |
 | NFR-11 | **Versions**: Blender from the oldest supported LTS release on (4.5), Python from 3.11 on. | 4 |
+| NFR-12 | **Systems**: Linux, macOS and Windows, with any characters in file names and names of objects. | 4 |
 
 ## Out of scope
 

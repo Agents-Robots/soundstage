@@ -13,6 +13,20 @@ def test_table_aligns_and_ranges_read_well():
     assert console.frame_list([3.0]) == "3" and console.frame_list([3.0, 9.0]) == "3..9 (2x)"
 
 
+def test_table_counts_the_columns_of_a_terminal():
+    assert console.width("Mo\u0308we→猫") == console.width("Möwe→猫") == 7
+    head, _, *rows = console.table([["Mo\u0308we→猫", 1.5], ["Tür", 1.5]], ["source", "dB"]).splitlines()
+    assert head.index("dB") == 9
+    assert [console.width(row.partition("1.5")[0]) for row in rows] == [9, 9]
+
+
+def test_table_counts_what_the_output_cannot_show(monkeypatch):
+    monkeypatch.setattr("sys.stdout", io.TextIOWrapper(io.BytesIO(), encoding="cp1252"))
+    head, _, *rows = console.table([["Möwe→", 1.5], ["Tür", 1.5]], ["source", "dB"]).splitlines()
+    assert rows[0].startswith("Möwe\\u2192  ")
+    assert head.index("dB") == rows[0].index("1.5") == rows[1].index("1.5")
+
+
 def test_progress_only_on_a_terminal(monkeypatch):
     class Terminal(io.StringIO):
         def isatty(self):

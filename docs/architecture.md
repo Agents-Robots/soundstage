@@ -10,8 +10,8 @@ decisions behind the structure are in [adr/](adr/README.md).
 │ generator scripts ──▶ tag.add_sound(obj, …) ──▶ obj["sfx"], scene["sfx_settings"]   │
 │ hand-made scenes  ──▶ Speaker objects (+ sfx_* properties), tags in instanced assets│
 │                                                    │                                │
-│ bake.py: collect sources (emitters.py), step frames + sub-frames, record listener   │
-│          and sources, visibility per band (occlusion.py), detect cuts               │
+│ bake.py: sources and settings (collect.py, emitters.py), step frames + sub-frames:  │
+│          listener, sources and cuts (tracks.py), visibility per band (visibility.py)│
 │          ──▶ scene.json + scene.npz                                                 │
 └──────────────────────────────────────────────────────┬──────────────────────────────┘
                                                        │ files (versioned contract)
@@ -56,7 +56,10 @@ decisions behind the structure are in [adr/](adr/README.md).
 | Module | Responsibility |
 |---|---|
 | `tag.py` | Public helper for generator scripts: add, clear, list sound tags; scene settings; validation of keys and types against the schema. `bpy` and stdlib only. |
-| `bake.py` | Script run with `blender -b … --python bake.py -- <args>`. Collects and validates the sources, resolves the listener per frame, steps through frames and sub-frames (`scene.frame_set(f, subframe=s)`), reads evaluated world matrices and the camera's frame edges (`view_frame`: lens, sensor fit, aspect, shift) from the depsgraph, applies tag offsets, samples visibility at `occlusion_rate`, detects cuts, resolves sample paths and defaults, writes the scene file. Uses Blender's bundled numpy. |
+| `bake.py` | Script run with `blender -b … --python bake.py -- <args>`. The order of a bake: settings and sources, stepping through frames and sub-frames, writing the scene file. |
+| `collect.py` | What is to be heard and what is wrong or doubtful about it: checks the settings and the tags, fills in defaults, finds the sound files, lists every error at once; hints, and what to do about a scene without sounds. |
+| `tracks.py` | `Shot`: the time axis (frames, padding, sub-frames). `Tracks`: per sample, from the evaluated depsgraph, the listener's matrix, its frame edges (`view_frame`: lens, sensor fit, aspect, shift), the cuts, and each source's position and direction with its tag's offset; the warning about too little padding. |
+| `visibility.py` | `Visibility`: ties the rays (`occlusion.py`) and their culling (`cull.py`) to the samples at `occlusion_rate`, and counts which objects block a source. |
 | `emitters.py` | Where sources come from: tags on view-layer objects, Speaker objects (mapped to tag entries, packed sounds written out), tags inside collection and geometry-nodes instances (one source per instance, the closest `instance_limit`); each source's world matrix per sample. |
 | `occlusion.py` | Occluders (oriented bounding boxes of the connected parts of rendered meshes in a BVH, light-only materials and the listener's vehicle left out, moving ones per sample at their retarded positions (instances rigid with their instancer by its matrix), `sfx_occluder` overrides), Fresnel-zone points per band, visibility per source with the containment and reflector rules ([model](../research/models/occlusion.md)). |
 | `samples.py` | Which sound files the engine can read; converts the others with Blender's own decoder into the bake's folder. |
@@ -105,7 +108,7 @@ decisions behind the structure are in [adr/](adr/README.md).
 | `launch.py` | Finds Blender and runs the scripts of `soundstage/blender/` in it; sorts their lines into output, details, progress, warnings and hints, and shows Blender's own output when a run fails without a reason. |
 | `produce.py` | From a scene file to finished files: checks the arguments against the scene, renders, normalizes and limits, writes master, stems, report and plot, prints the summary. `make`: bake, then the same with loudness and limiter on. |
 | `console.py` | Tables, counts, progress line, `warning:` and `hint:` lines. |
-| `preview.py` | Muxes a mix with the shot's frame sequence or a video into an MP4 through ffmpeg, aligned by frame number (gap-free symlinked sequence, whole-sample audio offset). No DSP. |
+| `preview.py` | Muxes a mix with the shot's frame sequence or a video into an MP4 through ffmpeg, aligned by frame number (gap-free sequence of links to the images, whole-sample audio offset). No DSP. |
 
 ## Data flow inside a render
 

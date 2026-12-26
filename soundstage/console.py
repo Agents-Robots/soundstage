@@ -4,6 +4,7 @@ only."""
 from __future__ import annotations
 
 import sys
+import unicodedata
 
 
 def show(kind: str, text: str) -> None:
@@ -28,11 +29,22 @@ class Progress:
             self.shown = 0
 
 
+def width(text: str) -> int:
+    """Columns that a text takes on a terminal: two for a wide character (猫), none for a combining accent."""
+    return sum(0 if unicodedata.combining(c) else 2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in text)
+
+
+def printable(text: str) -> str:
+    """The text as it is printed: characters that the output cannot show as escapes (Windows, in a pipe)."""
+    encoding = getattr(sys.stdout, "encoding", None) or "utf-8"
+    return text.encode(encoding, "backslashreplace").decode(encoding)
+
+
 def table(rows: list[list], header: list[str]) -> str:
-    rows = [[str(c) for c in r] for r in rows]
-    widths = [max(len(h), *(len(r[i]) for r in rows)) if rows else len(h) for i, h in enumerate(header)]
+    rows = [[printable(str(c)) for c in r] for r in rows]
+    widths = [max(map(width, column)) for column in zip(header, *rows)]
     lines = [header, ["-" * w for w in widths], *rows]
-    return "\n".join("  ".join(c.ljust(w) for c, w in zip(line, widths)).rstrip() for line in lines)
+    return "\n".join("  ".join(c + " " * (w - width(c)) for c, w in zip(line, widths)).rstrip() for line in lines)
 
 
 def count(n: int, thing: str) -> str:

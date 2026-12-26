@@ -9,7 +9,8 @@ The tag keys `variants`, `gain_jitter_db`, `pitch_jitter`, `gain_prop` and `pitc
 
 ## Setup (once)
 
-Python 3.11 or newer and Blender 4.5 LTS or newer, on Linux. The tool alone, from PyPI:
+Python 3.11 or newer and Blender 4.5 LTS or newer, on Linux, macOS or Windows (where the programs of
+the environment are in `.venv\Scripts\` instead of `.venv/bin/`). The tool alone, from PyPI:
 
 ```bash
 python3 -m venv .venv && .venv/bin/pip install soundstage    # 'soundstage[plot]' for --plot
