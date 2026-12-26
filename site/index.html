@@ -91,7 +91,7 @@
         animation changes, the curves are wrong.</p>
       <p>The Blender scene holds everything those curves describe: where each object is on each frame,
         where the camera is and which lens it has, what stands in between. SoundStage reads it from
-        there. The same scene and the same sounds give the same file, bit for bit.</p>
+        there. Nothing is drawn by hand, so nothing has to be redrawn.</p>
     </div>
   </div>
 </section>
@@ -109,17 +109,18 @@
       <li><h3>Add a speaker</h3>
         <p><b>Add &rarr; Speaker</b>, choose a sound, and parent the speaker to the thing that makes it.
           Volume, pitch, distance and cone are the speaker's own settings.</p></li>
-      <li><h3>Bake</h3>
-        <pre class="code" tabindex="0"><code>soundstage bake race.blend --out race</code></pre>
+      <li><h3>Make the sound</h3>
+        <pre class="code" tabindex="0"><code>soundstage make race.blend</code></pre>
         <p>Blender runs in the background and writes down the paths of camera and speakers, and what hides
-          them. Your .blend is only read.</p></li>
-      <li><h3>Render</h3>
-        <pre class="code" tabindex="0"><code>soundstage render race/scene.json -o mix.wav</code></pre>
-        <p>One stereo WAV that starts on the first frame. Lay it under the picture in your editor.</p></li>
+          them; the engine renders the sound from that. Your .blend is only read.</p></li>
+      <li><h3>Lay it under the picture</h3>
+        <pre class="code" tabindex="0"><code>race.wav</code></pre>
+        <p>One stereo file that starts on the first frame, at &minus;16 LUFS. WAV, FLAC,
+          MP3 or OGG.</p></li>
     </ol>
     <p class="fine">A speaker plays its file once at each of its sound strips. For a loop, such as an
-      engine, add one custom property to it.
-      <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/usage.md#2b-or-place-speaker-objects-by-hand">Speakers in detail</a></p>
+      engine, add the custom property <code>sfx_loop</code> to it.
+      <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/tutorial.md">Tutorial: your first shot</a></p>
 
     <div class="way">
       <figure class="clip">
@@ -181,7 +182,7 @@
       </figure>
       <h3>Direction, through the lens</h3>
       <p>A sound is placed where the viewer sees its source. As the zoom pushes the players to the edges of the frame, their hits move apart with them.</p>
-      <p class="model">Constant-power pan law (Pulkki 1997) at the source's place on a screen seen 33&deg; wide.</p>
+      <p class="model">Constant-power pan law at the source's place on a screen seen 33&deg; wide.</p>
     </article>
     <article class="card">
       <figure class="clip">
@@ -286,8 +287,8 @@
     <div>
       <h2>A file for the timeline, and the means to check it.</h2>
       <dl class="list">
-        <div><dt>The mix</dt><dd>A 48&nbsp;kHz stereo WAV whose first sample is the first frame. Made for DaVinci
-          Resolve; any editor that imports a WAV will do.</dd></div>
+        <div><dt>The mix</dt><dd>A 48&nbsp;kHz stereo file (WAV, FLAC, MP3 or OGG) whose first sample is the first frame. Made for DaVinci
+          Resolve; any editor that imports sound will do.</dd></div>
         <div><dt>Stems</dt><dd>One file per group of sources and one for the reverb, to balance in a mixer.</dd></div>
         <div><dt>A loudness report</dt><dd>Integrated loudness, range and true peak; normalization and a limiter if
           you want them.</dd></div>
@@ -329,7 +330,7 @@
       <p>The bright lines are the harmonics of a propeller in the rendered sound of a fly-by. The dashed
         curves are computed from the plane's path and the speed of sound alone. They lie on each
         other.</p>
-      <p>Every effect is a model from the literature, and each one is measured in the audio that comes out,
+      <p>SoundStage is built on published acoustic models. Each one is measured in the audio that comes out,
         against an answer known from geometry, a standard or a preset.</p>
       <p><a class="btn" href="science.html">See the measurements</a></p>
     </div>
@@ -339,8 +340,8 @@
 <section class="start" id="start">
   <div class="wrap">
     <h2>Start with the example.</h2>
-    <p class="intro">Needs Linux, Python 3.12 or newer and Blender&nbsp;5 on the <code>PATH</code>; ffmpeg for
-      previews.</p>
+    <p class="intro">Needs Linux, Python 3.11 or newer and Blender 4.5 LTS or newer on the <code>PATH</code>;
+      ffmpeg for previews.</p>
     <pre class="code" tabindex="0"><code>git clone https://github.com/Agents-Robots/soundstage &amp;&amp; cd soundstage
 python3 -m venv .venv &amp;&amp; .venv/bin/pip install -e '.[dev]'
 .venv/bin/python tools/make_test_samples.py        <span class="c"># placeholder sounds</span>
@@ -353,7 +354,8 @@ blender -b --factory-startup --python examples/flyby.py -- --save out/flyby.blen
     <p class="intro"><code>out/flyby/mix.wav</code> is eight seconds of a ship passing from left to right, a beacon beeping
       on the left and a crate hitting the ground on the right, in the reverb of a city.</p>
     <div class="links">
-      <p><b>Then, your own shot.</b> <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/usage.md">Usage</a> covers samples, speakers and tags, baking, rendering and
+      <p><b>Then, your own shot.</b> The <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/tutorial.md">tutorial</a> needs no
+        script. <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/usage.md">Usage</a> covers samples, speakers and tags, baking, rendering and
         the import into Resolve. <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/spec/cli.md">Command line</a> lists every command and option.</p>
       <p><b>Good to know.</b> The output is stereo. Binaural and ambisonic output, animated parameters and random
         variation of one-shots are on the <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/roadmap.md">roadmap</a>, not in the tool.</p>
@@ -365,7 +367,7 @@ blender -b --factory-startup --python examples/flyby.py -- --save out/flyby.blen
   <img loading="lazy" src="img/race-end.webp" width="1920" height="804" alt="Six racers climb into the night in a shower of sparks, towards a planet with wide rings.">
   <div class="end-text">
     <h2>Give your scene its sound.</h2>
-    <p>Free and open source. Runs from the command line on Linux, with Blender&nbsp;5.</p>
+    <p>Free and open source. Runs from the command line on Linux, with Blender 4.5 LTS or newer.</p>
     <div class="row">
       <a class="btn primary" href="https://github.com/Agents-Robots/soundstage">Get it on GitHub</a>
       <code class="pip">pip install soundstage</code>
