@@ -41,6 +41,7 @@ class RenderResult:
     timing_s: dict = field(default_factory=dict)
     stems: dict[str, np.ndarray] = field(default_factory=dict)  # group -> (n, 2), and "reverb"
     reverb: str | None = None
+    reverb_critical_m: float | None = None  # where it is as loud as the direct sound (None: a file as recorded)
     culling: dict | None = None  # summary when cull_db is set
     lod: dict | None = None  # summary when some source was rendered in the far field (detail_voices)
 
@@ -73,7 +74,7 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
     env = reverb.environment(s["reverb"], rate, s["reverb_room_rolloff"]) if s["reverb"] else None
     if env is not None and stems and any(src.group == "reverb" for src in selected):
         warnings.append("group 'reverb' shares its stem with the reverb return")
-    send_law = reverb.send_law(env, s["reverb_send_law"], s["reverb_radius_m"], float(s["speed_of_sound"]))
+    send_law = reverb.send_law(env, s)
     window = Window.of(scene, frames, env)
 
     cull_started = time.perf_counter()
@@ -106,8 +107,8 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
         culling = stats.of_culling(sources, len(active), done, out, s["cull_db"])
         timing["cull"] = round(cull_s + done.cull_s, 3)
     result = RenderResult(audio=out.master, rate=rate, frames=frames, sources=sources, warnings=warnings + more,
-                          timing_s=timing, stems=out.buses, reverb=env.name if env else None, culling=culling,
-                          lod=done.lod)
+                          timing_s=timing, stems=out.buses, reverb=env.name if env else None,
+                          reverb_critical_m=send_law.critical_m if env else None, culling=culling, lod=done.lod)
     measure_sources(scene, result)
     return result
 
@@ -117,6 +118,8 @@ def setting_warnings(scene: Scene) -> list[str]:
     s, baked, warnings = scene.settings, scene.manifest.get("settings", {}), []
     for key in schema.unimplemented(baked, schema.SCENE_SETTINGS):
         warnings.append(f"setting {key!r} is not implemented yet, ignored")
+    if s["reverb"] and s["reverb_critical_m"] and s["reverb_send_law"] != "power":
+        warnings.append(f"reverb_critical_m has no effect with reverb_send_law {s['reverb_send_law']!r}: it needs 'power'")
     if s["pan_reference"] == "screen":
         if scene.listener_frame is None:
             warnings.append("pan_reference 'screen': the scene file has no frame edges (baked before scene "

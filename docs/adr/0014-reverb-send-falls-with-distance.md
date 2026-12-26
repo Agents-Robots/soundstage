@@ -1,6 +1,6 @@
 # 0014. The reverb send falls with distance: the revised theory, then spreading
 
-- Status: Accepted
+- Status: Accepted (what a source sends superseded by [0017](0017-reverb-send-by-sound-power.md))
 - Date: 2026-10-30
 - Ticket: #35
 

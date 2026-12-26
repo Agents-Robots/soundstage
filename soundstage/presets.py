@@ -16,6 +16,12 @@ from pathlib import Path
 DATA = Path(__file__).resolve().parent / "engine" / "data"
 FILE_SUFFIXES = (".wav", ".flac", ".ogg", ".aif", ".aiff")
 """A reverb setting that ends like this names an impulse-response file."""
+OPEN_AIR = frozenset(
+    "alley castle_courtyard city city_abandoned city_streets driving_commentator driving_emptygrandstand "
+    "driving_fullgrandstand factory_courtyard forest icepalace_courtyard mountains outdoors_backyard outdoors_creek "
+    "outdoors_deepcanyon outdoors_rollingplains outdoors_valley plain quarry sport_emptystadium sport_fullstadium "
+    "sport_stadiumtannoy wooden_courtyard".split())
+"""The environments without a roof."""
 
 
 @functools.lru_cache(maxsize=1)

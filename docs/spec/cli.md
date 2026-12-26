@@ -317,7 +317,8 @@ soundstage presets [WORD ...]    list the reverb presets with all these words in
 ```
 
 Table of the EFX environments: name, decay time at mid frequencies, low and high decay times (s),
-the preset's early-plus-late level (dB) and what it sounds like, in a few words. Use a name as
+the critical distance ("balance m": how far away a sound is when its reverb is as loud as itself)
+and what it sounds like, in a few words. Use a name as
 `--set reverb=<name>` or scene setting `reverb`. A name that does not exist is answered with the
 closest ones.
 
@@ -417,13 +418,14 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
   },
   "changes": [],
   "master": {
-    "peak_dbfs": -6.33,
-    "true_peak_dbtp": -6.33,
-    "lufs_integrated": -23.01,
-    "loudness_range_lu": 3.55
+    "peak_dbfs": -6.2,
+    "true_peak_dbtp": -6.2,
+    "lufs_integrated": -21.77,
+    "loudness_range_lu": 3.92
   },
   "processing": {},
   "reverb": "city",
+  "reverb_critical_m": 31.74,
   "groups": {
     "engines": {
       "peak_dbfs": -8.34,
@@ -432,10 +434,10 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
       "loudness_range_lu": 5.34
     },
     "reverb": {
-      "peak_dbfs": -26.5,
-      "true_peak_dbtp": -26.45,
-      "lufs_integrated": -41.48,
-      "loudness_range_lu": 3.27
+      "peak_dbfs": -14.08,
+      "true_peak_dbtp": -14.07,
+      "lufs_integrated": -28.54,
+      "loudness_range_lu": 3.54
     },
     "…": "one entry per group"
   },
@@ -557,7 +559,9 @@ Fields:
   peak (dBFS), true peak (dBTP, 4× oversampled, BS.1770-4), integrated loudness (LUFS, BS.1770;
   null for silence or clips shorter than 0.4 s), loudness range (LU, EBU Tech 3342; null for clips
   shorter than 3 s).
-- `reverb`: the environment (preset name or file), null without reverb.
+- `reverb`: the environment (preset name or file), null without reverb; `reverb_critical_m`: the distance (m)
+  at which it is as loud as the direct sound, null without reverb, for a file used as recorded and
+  under the send laws `revised` and `efx`.
 - `processing`: what `--normalize` and `--limit` (or `make`) did: `normalize_lufs` (the loudness
   asked for) and `normalize_gain_db` (missing if the loudness could not be measured); `limiter_dbtp`
   (the ceiling), `limiter_max_reduction_db` and `limiter_active_s`. Empty without them.

@@ -43,7 +43,7 @@ def view(ship: Matrix, i: float) -> tuple[Vector, Matrix, float]:
 if __name__ == "__main__":
     from soundstage.blender import tag
 
-    tag.set_scene_settings(reverb="outdoors_deepcanyon", reverb_send_db=-7.0)  # the race's
+    tag.set_scene_settings(reverb="outdoors_deepcanyon", reverb_send_db=-7.0, reverb_send_law="revised")  # the race's
     scene = bpy.context.scene
     ship = hold()
     for marker in list(scene.timeline_markers):

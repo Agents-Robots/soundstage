@@ -95,9 +95,10 @@ def hints(scene: Scene, result, master: dict, processing: dict, output: Path, gr
     if wet is not None and loudness:
         over = wet - 10.0 * np.log10(sum(10.0 ** (x / 10.0) for x in loudness.values()))
         if over > COVERED_DB:
+            nearer = "" if scene.settings["reverb_send_law"] == "power" else (
+                ", and a larger ref_distance (a speaker's Distance Reference) raises the direct sound alone")
             out.append(f"the reverb is {over:.0f} dB louder than the direct sound, which makes sounds hard to place: "
-                       f"--set reverb_send_db={scene.settings['reverb_send_db'] - over:.0f} brings both level, and a larger "
-                       "ref_distance (a speaker's Distance Reference) raises the direct sound alone")
+                       f"--set reverb_send_db={scene.settings['reverb_send_db'] - over:.0f} brings both level{nearer}")
     lufs, peak = master["lufs_integrated"], master["peak_dbfs"]
     if peak is not None and "normalize_lufs" not in processing:
         if (lufs < QUIET_LUFS) if lufs is not None else (peak < QUIET_PEAK_DBFS):

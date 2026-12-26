@@ -6,8 +6,9 @@ import numpy as np
 import pyloudnorm
 import pytest
 import soundfile as sf
-from scipy.signal import csd, welch
+from scipy.signal import butter, csd, sosfiltfilt, welch
 
+from soundstage import presets
 from soundstage.cli import main
 from soundstage.engine import filters, mix, render, report, reverb
 
@@ -142,6 +143,63 @@ def test_reverb_send_follows_the_revised_theory_then_spreading(make_scene, sine)
     for d1, d2 in ((10.0, 20.0), (20.0, 50.0), (50.0, 100.0)):
         want = 20 * np.log10(law.factor(np.array([d2]))[0] / law.factor(np.array([d1]))[0])
         assert level[d2] - level[d1] == pytest.approx(want, abs=0.3)
+
+
+def _mid_noise(wav) -> str:
+    sos = butter(4, reverb.MID_BAND_HZ, "bandpass", fs=RATE, output="sos")
+    return wav("mid.wav", 0.1 * sosfiltfilt(sos, np.random.default_rng(5).standard_normal(4 * RATE)))
+
+
+def _balance(make_scene, sources: list[dict], positions, settings: dict) -> float:
+    """Level of the direct sound against the reverb return (dB)."""
+    res = render.render(make_scene(sources, positions, frame_end=240, settings={**PLAIN, **settings}), stems=True)
+    return rms_db(res.stems["sfx"][4 * RATE:]) - rms_db(res.stems["reverb"][4 * RATE:])
+
+
+def test_direct_sound_and_reverb_balance_by_distance_alone(make_scene, wav):
+    noise = _mid_noise(wav)
+    got = {(law, ref): _balance(make_scene, [{"sample": noise, "ref_distance": ref}], [[0, 20, 0]],
+                                {"reverb": "concerthall", "reverb_send_law": law})
+           for law in ("power", "revised") for ref in (1.0, 8.0, 50.0)}
+    assert got["power", 8.0] == pytest.approx(got["power", 1.0], abs=0.01)
+    assert got["power", 50.0] == pytest.approx(got["power", 1.0], abs=0.01)  # nearer than the reference distance
+    assert got["revised", 8.0] == pytest.approx(got["revised", 1.0] + 20 * np.log10(8.0), abs=0.01)
+    assert got["power", 1.0] == pytest.approx(got["revised", 1.0], abs=0.5)  # indoors a preset keeps its level
+
+
+@pytest.mark.parametrize("settings", [{"reverb": "concerthall"}, {"reverb": "city_streets"},
+                                      {"reverb": "concerthall", "reverb_critical_m": 12.0}])
+def test_reverb_is_as_loud_as_the_sound_at_the_critical_distance(make_scene, wav, settings):
+    critical = settings.get("reverb_critical_m") or reverb.critical_distance(settings["reverb"])
+    fallen = reverb.SendLaw(0.0, reverb.decay_times(reverb.preset(settings["reverb"]))[1]).factor(np.array([critical]))[0]
+    got = _balance(make_scene, [{"sample": _mid_noise(wav), "ref_distance": 1.5}], [[0, critical, 0]], settings)
+    assert got == pytest.approx(-20 * np.log10(fallen), abs=0.7)  # the classical field, times the revised theory
+
+
+def test_critical_distance_of_a_preset_is_that_of_its_impulse_response():
+    for name in ("generic", "bathroom", "hangar", "city", "forest", "livingroom", "underwater"):
+        open_air = reverb.OPEN_AIR_DISTANCE if name in presets.OPEN_AIR else 1.0
+        ir = reverb.environment(name, RATE).ir  # one realization of the noise: 0.4 dB standard deviation
+        assert reverb.critical_distance(name) == pytest.approx(open_air / np.sqrt(reverb.mid_band_energy(ir, RATE)), rel=0.12), name
+    assert presets.OPEN_AIR <= presets.presets().keys()
+
+
+def test_an_impulse_response_file_is_used_as_recorded_unless_a_distance_is_set(make_scene, wav):
+    rng, noise = np.random.default_rng(6), _mid_noise(wav)
+    decay = np.exp(-6.9 * np.arange(RATE // 2) / RATE / 0.5)[:, None]
+    ir = 0.05 * rng.standard_normal((RATE // 2, 2)) * decay
+    path, critical = wav("hall.wav", ir), 1.0 / np.sqrt(reverb.mid_band_energy(ir, RATE))
+    source = [{"sample": noise}]
+    law = reverb.send_law(reverb.environment(path, RATE), make_scene(source, [[0, 5, 0]]).settings)
+    assert law.level == 1.0 and law.critical_m is None
+    got = [_balance(make_scene, source, [[0, 5, 0]], {"reverb": path, "reverb_critical_m": m}) for m in (None, critical, 2 * critical)]
+    assert got[1] == pytest.approx(got[0], abs=0.01) and got[2] == pytest.approx(got[0] + 6.02, abs=0.01)
+
+
+def test_a_distance_without_effect_is_named(make_scene, sine):
+    settings = {**PLAIN, "reverb": "room", "reverb_send_law": "revised", "reverb_critical_m": 5.0}
+    warnings = render.render(make_scene([{"sample": sine}], [[0, 5, 0]], settings=settings)).warnings
+    assert any("reverb_critical_m has no effect" in w for w in warnings)
 
 
 def test_reverb_bus_chunks_equal_one_convolution():

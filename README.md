@@ -139,8 +139,9 @@ frames. The final check is by ear.
   and pitch follow keyframes, such as the throttle of an engine.
 - **Environment**: occlusion behind buildings and vehicles, baked by ray casting in Blender
   (quieter, duller, low frequencies bending around edges); reverb from 113 named environments
-  (hangar, city street, forest, space station …) or an impulse response, with a send that falls
-  with distance so distant traffic does not fill the reverb.
+  (hangar, city street, forest, space station …) or an impulse response. How much of it is
+  heard follows from the distance of a sound, calibrated against 270 measured places
+  ([E25](research/experiments/E25-reverb-balance.md)); far traffic does not fill it.
 - **Scale**: thousands of sources. The loudest 64 of each group run the full chain, the rest a
   cheaper far field; culling skips what is inaudible within an error budget. 10 000 flying cars,
   each with its engine, render 60 s in under 3 minutes and 12 GB

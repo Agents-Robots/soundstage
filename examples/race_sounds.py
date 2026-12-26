@@ -22,4 +22,4 @@ for s in "abcdef":
     tag.add_sound(ship, f"pod_whine_{s}.wav", id=f"whine:{s}", group="whine", gain_db=-7, **common,
                   forward_axis="X", cone_inner_deg=140, cone_outer_deg=300, cone_outer_gain_db=-2)
     tag.add_sound(ship, f"pod_sub_{s}.wav", id=f"sub:{s}", group="bass", gain_db=-4, mode="loop",
-                  frame=START, ref_distance=12, reverb_send_db=-18)
+                  frame=START, ref_distance=12, reverb_send_db=-28)

@@ -93,6 +93,18 @@ def test_far_field_beside_a_bed(make_scene, noise, tiers):
     assert np.isfinite(out.audio).all() and rms_db(out.audio[RATE:, 0]) > -40
 
 
+@pytest.mark.parametrize("law", ["power", "revised", "efx"])
+def test_far_reverb_send_equals_the_full_chain(make_scene, noise, tiers, law):
+    tiers(lambda i, c: False)
+    sources = [{"sample": noise, "ref_distance": ref, "gain_db": gain} for ref, gain in ((1.0, 0.0), (6.0, -9.0), (40.0, -20.0))]
+    scene = make_scene(sources, [[12.0, 16.0, 1.0], [-30.0, 40.0, 0.0], [8.0, 15.0, 0.0]], frame_end=150,
+                       settings={**PLAIN, "reverb": "concerthall", "reverb_send_law": law})
+    full = render.render(load_scene(scene.path, {"detail_voices": None}), stems=True)
+    lod = render.render(scene, stems=True)
+    assert lod.lod["far_sources"] == 3
+    assert _error_db(full.stems["reverb"], lod.stems["reverb"]) < -60.0
+
+
 def test_far_doppler_known_answer(make_scene, sine, tiers):
     tiers(lambda i, c: False)
     frames = np.arange(1, 392, dtype=float)

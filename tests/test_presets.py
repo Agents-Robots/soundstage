@@ -36,6 +36,6 @@ def test_a_folder_with_the_name_of_a_preset_is_no_impulse_response(tmp_path, mon
 def test_presets_command(capsys):
     assert main(["presets", "cave"]) == 0
     out = capsys.readouterr().out
-    assert "sounds like" in out and "\ncave " in out
+    assert "sounds like" in out and "balance m" in out and "\ncave " in out
     assert main(["presets", "forrest"]) == 1
     assert "did you mean forest" in capsys.readouterr().err

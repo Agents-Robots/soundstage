@@ -89,6 +89,7 @@ def build_report(scene: Scene, result: RenderResult, output: Path, settings_over
         "master": master,
         "processing": processing,
         "reverb": result.reverb,
+        "reverb_critical_m": result.reverb_critical_m and round(result.reverb_critical_m, 2),
         "groups": by_group,
         "sources": [{k: v for k, v in s.items() if not k.startswith("_")} for s in result.sources],
         "cuts": [float(c) for c in scene.cuts],

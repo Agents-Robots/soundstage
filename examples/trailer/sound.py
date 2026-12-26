@@ -93,7 +93,8 @@ def render(shot: cut.Shot, last: int) -> np.ndarray:
     a = max(a, 1) if shot.film == "metropolis" else a
     scene = films.folder(shot) / "scene.json"
     send = json.loads(scene.read_text())["settings"]["reverb_send_db"] + cut.REVERB_DB[shot.film]
-    cmd = [str(SOUNDSTAGE), "render", str(scene), "-o", str(wav), "--frames", f"{a}-{b}", "--set", f"reverb_send_db={send:g}", "--report"]
+    cmd = [str(SOUNDSTAGE), "render", str(scene), "-o", str(wav), "--frames", f"{a}-{b}", "--set", f"reverb_send_db={send:g}",
+           "--set", "reverb_send_law=revised", "--report"]  # the law the films' sends were set under
     print("$ " + " ".join(["soundstage", *cmd[1:]]), flush=True)
     subprocess.run(cmd, check=True, stdout=subprocess.DEVNULL)
     x, rate = sf.read(wav, always_2d=True, dtype="float64")

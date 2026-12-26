@@ -59,6 +59,7 @@ PAPERS = {
     "tam1996": "https://ntrs.nasa.gov/api/citations/19970011091/downloads/19970011091.pdf",
     "neilsen2013": "https://physics.byu.edu/docs/publication/618",
     "cabell2016": "https://ntrs.nasa.gov/api/citations/20160010139/downloads/20160010139.pdf",
+    "traer2016": "https://mcdermottlab.mit.edu/papers/Traer_McDermott_2016_reverberation.pdf",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

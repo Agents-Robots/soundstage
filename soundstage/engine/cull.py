@@ -122,7 +122,8 @@ def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, i
         if send is not None:
             send_db = (p["reverb_send_db"] or 0.0) + s["reverb_send_db"]
             pw = pw + 10.0 ** ((p["gain_db"] + send_db) / 10.0) * (moving_send * distance_gain(
-                d, p["distance_model"], p["ref_distance"], p["max_distance"], send.room_rolloff) * send.factor(d)) ** 2
+                d, p["distance_model"], p["ref_distance"], p["max_distance"], send.room_rolloff)
+                * send.gain(d, send.reference(p))) ** 2
         r = t + d / c
         bound[i] = _per_chunk(r, pw * peak, edges_s, "max") * lengths
         estimate[i] = _per_chunk(r, pw * mean, edges_s, "mean") * lengths

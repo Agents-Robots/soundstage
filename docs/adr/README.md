@@ -23,6 +23,7 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0011](0011-reverb-efx-presets-synthetic-ir.md) | Reverb: EFX presets synthesized into impulse responses, one send bus | Accepted (send law superseded by 0014) |
 | [0012](0012-speakers-and-instanced-tags-as-sources.md) | Speaker objects and tags inside instances are sources | Accepted |
 | [0013](0013-two-render-tiers.md) | Two render tiers: the full chain for the loudest sources, a far field for the rest | Accepted |
-| [0014](0014-reverb-send-falls-with-distance.md) | The reverb send falls with distance: the revised theory, then spreading | Accepted |
+| [0014](0014-reverb-send-falls-with-distance.md) | The reverb send falls with distance: the revised theory, then spreading | Accepted (what a source sends superseded by 0017) |
 | [0015](0015-level-of-moving-sources.md) | The level of a moving source: the field of a moving monopole, on by default | Accepted |
 | [0016](0016-extension-runs-the-command-line.md) | The Blender extension edits the tags and runs the command line | Accepted |
+| [0017](0017-reverb-send-by-sound-power.md) | A source feeds the reverb by its sound power, environments are given by their critical distance | Accepted |

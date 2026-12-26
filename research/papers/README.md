@@ -47,6 +47,7 @@ python3 research/papers/fetch.py        # stdlib only; skips files already prese
 | `tam1996` | C. K. W. Tam, M. Golebiowski, J. M. Seiner, "On the Two Components of Turbulent Mixing Noise from Supersonic Jets", AIAA 96-1716, 1996 | Similarity spectra of jets ([starter sounds](../models/starter-sounds.md)) | NASA NTRS |
 | `neilsen2013` | T. B. Neilsen, K. L. Gee, A. T. Wall, M. M. James, "Similarity spectra analysis of high-performance jet aircraft noise", J. Acoust. Soc. Am., 2013 | Prints the equations of the similarity spectra ([starter sounds](../models/starter-sounds.md)) | BYU |
 | `cabell2016` | R. Cabell, R. McSwain, F. Grosveld, "Measured Noise from Small Unmanned Aerial Vehicles", NOISE-CON 2016 | Tones of the rotors and motors of a drone ([starter sounds](../models/starter-sounds.md)) | NASA NTRS |
+| `traer2016` | J. Traer, J. H. McDermott, "Statistics of natural reverberation enable perceptual separation of sound and space", PNAS 113(48), 2016, doi:10.1073/pnas.1612524113 | Impulse responses of 270 places of everyday life, against which the reverb presets are calibrated ([reverb](../models/reverb.md)); [E25](../experiments/E25-reverb-balance.md) | authors' site, with the [recordings](https://mcdermottlab.mit.edu/Reverb/IR_Survey.html) |
 
 Without an open copy (cited by reference only):
 

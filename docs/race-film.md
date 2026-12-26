@@ -72,7 +72,7 @@ stays as it is; the bake applies the script while it reads the scene:
 ```bash
 soundstage bake race.blend --run race_sounds.py --out race --pad 4.4
 soundstage render race/scene.json -o race/mix.wav --stems --report --plot \
-    --set reverb=outdoors_valley --set reverb_send_db=-12
+    --set reverb=outdoors_valley --set reverb_critical_m=60
 ```
 
 The complete script is [`examples/race_sounds.py`](../examples/race_sounds.py). Its core is one call
@@ -93,7 +93,7 @@ turn past the camera, and the intake gives way to the exhaust without a fade in 
 | `roar`: exhaust | backwards, 110° full, −10 dB outside 230° | +6 dB | the pass and what follows it |
 | `intake`: a recorded jet from the front | forwards, −9 dB outside | −3 dB | the approach |
 | `whine`: turbine, a tone near 1 kHz | forwards, wide, −2 dB outside | −7 dB | the pitch can be followed on it. At the exhaust's level it stands over everything |
-| `sub`: the low end | all around, `ref_distance` 12 m, `reverb_send_db` −18 | −4 dB | carries farther, stays out of the reverb |
+| `sub`: the low end | all around, `ref_distance` 12 m, `reverb_send_db` −28 | −4 dB | carries farther, stays out of the reverb |
 
 Three decisions behind the script:
 
@@ -129,21 +129,22 @@ in 0.2 s at 14 m and in 0.7 s at 40 m: the wider the pass, the slower the fall.*
 ## Reverb belongs to the place
 
 Reverb is a setting of the render, so trying another one takes seconds and no bake. Each place of
-the film has its own:
+the film has its own. `reverb_critical_m` is the distance at which a racer is as loud as its reverb:
 
-| Place | `reverb` | `reverb_send_db` |
+| Place | `reverb` | `reverb_critical_m` |
 |---|---|---|
-| coast, arrival | `outdoors_rollingplains` | −13 |
-| gorge | `outdoors_deepcanyon` | −7 |
-| city, finish | `city_streets` | −8 |
-| bay | `outdoors_valley` | −10 |
-| swamp | `outdoors_valley` | −12 |
-| mountain saddle | `mountains` | −9 |
+| coast, arrival | `outdoors_rollingplains` | 55 |
+| gorge | `outdoors_deepcanyon` | 30 |
+| city, finish | `city_streets` | 70 |
+| bay | `outdoors_valley` | 45 |
+| swamp | `outdoors_valley` | 60 |
+| mountain saddle | `mountains` | 80 |
 
 The amount decides whether a pass sounds fast. Reverb holds the level up after the racer is gone,
-and fast means gone quickly. In this shot the reverb is 3 dB below the direct sound at −7, 8 dB
-below at −12 and 11 dB below at −16. Under music the louder setting works; where the engines are
-alone, go lower.
+and fast means gone quickly. In this shot the reverb is 3 dB below the direct sound at 30 m, 9 dB
+below at 60 m and 13 dB below at 90 m. Without the setting the valley has its natural balance at 9 m,
+and the reverb is 7 dB louder than the racers, which pass at 14 to 40 m: a valley that answers, and
+too much for a race. Under music the louder settings work; where the engines are alone, go higher.
 
 ## From a shot to the film
 

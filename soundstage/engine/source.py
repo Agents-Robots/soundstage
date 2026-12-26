@@ -72,7 +72,8 @@ class BedRenderer:
         self.gain = float(filters.db_to_gain(p["gain_db"]))
         self.send = None
         if ctx.send is not None and p["reverb_send_db"] is not None:
-            self.send = self.gain * float(filters.db_to_gain(p["reverb_send_db"] + ctx.scene.settings["reverb_send_db"]))
+            send_db = p["reverb_send_db"] + ctx.scene.settings["reverb_send_db"]
+            self.send = self.gain * float(filters.db_to_gain(send_db)) * ctx.send.level
         self.info: dict = {}
 
     def render(self, a: int, b: int) -> tuple[np.ndarray, np.ndarray | None]:
@@ -159,14 +160,14 @@ class SpatialRenderer:
         self.gain_l, self.gain_r = g * gl, g * gr
 
         # reverb send: the distance law with the environment's room rolloff (EFX) times the send law's
-        # factor (reverb.SendLaw), no pan or ear cues
+        # gain (reverb.SendLaw), no pan or ear cues
         self.send = None
         if ctx.send is not None:
             send_db = (p["reverb_send_db"] or 0.0) + s["reverb_send_db"]
             self.send = (float(filters.db_to_gain(p["gain_db"] + send_db)) * path.audible
                          * filters.distance_gain(path.distance, p["distance_model"], p["ref_distance"],
                                                  p["max_distance"], ctx.send.room_rolloff)
-                         * ctx.send.factor(path.distance) * moving_send
+                         * ctx.send.gain(path.distance, ctx.send.reference(p)) * moving_send
                          * filters.cone_gain(path.cos_emit, p["cone_inner_deg"], p["cone_outer_deg"],
                                              p["cone_outer_gain_db"]))
             if occ_gain is not None and p["occlusion_mode"] == "occlusion":

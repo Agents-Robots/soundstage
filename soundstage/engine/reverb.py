@@ -10,10 +10,13 @@
 - Files: a WAV/FLAC impulse response, resampled to the output rate, used as recorded.
 - ``ReverbBus``: the sum of all sources' sends is convolved once per chunk (FFT overlap-add); the
   tail carries over to the next chunk, so chunked output equals one long convolution.
-- ``SendLaw``: the send's distance law. The EFX room rolloff (normally 0: constant), times the
-  revised theory of Barron and Lee within the listener's space (the reverberation a source excites
-  has decayed by 60 dB per c T60 of distance by the time its direct sound arrives), and spherical
-  spreading beyond it (sound from outside reaches the listener's space as it reaches the listener).
+- ``SendLaw``: how much of a source goes to the reverb. Its sound power (its level 1 m away, however
+  large its reference distance) times the environment's level, given by the critical distance, where
+  reverb and direct sound are equally loud. Over distance: the EFX room rolloff (normally 0:
+  constant), times the revised theory of Barron and Lee within the listener's space (the reverberation
+  a source excites has decayed by 60 dB per c T60 of distance by the time its direct sound arrives),
+  and spherical spreading beyond it (sound from outside reaches the listener's space as it reaches
+  the listener).
 
 Model and choices: research/models/reverb.md; spec: docs/spec/signal-model.md#reverb.
 """
@@ -31,10 +34,18 @@ from scipy.fft import next_fast_len
 from scipy.signal import oaconvolve, sosfilt
 
 from soundstage.engine.signals import resample
-from soundstage.presets import is_file, preset
+from soundstage.presets import OPEN_AIR, is_file, preset
 
 MAX_SECONDS = 15.0
 SPEED_OF_SOUND = 343.0
+MID_BAND_HZ = (500.0, 2000.0)
+"""Where levels and decay times of reverberation are compared: both are given for mid frequencies."""
+CALIBRATION_RATE = 48000
+"""Rate at which the presets' gains are read: the synthesis spreads their energy over all frequencies up
+to half the output rate, so at another rate the same gains would mean another mid-frequency level."""
+OPEN_AIR_DISTANCE = 2.5
+"""Critical distance of the open-air presets, as a multiple of what their gains give: measured outdoor
+places are this much drier against them than measured rooms are against the room presets (E25)."""
 
 
 def decay_times(p: dict) -> tuple[float, float, float]:
@@ -149,6 +160,31 @@ def synthesize(p: dict, rate: int, seed: int) -> np.ndarray:
     return ir
 
 
+def mid_band_energy(ir: np.ndarray, rate: int) -> float:
+    """Energy of an impulse response in ``MID_BAND_HZ``, its channels together, as a multiple of a unit
+    impulse's: how much louder than the direct sound of a source in the middle it is, in power."""
+    spectrum = np.abs(np.fft.rfft(ir, axis=0)) ** 2
+    f = np.fft.rfftfreq(len(ir), 1.0 / rate)
+    band = (f >= MID_BAND_HZ[0]) & (f <= MID_BAND_HZ[1])
+    return float(spectrum.sum(axis=1)[band].mean()) if band.any() else 0.0
+
+
+def critical_distance(name: str) -> float:
+    """Distance (m) at which the reverberation of a preset is as loud as the direct sound at mid
+    frequencies, in the classical diffuse field. From the preset's gains: the energy that ``synthesize``
+    gives its impulse response, in closed form, for a source as loud as its sample at 1 m."""
+    p = preset(name)
+    f = np.linspace(0.0, 0.5 * CALIBRATION_RATE, 4801)
+    t60 = decay_curve(f, p)  # white noise that decays with T60(f) has an energy per hertz proportional to it
+    density = p["reflections_gain"] ** 2 + p["late_reverb_gain"] ** 2 * t60 / t60.mean()
+    for reference, gain, above in ((p["hf_reference"], p["gain_hf"], True), (p["lf_reference"], p["gain_lf"], False)):
+        r2 = (f / reference) ** 2
+        density = density * ((gain ** 2 * r2 + 1.0) / (r2 + 1.0) if above else (r2 + gain ** 2) / (r2 + 1.0))
+    band = (f >= MID_BAND_HZ[0]) & (f <= MID_BAND_HZ[1])
+    distance = 1.0 / math.sqrt(2.0 * p["gain"] ** 2 * density[band].mean())
+    return distance * (OPEN_AIR_DISTANCE if name.lower() in OPEN_AIR else 1.0)
+
+
 def seed_for(name: str) -> int:
     return int.from_bytes(hashlib.sha256(f"reverb:{name}".encode()).digest()[:8], "little")
 
@@ -159,6 +195,7 @@ class Environment:
     ir: np.ndarray  # (n, 2) at the output rate
     room_rolloff: float  # rolloff factor of the send with distance (EFX room rolloff)
     decay_s: float | None = None  # mid-frequency T60 (preset decay time, or measured on a file)
+    critical_m: float | None = None  # where it is as loud as the direct sound; None: the level of the file as it is
 
 
 LN1000 = 3.0 * math.log(10.0)
@@ -167,16 +204,35 @@ LN1000 = 3.0 * math.log(10.0)
 
 @dataclass(frozen=True)
 class SendLaw:
-    """The reverb send's gain over distance: ``room law (EFX) x factor``. With the revised law the
-    factor is ``exp(-ln(1000) d / (c T))`` up to the radius R (Barron and Lee: the reflected energy
-    a source excites decays from its emission on, and reaches a listener at d only after d / c) and
-    ``factor(R) R / d`` beyond (spherical spreading into the listener's space). The default R,
-    c T / ln(1000), is where both fall equally fast per log distance: the law is smooth there."""
+    """The reverb send's gain of a source: ``room law (EFX) x power x level x factor``.
+
+    With ``by_power`` a source excites the environment as strongly as a point source would whose direct
+    sound arrives as loud as this one's: its reference distance, or its distance where it is nearer than
+    that and its direct sound does not grow any more. Direct sound and reverberation then balance by the
+    distance alone. Without, the power is 1 and they balance at each source's own reference distance.
+
+    With a decay time the factor over distance is ``exp(-ln(1000) d / (c T))`` up to the radius R (Barron
+    and Lee: the reflected energy a source excites decays from its emission on, and reaches a listener at
+    d only after d / c) and ``factor(R) R / d`` beyond (spherical spreading into the listener's space). The
+    default R, c T / ln(1000), is where both fall equally fast per log distance: the law is smooth there."""
 
     room_rolloff: float
     decay_s: float | None = None  # None: the EFX law alone
     radius_m: float | None = None
     speed_of_sound: float = SPEED_OF_SOUND
+    by_power: bool = False
+    critical_m: float | None = None  # with by_power: where reverberation and direct sound are equally loud
+    level: float = 1.0  # what brings the impulse response there
+
+    def reference(self, params: dict) -> float:
+        """The reference distance of a source as ``gain`` takes it (``params``: its parameters)."""
+        falls = params["distance_model"] != "none" and params["rolloff"] > 0.0
+        return params["ref_distance"] if self.by_power and falls else 0.0
+
+    def gain(self, distance: np.ndarray, reference: float | np.ndarray) -> np.ndarray:
+        """The gain without the room law. ``reference`` 0: a power of 1."""
+        power = np.where(np.asarray(reference) > 0.0, np.minimum(reference, distance), 1.0)
+        return self.level * power * self.factor(distance)
 
     @property
     def radius(self) -> float | None:
@@ -193,12 +249,18 @@ class SendLaw:
         return np.where(d <= r, np.exp(-k * d), math.exp(-k * r) * r / np.maximum(d, 1e-9))
 
 
-def send_law(env: Environment | None, law: str, radius_m: float | None, speed_of_sound: float) -> SendLaw | None:
+def send_law(env: Environment | None, settings: dict) -> SendLaw | None:
     """The send law of a render (None without a reverb)."""
     if env is None:
         return None
-    decay = env.decay_s if law == "revised" else None
-    return SendLaw(env.room_rolloff, decay, radius_m, speed_of_sound)
+    law = settings["reverb_send_law"]
+    decay, c = env.decay_s if law != "efx" else None, float(settings["speed_of_sound"])
+    if law != "power":
+        return SendLaw(env.room_rolloff, decay, settings["reverb_radius_m"], c)
+    level, critical = 1.0, settings["reverb_critical_m"] or env.critical_m
+    if critical is not None:
+        level = 1.0 / (critical * math.sqrt(max(mid_band_energy(env.ir, settings["sample_rate"]), 1e-12)))
+    return SendLaw(env.room_rolloff, decay, settings["reverb_radius_m"], c, True, critical, level)
 
 
 @functools.lru_cache(maxsize=4)
@@ -220,7 +282,7 @@ def environment(spec: str, rate: int, room_rolloff: float | None = None) -> Envi
         if file_rate != rate:
             data = resample(data, file_rate, rate)
         try:
-            decay = rt60(data, rate, band=(500.0, 2000.0))
+            decay = rt60(data, rate, band=MID_BAND_HZ)
         except (ValueError, TypeError, np.linalg.LinAlgError):  # too short or no decay to measure
             decay = math.nan
         return Environment(str(path), np.ascontiguousarray(data), 0.0 if room_rolloff is None else room_rolloff,
@@ -228,7 +290,7 @@ def environment(spec: str, rate: int, room_rolloff: float | None = None) -> Envi
     name = spec.lower()
     p = preset(name)
     return Environment(name, _synthesized(name, rate), p["room_rolloff_factor"] if room_rolloff is None else room_rolloff,
-                       decay_times(p)[1])
+                       decay_times(p)[1], critical_distance(name))
 
 
 class ReverbBus:

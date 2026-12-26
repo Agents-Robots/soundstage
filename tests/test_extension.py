@@ -125,7 +125,7 @@ SCENE = {
     "screen_edge_deg": 20.0, "itd_scale": 0.3, "ild_limit_db": None, "head_shadow": 0.2, "head_radius": 0.1,
     "rear_cutoff_hz": 5000.0, "rear_gain_db": -3.0, "master_gain_db": -1.0, "substeps": 2, "pad_seconds": 1.5,
     "quality": "high", "occlusion_gain_db": -20.0, "occlusion_cutoff_hz": 900.0, "reverb_send_db": -3.0,
-    "reverb_room_rolloff": 0.5, "reverb_send_law": "efx", "reverb_radius_m": 40.0, "occlusion_rate": 5.0,
+    "reverb_room_rolloff": 0.5, "reverb_send_law": "efx", "reverb_critical_m": 12.0, "reverb_radius_m": 40.0, "occlusion_rate": 5.0,
     "occluder_min_size": 3.0, "instance_limit": 8, "cull_db": None, "detail_voices": 16}
 
 

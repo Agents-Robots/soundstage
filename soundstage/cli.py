@@ -235,13 +235,13 @@ def cmd_presets(a: argparse.Namespace) -> int:
         return 1
     rows = []
     for name in names:
-        p = presets.presets()[name]
-        low, mid, high = reverb.decay_times(p)
-        level = 20 * math.log10(max(p["gain"] * math.hypot(p["reflections_gain"], p["late_reverb_gain"]), 1e-9))
-        rows.append([name, f"{mid:.2f}", f"{low:.2f}", f"{high:.2f}", f"{level:+.1f}", presets.descriptions()[name]])
-    print(table(rows, ["preset", "decay s", "low s", "high s", "level dB", "sounds like"]))
+        low, mid, high = reverb.decay_times(presets.presets()[name])
+        rows.append([name, f"{mid:.2f}", f"{low:.2f}", f"{high:.2f}", f"{reverb.critical_distance(name):.1f}",
+                     presets.descriptions()[name]])
+    print(table(rows, ["preset", "decay s", "low s", "high s", "balance m", "sounds like"]))
     print("\nUse one with --set reverb=<preset>, or as the scene setting reverb. Decay: seconds until the reverb is 60 dB "
-          "down,\nat middle, low and high pitch; level: early reflections and late reverb together")
+          "down,\nat middle, low and high pitch. Balance: how far away a sound is when its reverb is as loud as itself; "
+          "the smaller,\nthe more reverb (--set reverb_critical_m=METRES changes it)")
     return 0
 
 

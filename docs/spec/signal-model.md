@@ -433,18 +433,37 @@ gain ([model](../../research/models/reverb.md)):
 
 ```
 send = 10^((gain_db + reverb_send_db_source + reverb_send_db_scene) / 20)
-       · g_dist(d; distance_model, ref_distance, max_distance, rolloff = room_rolloff) · b(d) · g_motion_send · g_cone · y_c
+       · g_dist(d; distance_model, ref_distance, max_distance, rolloff = room_rolloff)
+       · p(d) · b(d) · g_motion_send · g_cone · y_c
        (· G_occ and the occlusion low-pass, in occlusion mode)
 
-b(d) = exp(−ln(1000) · d / (c T))           d ≤ R            (reverb_send_law "revised", default)
+p(d) = L · min(d, ref_distance) / (1 m)                       (reverb_send_law "power", default)
+L    = 1 / (d_c · sqrt(E_mid))
+p(d) = 1                                                      (reverb_send_law "revised" and "efx")
+
+b(d) = exp(−ln(1000) · d / (c T))           d ≤ R            ("power" and "revised")
 b(d) = b(R) · R / d                          d > R
 R    = reverb_radius_m, or c T / ln(1000)
-b(d) = 1                                                      (reverb_send_law "efx")
+b(d) = 1                                                      ("efx")
 ```
+
+`p(d)` is the sound power of the source: `ref_distance` is the level its direct sound has 1 m away,
+and nearer than `ref_distance`, where the direct sound does not grow any more, it is the power of a
+point source whose direct sound is as loud as that. Direct sound and reverberation then differ by
+the distance alone, whatever the source's `gain_db` and `ref_distance`
+([ADR 0017](../adr/0017-reverb-send-by-sound-power.md)). A source whose direct sound does not fall
+(`distance_model` `none`, or `rolloff` 0) has the power 1: `L` alone.
+
+`L` brings the impulse response to the critical distance `d_c`, at which reverberation (without
+`b`) and direct sound are equally loud. `E_mid` is the energy of the response between 500 Hz and
+2 kHz, both channels together, relative to a unit impulse. `d_c` is `reverb_critical_m`; or that of
+the preset, `1 / sqrt(E_preset)` with `E_preset` the mid-band energy that its gains and decay times
+give (closed form, at 48 kHz), times 2.5 for the 23 presets of open-air places. An impulse-response
+file without `reverb_critical_m` is used as recorded, `L` = 1.
 
 `reverb_send_db_source` is 0 when null; `room_rolloff` is `reverb_room_rolloff`, or the preset's
 room rolloff factor (0 for nearly all presets). `T` is the environment's mid-frequency decay time:
-the preset's `decay_time`, or the T30 of an impulse-response file between 500 Hz and 2 kHz (`efx`
+the preset's `decay_time`, or the T30 of an impulse-response file between 500 Hz and 2 kHz (`b` = 1
 when it cannot be measured). Within `R`, the reverberation a source excites has decayed by
 `60 · (d/c) / T` dB when its direct sound arrives (Barron and Lee's revised theory); beyond `R`, the
 listener's space receives the source's sound as the listener does, and its reverberation falls 6 dB
@@ -678,7 +697,7 @@ by ear.
 | Visibility | 10 Hz, bands 250 / 1000 / 4000 Hz, 4 points each + direct path | scene `occlusion_rate`; bake constants |
 | Occluders | bounding boxes ≥ 2 m diagonal | scene `occluder_min_size`; object `sfx_occluder` |
 | Source size for visibility | 0.25 m | source `occlusion_radius` |
-| Reverb | none; send 0 dB, room rolloff from the preset, send law `revised` with R = c T / ln(1000) | scene `reverb`, `reverb_send_db`, `reverb_room_rolloff`, `reverb_send_law`, `reverb_radius_m`; source `reverb_send_db` |
+| Reverb | none; send 0 dB, room rolloff from the preset, send law `power` with the preset's critical distance and R = c T / ln(1000) | scene `reverb`, `reverb_send_db`, `reverb_room_rolloff`, `reverb_send_law`, `reverb_critical_m`, `reverb_radius_m`; source `reverb_send_db` |
 | Limiter | look-ahead 5 ms, release 80 ms, 8× true peak | `mix.true_peak_limiter` |
 | Instances per tagged object | 32 closest | scene `instance_limit` |
 | Cut crossfade | 10 ms | engine constant |

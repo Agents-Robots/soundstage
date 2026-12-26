@@ -274,14 +274,27 @@ room (behind a closed door: its reverb is muffled too). Scene: `occlusion_gain_d
 | Tunnel, pipe, sewer | `sewerpipe`, `pipe_large`, `pipe_longthin` |
 | Underwater | `underwater` |
 
-All spatial sources send to it (0 dB by default); `reverb_send_db` per source or scene changes the
-amount. The reverberant level falls more slowly with distance than the direct sound, which is what
-makes far sources sound far: within the listener's space by 60 dB per `c·T60` of distance (city
-streets: −3 dB at 30 m, −10 dB at 100 m), beyond its radius (`c·T60 / ln 1000`, 89 m for city
-streets) 6 dB per doubling like the direct sound, so thousands of distant cars do not fill the
-reverb. `reverb_radius_m` sets that radius (any other than the default gives distant sources less
-reverb); `reverb_send_law=efx` keeps the reverberant level constant at any distance (the classical
-room, as in game engines' EFX presets).
+All spatial sources feed it by their sound power: a louder source has a louder reverb, and how much
+a sound stands out of its reverb depends on its distance alone, as in a real place. Each environment
+has a distance at which both are equally loud (the critical distance, column "balance m" of
+`soundstage presets`: 0.6 m in a bathroom, 3.7 m in a living room, 17 m in `city_streets`). Nearer, the
+sound itself prevails; farther away, the reverb.
+
+| To change | Set |
+|---|---|
+| the amount for everything | `reverb_critical_m`: a smaller distance is more reverb. Or `reverb_send_db`: −6 dB halves it |
+| the amount for one sound | its `reverb_send_db` (a speaker's `sfx_reverb_send_db`) |
+| how far the space around the camera reaches | `reverb_radius_m` |
+
+The reverberant level falls more slowly with distance than the direct sound, which is what makes far
+sources sound far: within the listener's space by 60 dB per `c·T60` of distance (city streets: −3 dB
+at 30 m, −10 dB at 100 m), beyond its radius (`c·T60 / ln 1000`, 89 m for city streets) 6 dB per
+doubling like the direct sound, so thousands of distant cars do not fill the reverb. Any other
+radius than the default gives distant sources less reverb.
+
+`reverb_send_law=revised` is the law of earlier versions, in which a larger `ref_distance` made a
+sound drier; scene files baked with one keep it. `reverb_send_law=efx` keeps the reverberant level
+constant at any distance (the classical room, as in game engines' EFX presets).
 
 ## 5. Bake
 
@@ -425,7 +438,7 @@ Things that differ from a person's workflow:
 | Event sound late compared to picture | Propagation delay (by design) or leading silence in the sample | `sync_to_picture=True`; trim the sample |
 | Audio drifts against picture over the shot | Resolve timeline fps differs from Blender fps | Match timeline fps to `fps/fps_base` |
 | "never audible" warning, or "will hardly be heard" | Mostly the distance: `ref_distance` is too small for the scene's scale, or `scale_length` is wrong. The warning names the reason | Raise `ref_distance` (a speaker's Distance Reference) |
-| "the reverb is … louder than the direct sound" | Sources far beyond their `ref_distance`: the direct sound falls faster than the reverb | Raise `ref_distance`; or lower `reverb_send_db` |
+| "the reverb is … louder than the direct sound" | Sources much farther away than the environment's critical distance (`soundstage presets`, "balance m") | Lower `reverb_send_db`, or set a larger `reverb_critical_m`; or a nearer camera |
 | A speaker plays once and stops | That is what Blender's speakers do | Custom property `sfx_loop` |
 | "Blender was not found" | It is neither on `PATH` nor in the usual places | `--blender PATH`, or set `SOUNDSTAGE_BLENDER` |
 | "the mix is quiet" | Real distances make real levels; nothing raises them unasked | `make` instead of `render`, or `--normalize -16 --limit -1`; in Fairlight, raise the track |

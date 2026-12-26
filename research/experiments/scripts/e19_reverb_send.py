@@ -160,7 +160,7 @@ def laws() -> dict:
 
     env = reverb.environment(REVERB, 48000)
     return {"efx": reverb.SendLaw(0.0), "efx-rolloff-1": reverb.SendLaw(1.0),
-            "revised": reverb.send_law(env, "revised", None, 343.0)}
+            "revised": reverb.SendLaw(env.room_rolloff, env.decay_s)}
 
 
 def plane(law, d_max: float, ref: float = 8.0) -> tuple[float, float]:
@@ -195,7 +195,7 @@ def cmd_analyse(a: argparse.Namespace) -> None:
     rows = []
     for name in PRESETS:
         env = reverb.environment(name, 48000)
-        law = reverb.send_law(env, "revised", None, 343.0)
+        law = reverb.SendLaw(env.room_rolloff, env.decay_s)
         rows.append([name, f"{env.decay_s:.2f}", f"{law.radius:.0f}",
                      *(f"{20 * np.log10(law.factor(np.array([d]))[0]):.1f}" for d in DISTANCES)])
     print("1. Revised send law: T60 (s), radius R (m) and send level (dB) by distance:\n")

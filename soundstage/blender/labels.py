@@ -165,9 +165,14 @@ SCENE: dict[str, Label] = {
     "reverb_send_db": Label("Echo", "More or less echo for all sounds", "dB", (-24, 12)),
     "reverb_room_rolloff": Label("Echo Falls Off", "How fast the echo of a sound falls with its distance; off: as the "
                                  "environment has it", "", (0, 2), 0.0),
-    "reverb_send_law": Label("Distance Law", "How the echo of far sounds is reckoned", choices={
-        "revised": ("As in Rooms", "Falls with the distance as measured in halls, and beyond the room's edge as in air"),
+    "reverb_send_law": Label("Distance Law", "How much echo a sound gets", choices={
+        "power": ("As in Rooms", "By how strong the sound is and how far away, as measured in halls: at the same place "
+                  "loud and quiet sounds have the same share of echo"),
+        "revised": ("Per Sound", "As in rooms, but each sound is balanced with its echo at its own reference distance"),
         "efx": ("As in Games", "The same echo at any distance")}),
+    "reverb_critical_m": Label("Balance At", "Distance at which the echo is as loud as the sound itself: nearer, the sound "
+                               "stands out, farther away the echo covers it. Off: as the environment has it", "m", (1, 100),
+                               10.0),
     "reverb_radius_m": Label("Room Radius", "Size of the space around the camera; farther sounds excite less of its "
                              "echo. Off: follows from the length of the echo", "m", (5, 1000), 100.0),
     "read_speakers": Label("Read Speakers", "Blender's own Speaker objects are part of the mix"),

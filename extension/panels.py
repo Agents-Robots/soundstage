@@ -61,8 +61,9 @@ ONLY = {"distance": _PLACED, "contacts": ("mode", "contact")}
 ENVIRONMENT_MAIN = ("reverb", "reverb_send_db")
 _HEAD = ("panner", "hybrid")
 ENVIRONMENT = {
-    "echo": Section("Echo", ("reverb_send_law", "reverb_radius_m", "reverb_room_rolloff"),
-                    {"reverb_radius_m": ("reverb_send_law", "revised")}),
+    "echo": Section("Echo", ("reverb_send_law", "reverb_critical_m", "reverb_radius_m", "reverb_room_rolloff"),
+                    {"reverb_critical_m": ("reverb_send_law", "power"),
+                     "reverb_radius_m": ("reverb_send_law", lambda law: law != "efx")}),
     "air": Section("Air and Motion", (
         "doppler_factor", "doppler_level", "speed_of_sound", "air_absorption", "air_temperature_c", "air_humidity_pct",
         "teleport_speed")),

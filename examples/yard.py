@@ -200,7 +200,7 @@ def add_sounds(things, folder):
     def sound(name, **more):
         return {**starter.tag(name, folder), **more}
 
-    tag.set_scene_settings(reverb="castle_courtyard", reverb_send_db=-6)
+    tag.set_scene_settings(reverb="castle_courtyard", reverb_critical_m=14)  # as dry as most yards are (research, E25)
     tag.add_sound(things["ball"], **sound("ball", ref_distance=2))
     for crate in things["crates"]:  # one scale for all three: the fastest of them has the full volume
         tag.add_sound(crate, **sound("wood", ref_distance=2, contact_speed=7.0, group="crates"))

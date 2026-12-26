@@ -479,8 +479,9 @@ class FarField:
         gs = np.zeros((n, b))
         if self.send is not None:
             send_db = np.array([(prm["reverb_send_db"] or 0.0) for prm in prms]) + s["reverb_send_db"]
+            references = np.array([self.send.reference(prm) for prm in prms])
             gs = common * 10.0 ** ((send_db + np.array([prm["gain_db"] for prm in prms])) / 20.0) * \
-                self._distance_gains(distance, prms, self.send.room_rolloff) * self.send.factor(distance) * moving_send
+                self._distance_gains(distance, prms, self.send.room_rolloff) * self.send.gain(distance, references) * moving_send
             mode = np.array([prm["occlusion_mode"] == "occlusion" for prm in prms])
             gs = np.where(mode, gs * (open_w + occ_w), gs)
             sounds |= np.any(gs != 0.0, axis=0)
