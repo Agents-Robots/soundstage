@@ -267,6 +267,13 @@ assert {{x["id"] for x in job.current.report["sources"]}} == {{"Car:0", "Speaker
 assert not job.current.folder.exists()
 print("report", job.current.report["master"]["lufs_integrated"])
 save()
+car["sfx"] = [{{**car["sfx"][0].to_dict(), "gain_db": -9.0}}]
+assert ops.render(keep_motion=True) == {{"FINISHED"}} and any("keeping the motion" in x for x in job.current.log)
+s.frame_end = 50
+assert ops.render(keep_motion=True) == {{"FINISHED"}} and "the frames" in job.current.hints[0], job.current.hints
+s.frame_end = 60
+car["sfx"] = [{{**car["sfx"][0].to_dict(), "gain_db": -3.0}}]
+assert ops.render() == {{"FINISHED"}} and not job.current.hints
 """)
     assert "report -16.0" in said
     button, rate = sf.read(tmp_path / "shot.wav")
@@ -464,6 +471,9 @@ select(empty("Other"), rig)
 ops.copy_sound()
 assert "bone" not in bpy.data.objects["Other"]["sfx"][0]
 save()
+assert ops.render() == {{"FINISHED"}}, job.current.errors
+found = [operators.contacts_line(s, access.active(o)) for o in (box, speaker, rig)]
+assert found == ["2 contacts with Table and Floor, the first at frame 11", "1 contact with Table, the first at frame 11", None], found
 """)
     assert main(["bake", str(tmp_path / "shot.blend"), "--out", str(tmp_path / "bake")]) == 0
     sources = {s["id"]: s for s in json.loads((tmp_path / "bake" / "scene.json").read_text())["sources"]}
@@ -556,7 +566,7 @@ s["sfx_settings"]["reverb_send_db"] = "loud"
 draw_all()
 s["sfx_settings"]["reverb_send_db"] = 0.0
 bpy.ops.object.speaker_add(location=(0, 5, 0))
-assert "Choose File" in draw_all() and " volume" not in draw_all()
+assert "Choose File" in draw_all() and " volume" not in draw_all() and "Last Motion" not in draw_all()
 bpy.context.object.data.keyframe_insert("volume", frame=1)
 assert " volume" in draw_all()
 ops.add_sound(**file({hum!r}))
@@ -565,4 +575,5 @@ assert "gone.wav" in draw_all()
 a["sfx"] = [{{"sample": "//hum.wav"}}]
 ops.render()
 assert "LUFS, made in" in draw_all().replace(" label ", " ").replace(" BLANK1", "") and "remove_mix" in draw_all()
+assert "Render with Last Motion" in draw_all()
 """)

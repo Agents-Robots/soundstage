@@ -108,6 +108,7 @@ def bake_args(a: argparse.Namespace) -> list[str]:
     args += ["--scene", a.scene_name] if a.scene_name else []
     args += ["--skip-invalid"] if a.skip_invalid else []
     args += ["--copy-of", str(Path(a.copy_of).resolve())] if a.copy_of else []
+    args += ["--keep-motion"] if a.keep_motion else []
     for r in a.run:
         args += ["--run", str(Path(r).resolve())]
     for s in a.set:
@@ -281,6 +282,8 @@ def build_parser() -> argparse.ArgumentParser:
     for_bake.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                           help="scene setting, for example reverb=forest, or one of single sounds: 'Fan*.ref_distance=5'")
     for_bake.add_argument("--skip-invalid", action="store_true", help="drop sounds with errors instead of stopping")
+    for_bake.add_argument("--keep-motion", action="store_true",
+                          help="only the sounds have changed: take positions, obstacles and contacts from the last time")
     for_bake.add_argument("--copy-of", metavar="FILE",
                           help="the .blend that this one is a copy of; // in sounds and settings stands for its folder")
     writes = argparse.ArgumentParser(add_help=False)

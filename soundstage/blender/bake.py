@@ -5,13 +5,14 @@ Run headless (or through ``soundstage bake``)::
     blender -b shot.blend --factory-startup -y --python-exit-code 1 \
         --python soundstage/blender/bake.py -- --out audio/bake/shot1 \
         [--frames A-B] [--substeps N] [--pad SECONDS] [--run tag_script.py ...] [--set KEY=VALUE ...] \
-        [--skip-invalid] [--copy-of ORIGINAL.blend]
+        [--skip-invalid] [--copy-of ORIGINAL.blend] [--keep-motion]
 
 Steps: run tagging scripts (``--run``, not saved to the .blend), read the settings and the sources with
 their sound files (collect.py), step through frames and sub-frames over the shot plus padding, note the
 listener (active camera per frame) and every source's place (tracks.py), its volume and pitch where they
 change (animated.py) and how much of its sound arrives (visibility.py), write the scene file
-(docs/spec/scene-format.md).
+(docs/spec/scene-format.md). With ``--keep-motion`` all that takes the steps comes from the scene file of the
+last bake, if it still fits (earlier.py).
 
 Uses bpy, stdlib and Blender's bundled numpy only.
 """
@@ -45,10 +46,10 @@ _import_package()
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-from soundstage.blender import collect, physics, util, viewport  # noqa: E402
+from soundstage.blender import collect, earlier, physics, util, viewport  # noqa: E402
 from soundstage.blender.animated import Animated  # noqa: E402
 from soundstage.blender.contacts import Contacts  # noqa: E402
-from soundstage.blender.emitters import Places  # noqa: E402
+from soundstage.blender.emitters import Emitter, Places  # noqa: E402
 from soundstage.blender.tracks import Shot, Tracks, padding_warning, shot_of  # noqa: E402
 from soundstage.blender.util import detail, log  # noqa: E402
 from soundstage.blender.visibility import Visibility  # noqa: E402
@@ -74,6 +75,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--skip-invalid", action="store_true", help="drop invalid tags instead of failing")
     p.add_argument("--copy-of", metavar="FILE", help="the .blend that this one is a copy of: // in sounds and settings "
                    "is its folder, and the scene file names it")
+    p.add_argument("--keep-motion", action="store_true", help="take positions, visibility and contacts from the scene file "
+                   "that --out holds, where it still fits")
     p.add_argument("--need-sounds", action="store_true", help="fail on a scene without sounds")
     return p.parse_args(argv)
 
@@ -118,6 +121,36 @@ def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, contacts: Conta
     scene.frame_set(original_frame)
 
 
+def measure(scene, shot: Shot, sources: list[dict], owners: list[Emitter], settings: dict) -> tuple[dict, dict]:
+    """Follow the sources through the shot. Returns the arrays of the scene file and what its manifest says
+    about them. The sources get their columns in the arrays; those of contacts get their frames, and leave
+    ``sources`` and ``owners`` if they have none."""
+    spatial = [s for s in sources if s["spatial"]]
+    for s in sources:
+        s["track"] = None
+    for track, s in enumerate(spatial):
+        s["track"] = track
+    tracks = Tracks(shot, spatial, [em for em, s in zip(owners, sources) if s["spatial"]])
+    changes, contacts = Animated(shot, sources, owners), Contacts(scene, shot, sources, owners)
+    visibility = Visibility.of(scene, shot, spatial, settings, changes)
+    follow(scene, shot, tracks, changes, contacts, visibility, settings["listener"])
+    seen, occlusion = visibility.finish() if visibility else ({}, None)
+    without_contacts, left_out = contacts.finish(sources, owners)
+    doubts = [visibility and visibility.problem, tracks.missing(), *changes.doubts(), *left_out,
+              padding_warning(shot, spatial, tracks, settings["speed_of_sound"])]
+    return {**tracks.arrays(), **changes.arrays(), **seen}, {
+        "listener": {"objects": tracks.listeners}, "occlusion": occlusion,
+        "motion": {"baked": now(), "warnings": [d for d in doubts if d], "sources": without_contacts}}
+
+
+def now() -> str:
+    return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def local_time(stamp: str) -> str:
+    return f"{datetime.fromisoformat(stamp).astimezone():%Y-%m-%d %H:%M}"
+
+
 def bake(args: argparse.Namespace) -> None:
     util.activate_scene(args.scene)
     util.run_scripts(args.run)
@@ -133,49 +166,10 @@ def bake(args: argparse.Namespace) -> None:
     settings["reverb"] = collect.resolve_reverb(settings["reverb"], settings["samples_root"], base)
     collect.check_listener(scene, settings["listener"])
     viewport.enable(scene, [scene.objects[settings["listener"]]] if settings["listener"] else [])
-    physics.run(scene, shot.last)
-
-    warnings = []
-
-    def warn(message: str | None) -> None:
-        if message:
-            log(f"WARNING {message}")
-            warnings.append(message)
-
-    sources, owners, doubts = collect.collect_sources(scene, settings, sounds, args.skip_invalid, out,
-                                                      (shot.start, shot.end), shot.scale, base)
-    for w in doubts:
-        warn(w)
-    if not sources:
-        what_to_do = collect.nothing_to_hear(scene, settings["read_speakers"])
-        if args.need_sounds:
-            raise SystemExit(what_to_do)
-        log(f"WARNING {what_to_do}")
-    for hint in collect.hints(scene, shot, sources, owners):
-        log(f"HINT {hint}")
-
-    spatial = [s for s in sources if s["spatial"]]
-    for s in sources:
-        s["track"] = None
-    for track, s in enumerate(spatial):
-        s["track"] = track
-    tracks = Tracks(shot, spatial, [em for em, s in zip(owners, sources) if s["spatial"]])
-    changes, contacts = Animated(shot, sources, owners), Contacts(scene, shot, sources, owners)
-    visibility = Visibility.of(scene, shot, spatial, settings, changes)
-    warn(visibility and visibility.problem)
-    follow(scene, shot, tracks, changes, contacts, visibility, settings["listener"])
-    seen, occlusion = visibility.finish() if visibility else ({}, None)
-    warn(tracks.missing())
-    for doubt in [*changes.doubts(), *contacts.finish(sources, owners)]:
-        warn(doubt)
-    warn(padding_warning(shot, spatial, tracks, settings["speed_of_sound"]))
-
-    out.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(out / "scene.npz", **tracks.arrays(), **changes.arrays(), **seen)
-    util.write_json(out / "scene.json", {
+    manifest = {
         "format": FORMAT,
         "version": VERSION,
-        "created": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "created": now(),
         "generator": {"tool": "soundstage.blender.bake", "blender_version": util.blender_version()},
         "blend_file": blend,
         "scene": scene.name,
@@ -190,12 +184,43 @@ def bake(args: argparse.Namespace) -> None:
         },
         "units": {"scale_length": shot.scale},
         "settings": settings,
-        "listener": {"objects": tracks.listeners},
-        "occlusion": occlusion,
-        "sources": sources,
-        "arrays": "scene.npz",
-        "warnings": warnings,
-    })
+    }
+
+    def collected() -> tuple[list[dict], list[Emitter], list[str]]:
+        return collect.collect_sources(scene, settings, sounds, args.skip_invalid, out, (shot.start, shot.end), shot.scale,
+                                       base)
+
+    arrays = measured = why_not = None
+    if args.keep_motion:
+        sources, owners, warnings = collected()
+        measured, why_not = earlier.motion(out, manifest, sources, owners)
+    if measured is None and (physics.run(scene, shot.last) or not args.keep_motion):
+        sources, owners, warnings = collected()
+    for w in warnings:
+        log(f"WARNING {w}")
+    if not sources:
+        what_to_do = collect.nothing_to_hear(scene, settings["read_speakers"])
+        if args.need_sounds:
+            raise SystemExit(what_to_do)
+        log(f"WARNING {what_to_do}")
+    for hint in collect.hints(scene, shot, sources, owners):
+        log(f"HINT {hint}")
+
+    if why_not:
+        log(f"HINT the motion had to be followed again: {why_not}")
+    if measured:
+        log(f"keeping the motion of the bake of {local_time(measured['motion']['baked'])}")
+    else:
+        arrays, measured = measure(scene, shot, sources, owners, settings)
+    for w in measured["motion"]["warnings"]:
+        log(f"WARNING {w}")
+
+    out.mkdir(parents=True, exist_ok=True)
+    if arrays is not None:
+        (out / "scene.json").unlink(missing_ok=True)  # never one that belongs to other arrays
+        np.savez_compressed(out / "scene.npz", **arrays)
+    util.write_json(out / "scene.json", {**manifest, **measured, "sources": sources, "arrays": "scene.npz",
+                                         "warnings": warnings + measured["motion"]["warnings"]})
     for i, s in enumerate(sources):
         (log if i < LISTED_SOURCES else detail)(f"  {collect.describe(s)}")
     if len(sources) > LISTED_SOURCES:

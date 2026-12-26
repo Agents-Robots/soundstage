@@ -95,6 +95,7 @@ Decisions taken with the user (2026-10-25):
 | FR-56 | Shots with thousands of sources (traffic, swarms, crowds) render within minutes and bounded memory: the loudest sources of each group get the full chain, the rest a cheaper far-field rendering with the same distance, delay, Doppler, pan and air absorption; the bake computes the far sources' visibility from the direct path alone. | 4 |
 | FR-57 | The level of a source changes with its own motion as the pitch does: louder ahead of it, quieter behind it, nearly unchanged in the reverb; on by default, with a strength factor (0 = off, 1 = physical), and less where the source's Doppler is reduced. | 4 |
 | FR-58 | Level and other parameters of single sounds, chosen by object, id or group, can be changed for a render without a new bake and without touching the .blend. What only a bake can change is refused. | 4 |
+| FR-59 | After a change that concerns the sounds alone, a bake can take positions, visibility, animated values and contacts from the last one. It follows the motion again, and says why, where something it can compare no longer fits. | 4 |
 
 ### Output and mixing
 

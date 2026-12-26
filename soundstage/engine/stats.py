@@ -84,6 +84,7 @@ def _entry(src: Source, scene: Scene, window: Window) -> dict:
         "group": src.group,
         "sample": os.path.basename(src.params["sample"]),
         "mode": src.params["mode"],
+        **({"contacts": {"frame": src.params["frame"], **src.contacts}} if src.contacts else {}),
         "gain_db": src.params["gain_db"],
         "spatial": src.spatial,
         "active_frames": _active_frames(src, scene, *window.frames),

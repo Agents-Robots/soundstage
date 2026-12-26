@@ -40,6 +40,7 @@ soundstage make <file.blend>
     [--set KEY=VALUE ...]    scene settings, for example reverb=forest, or
                              parameters of single sounds: 'Fan*.ref_distance=5'  (see Changing sounds)
     [--gain SOUNDS=DB ...]   single sounds louder or quieter by so much: 'Fan*=-6'
+    [--keep-motion]          only the sounds have changed: movements from the last time  (see Keeping the motion)
     [--frames A-B] [--scene NAME] [--run SCRIPT.py ...] [--skip-invalid] [--copy-of FILE]                as for bake
     [--blender PATH] [--no-scripts] [--verbose]
     [--stems] [--pcm24] [--strict]                                                                       as for render
@@ -99,6 +100,31 @@ soundstage render shot.wav.soundstage -o try.wav --set 'group:engines.sample=oth
   ([culling](signal-model.md#culling)) and fills the gaps by interpolation. A sound that a render raises by
   20 dB or more, or that it solos, may have been one of them and then goes behind objects less exactly;
   with the change given to `make` or `bake`, or baked with `cull_db=null`, it does not.
+
+## Keeping the motion
+
+Following the motion of a shot is most of a bake. When only the sounds of a scene have changed since then,
+`--keep-motion` takes the result of that from the scene file that the last `make` (or `bake`) left in the same
+place, and reads just the sounds and settings from the .blend:
+
+```
+soundstage make shot.blend --keep-motion
+```
+
+| Kept | Read again |
+|---|---|
+| positions and directions, the camera, obstacles, keyframed volume and pitch, contacts with their speeds, the results of physics | which sounds there are and all their parameters, `contact_level` and `contact_speed` among them; the scene settings |
+
+- What the kept part depends on is compared, as far as it can be read without following the motion: frames, frame
+  rate, `substeps` and `pad_seconds`, unit scale, Blender's version, the settings `listener`, `speed_of_sound`,
+  `occlusion_rate`, `occluder_min_size`, `cull_db` and `detail_voices`; per sound its object, `bone`, `offset`,
+  `forward_axis`, `occlusion_radius`, where its volume and pitch come from, and what it touches and how. If one of them
+  has changed, or a sound is new, the motion is followed again and a hint says why.
+- **Something that moves in another way than before is not noticed**, nor a moved wall, another lens or
+  different values of keyframes on the volume. This is what the option says: only the sounds have changed.
+- A sound that was muted meanwhile keeps its place in the scene file and can come back.
+- The levels that decide which visibility rays are left out ([above](#changing-sounds)) are those of the
+  bake that followed the motion.
 
 ## Warnings and hints
 
@@ -203,6 +229,7 @@ soundstage bake <file.blend> --out <dir>
                              SOUNDS.KEY=VALUE for single sounds  (see Changing sounds)
     [--skip-invalid]         drop invalid tags with a warning instead of failing
     [--copy-of FILE]         the .blend that this one is a copy of
+    [--keep-motion]          take the movements from the scene file in <dir>  (see Keeping the motion)
     [--blender PATH] [--verbose]
     [--scene NAME]           default: the file's active scene
 ```
@@ -525,7 +552,8 @@ Fields:
   with baked visibility `visibility` [min, max] (per frame, mean of the bands) and `occluded_frames`
   (frames with visibility below 0.5); with culling `culled_s`, the seconds of the rendered range in
   which the source was skipped. Sources skipped before setup have no distance, delay, rate or
-  visibility fields.
+  visibility fields. Sounds [at contacts](tagging.md#sounds-at-contacts) have `contacts`: `frame`, `speed` (m/s) and
+  the touched object (`with`) of each contact in the shot.
 - `warnings` and `hints`: see [Warnings and hints](#warnings-and-hints). The hints of a bake are in
   the report of `make` only.
 

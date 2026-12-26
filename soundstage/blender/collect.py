@@ -194,7 +194,8 @@ def nothing_to_hear(scene, read_speakers: bool) -> str:
 def ends_early(em: emitters.Emitter, source: dict, shot: Shot) -> str | None:
     """A hint for a speaker that sounds from the start of the shot and falls silent long before its end:
     a loop was probably meant."""
-    if em.obj.type != "SPEAKER" or source["mode"] != "once" or "pitch" in em.animated or source["pitch_prop"]:
+    if em.obj.type != "SPEAKER" or source["mode"] != "once" or "contacts" in source or "pitch" in em.animated \
+            or source["pitch_prop"]:
         return None
     triggers = source["frame"] if isinstance(source["frame"], list) else [source["frame"]]
     if len(triggers) != 1 or triggers[0] > shot.start:

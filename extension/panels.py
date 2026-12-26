@@ -249,6 +249,8 @@ class SOUNDSTAGE_PT_sound(Sidebar, bpy.types.Panel):
                 row.operator("soundstage.frames_from_strips", text="", icon="NLA")
         elif read("mode") == "contact":
             layout.prop(group, "contact_with")
+            if found := operators.contacts_line(context.scene, sound):
+                quiet(layout, found, "CHECKMARK")
         else:
             row = layout.row(align=True, heading="Starts Later")
             row.prop(group, "frame_on", text="")
@@ -266,10 +268,14 @@ class SOUNDSTAGE_PT_sound(Sidebar, bpy.types.Panel):
         row.prop(group, "ref_distance")
         row.menu("SOUNDSTAGE_MT_distance", text="", icon="DOWNARROW_HLT")
         if level := access.level_at_camera(sound, context.scene):
-            row = layout.row()
-            row.active = False
-            row.label(text=operators.heard_line(level, access.read_scene(context.scene, "speed_of_sound")),
-                      icon="CAMERA_DATA")
+            quiet(layout, operators.heard_line(level, access.read_scene(context.scene, "speed_of_sound")), "CAMERA_DATA")
+
+
+def quiet(layout, text: str, icon: str) -> None:
+    """A line that says something about the setting above it."""
+    row = layout.row()
+    row.active = False
+    row.label(text=text, icon=icon)
 
 
 class SOUNDSTAGE_MT_distance(bpy.types.Menu):
@@ -431,6 +437,8 @@ class SOUNDSTAGE_PT_render(Sidebar, bpy.types.Panel):
                 layout.label(text=job.current.detail)
         else:
             big.operator("soundstage.render", icon="PLAY")
+            if operators.last_motion(scene):
+                layout.operator("soundstage.render", text="Render with Last Motion").keep_motion = True
             if (why := operators.obstacle(scene)) is not None:
                 wrapped(context, layout, why, "INFO")
         settings = layout.column()

@@ -81,14 +81,19 @@ def curves(em: emitters.Emitter, source: dict) -> tuple[list[Curve], list[str]]:
     return out, problems
 
 
+def paths(em: emitters.Emitter, source: dict) -> list[str]:
+    """The data paths of what changes the volume and pitch of a source."""
+    return [curve.path for curve in curves(em, source)[0]]
+
+
 class Animated:
     """The volume and pitch of the ``sources`` for which they change, at the samples of ``shot``. Each of these
-    sources gets the key ``automation``, its column in the arrays of the scene file."""
+    sources gets the keys ``automation``, its column in the arrays of the scene file, and ``animated``."""
 
     def __init__(self, shot: Shot, sources: list[dict], owners: list[emitters.Emitter]):
         found = [(source, em, several) for source, em in zip(sources, owners) if (several := curves(em, source)[0])]
-        for column, (source, _, _) in enumerate(found):
-            source["automation"] = column
+        for column, (source, em, _) in enumerate(found):
+            source.update(automation=column, animated=paths(em, source))
         self.sources = [source["id"] for source, _, _ in found]
         self.owners, self.curves = [em for _, em, _ in found], [several for _, _, several in found]
         self.frames, self.times = shot.frames, shot.frames / shot.fps

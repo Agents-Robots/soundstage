@@ -48,11 +48,12 @@ def simulations(scene) -> tuple[int | None, list]:
     return min(starts, default=None), objects
 
 
-def run(scene, last: int) -> None:
-    """Step through the frames up to ``last``, so that Blender has the simulations in its cache."""
+def run(scene, last: int) -> bool:
+    """Step through the frames up to ``last``, so that Blender has the simulations in its cache. Returns
+    whether there were any."""
     first, objects = simulations(scene)
     if first is None or first >= last:
-        return
+        return False
     util.log(f"running the simulations of the scene, which are not baked, over frames {first} to {last}")
     original, hidden = scene.frame_current, util.hide_unneeded(scene, objects)
     for frame in range(first, last + 1):
@@ -60,3 +61,4 @@ def run(scene, last: int) -> None:
         bpy.context.evaluated_depsgraph_get()
     util.unhide(hidden)
     scene.frame_set(original)
+    return True

@@ -55,7 +55,8 @@ panel's words.
 **Sound of the Object**: the sounds of the selected object. *Add Sound* takes one or several files
 and asks how they play and how loud the source is, as a distance; without a selection it makes an
 empty at the 3D cursor. A sound plays as a loop, at frames, or at contacts; only for contacts are there the field
-*Touches* and the sub-panel *Contacts*, and only where there is an armature the field *Bone*. *Ambience* adds a
+*Touches*, below it what the last render found, and the sub-panel *Contacts*, and only where there is an armature the
+field *Bone*. *Ambience* adds a
 sound without a place. A sound file dropped on an object in
 the 3D view does the same as *Add Sound*. Under the distance stands what the camera hears at the current
 frame: distance, change of level, delay. It is worked out from the distance alone; cones, obstacles
@@ -67,7 +68,9 @@ and motion are not in it.
 descriptions, or an impulse response. Settings of air, obstacles and listener are in its
 sub-panels.
 
-**Render Sound**: the button, its progress, and the result with warnings (red) and hints.
+**Render Sound**: the button, its progress, and the result with warnings (red) and hints. After a render there is a
+second button, *Render with Last Motion*, for when only the sounds have changed
+([`--keep-motion`](cli.md#keeping-the-motion)).
 
 ## The render
 

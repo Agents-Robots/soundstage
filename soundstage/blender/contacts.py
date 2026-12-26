@@ -331,10 +331,10 @@ class Contacts:
             size = float(np.linalg.norm(np.ptp(surface.points, axis=0)))
             self.measured[key].append((gaps * scale, closing * scale, tipped, names, size * scale))
 
-    def finish(self, sources: list[dict], owners: list[emitters.Emitter]) -> list[str]:
+    def finish(self, sources: list[dict], owners: list[emitters.Emitter]) -> tuple[list[dict], list[str]]:
         """Turn the sounds into one-shots at their contacts, and take those without any out of ``sources`` and
-        ``owners``. Returns warnings about these."""
-        warnings = []
+        ``owners``. Returns these, and warnings about them."""
+        without, warnings = [], []
         for source, key in self.sources:
             gaps, closing, tipped, names, sizes = zip(*self.measured[key])
             why = self._resolve(source, bool(self.surfaces[key].body.parts), np.array(gaps), np.array(closing),
@@ -342,8 +342,9 @@ class Contacts:
             if why is not None:
                 warnings.append(f"{source['id']}: {why}; it is left out")
                 gone = next(i for i, s in enumerate(sources) if s is source)
-                del sources[gone], owners[gone]
-        return warnings
+                without.append({**sources.pop(gone), "frame": [], "contacts": {"speed": [], "with": []}})
+                del owners[gone]
+        return without, warnings
 
     def _resolve(self, source: dict, has_surface: bool, gaps: np.ndarray, closing: np.ndarray, tipped: np.ndarray,
                  names: tuple, size: float) -> str | None:
@@ -370,21 +371,31 @@ class Contacts:
         if not len(at):
             return (f"contact: it never lands faster than contact_min_speed {source['contact_min_speed']:g} m/s "
                     f"({near})")
-        full = source["contact_speed"] or float(speeds.max())
-        levels = 20.0 * source["contact_level"] * np.log10(speeds / full)
         with_whom = []
         for t in at:
             k = min(int(np.searchsorted(times, t)), len(times) - 1)
             with_whom.append(names[k][int(np.argmin(gaps[k]))])
-        source.update(mode="once", frame=[round(float(t * fps), 3) for t in at],
-                      frame_gain_db=[round(float(level), 2) for level in levels],
-                      contacts={"speed": [round(float(v), 3) for v in speeds], "with": with_whom})
+        write(source, [round(float(t * fps), 3) for t in at],
+              {"speed": [round(float(v), 3) for v in speeds], "with": with_whom})
         return None
+
+
+def write(source: dict, frames: list[float], contacts: dict) -> None:
+    """Make a source a one-shot at its contacts, with the levels that follow from their speeds."""
+    speeds = np.array(contacts["speed"])
+    levels = 20.0 * source["contact_level"] * np.log10(speeds / (source["contact_speed"] or speeds.max()))
+    source.update(mode="once", frame=frames, frame_gain_db=[round(float(level), 2) for level in levels],
+                  contacts=contacts)
+
+
+def touched(contacts: dict) -> str:
+    """What a source has touched: the names of the two most frequent ones."""
+    names = [name for name, _ in Counter(contacts["with"]).most_common(2) if name]
+    return " and ".join(names) + (" and others" if len(set(contacts["with"])) > 2 else "")
 
 
 def describe(contacts: dict) -> str:
     """The contacts of a source for people: how fast, and with what."""
-    speeds, touched = contacts["speed"], [name for name, _ in Counter(contacts["with"]).most_common(2) if name]
-    more = " and others" if len(set(contacts["with"])) > 2 else ""
+    speeds = contacts["speed"]
     fast = f"{min(speeds):.2g}" if min(speeds) == max(speeds) else f"{min(speeds):.2g} to {max(speeds):.2g}"
-    return f"touching {' and '.join(touched)}{more} at {fast} m/s"
+    return f"touching {touched(contacts)} at {fast} m/s"

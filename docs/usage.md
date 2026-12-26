@@ -53,7 +53,9 @@ soundstage render shot.wav.soundstage -o try.wav --gain 'Fan*=-6' --gain Bell=3 
 
 `make` takes `--gain` as well, and `--set 'Fan*.ref_distance=5'` changes any other parameter of a sound
 ([all of it](spec/cli.md#changing-sounds)). What sounds right goes into the speaker or the tag in the end, so
-that the next `make` has it.
+that the next `make` has it. While nothing else in the scene changes, `make shot.blend --keep-motion` spares it
+the way through the shot and takes positions, obstacles and contacts from the last time
+([what it checks](spec/cli.md#keeping-the-motion)).
 
 The separate steps leave levels as they are and put every file where you say. They are the way for a
 mix that goes on in Fairlight or another audio editor, with stems, and for scenes that take long to

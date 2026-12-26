@@ -10,8 +10,9 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, FloatPrope
 from bpy_extras import view3d_utils
 
 from soundstage import presets
-from soundstage.blender import animated, emitters, labels, schema
+from soundstage.blender import animated, contacts, emitters, labels, schema
 from soundstage.blender.collect import resolve_sample_path
+from soundstage.console import count
 from soundstage.produce import work_folder
 
 from . import access, job, place
@@ -494,6 +495,11 @@ def obstacle(scene) -> str | None:
     return None
 
 
+def last_motion(scene) -> bool:
+    """Whether the last render has left a scene file, whose motion the next one can take over."""
+    return bool(bpy.data.filepath) and (work_folder(output_file(scene)) / "scene.json").is_file()
+
+
 def options(scene) -> list[str]:
     """The settings of the panel for the command line."""
     render = scene.soundstage
@@ -515,6 +521,14 @@ class SOUNDSTAGE_OT_render(bpy.types.Operator):
     bl_idname = "soundstage.render"
     bl_label = "Render Sound"
 
+    keep_motion: BoolProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    @classmethod
+    def description(cls, _context, properties):
+        return ("For when only the sounds have changed: movements, obstacles and contacts are those of the last render, "
+                "and need not be followed again. What moves in another way since then is not noticed"
+                if properties.keep_motion else cls.__doc__)
+
     @classmethod
     def poll(cls, context):
         if why := obstacle(context.scene):
@@ -531,7 +545,7 @@ class SOUNDSTAGE_OT_render(bpy.types.Operator):
             return {"CANCELLED"}
         try:
             out.parent.mkdir(parents=True, exist_ok=True)
-            job.start(scene, out, options(scene), scene.soundstage.place, finished)
+            job.start(scene, out, options(scene) + ["--keep-motion"] * self.keep_motion, scene.soundstage.place, finished)
         except (OSError, RuntimeError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
@@ -624,6 +638,17 @@ class SOUNDSTAGE_OT_copy_log(bpy.types.Operator):
         context.window_manager.clipboard = "\n".join(job.current.log) if job.current else ""
         self.report({"INFO"}, "Messages copied")
         return {"FINISHED"}
+
+
+def contacts_line(scene, sound: access.Sound) -> str | None:
+    """What the last render found for a sound at contacts: "3 contacts with Floor, the first at frame 11"."""
+    done = job.current
+    if done is None or not done.done or done.scene() != scene:
+        return None
+    found = next((x["contacts"] for x in done.report["sources"] if x["id"] == access.name(sound) and "contacts" in x), None)
+    if found is None:
+        return None
+    return f"{count(len(found['frame']), 'contact')} with {contacts.touched(found)}, the first at frame {found['frame'][0]:.0f}"
 
 
 def heard_line(level: tuple[float, float], speed: float) -> str:

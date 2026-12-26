@@ -102,6 +102,7 @@ changing the meaning of a key does, together with this spec.
       "gain_prop": null,
       "pitch_prop": "rpm",
       "automation": 0,
+      "animated": ["[\"rpm\"]"],
       "pitch": 1.0,
       "group": "engines",
       "spatial": true,
@@ -135,6 +136,8 @@ changing the meaning of a key does, together with this spec.
     "blockers": {"Ship.001:0": [["Hangar", 0.42], ["Crane", 0.05]]}
   },
 
+  "motion": {"baked": "2026-10-25T14:03:11Z", "warnings": [], "sources": []},
+
   "arrays": "scene.npz",
   "warnings": []
 }
@@ -159,7 +162,8 @@ Rules:
   `once`, with their frames and levels. It adds `contacts`, the speed in m/s and the touched object of each
   (`{"speed": [1.0, 0.6], "with": ["Floor", "Floor"]}`), for people and other tools; the engine does not read it.
 - `automation` is the source's column in `src_gain` and `src_pitch`; absent if neither its volume nor its pitch is
-  animated. `gain_prop` and `pitch_prop` say where the bake read the values.
+  animated. `gain_prop` and `pitch_prop` say where the bake read the values; `animated` lists the data paths, those of a
+  speaker's own fields included.
 - `bone` says what the source's position and direction were taken from; the engine reads the track only.
 - `listener.objects` lists every camera that is active during the shot, in order of first use.
 - `object` names where the source comes from: the object name for a tag or a Speaker object,
@@ -173,6 +177,10 @@ Rules:
   `direct_share`: the share computed from the direct path alone, for sources ranked beyond 2 ×
   `detail_voices` in their group (null with `detail_voices` null; absent in files baked before it).
   `null` when no source occludes or `occlusion_rate` is 0.
+- `motion` is for a later bake that [keeps the motion](cli.md#keeping-the-motion); the engine does not read it. `baked`:
+  when the arrays were made (`created` is the time of `scene.json`); `warnings`: those of `warnings` that came up on
+  the way; `sources`: entries of sounds that were followed and stand in `sources` in another way or not at all
+  (without contacts, muted or changed since).
 
 ## `scene.npz`
 

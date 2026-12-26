@@ -39,6 +39,7 @@ class Source:
     params: dict  # resolved tag parameters (docs/spec/tagging.md)
     automation: int | None = None  # column in Scene.src_gain and Scene.src_pitch
     object: str | None = None  # the Blender object it sits on
+    contacts: dict | None = None  # speeds and touched objects, if the bake found its frames at contacts
 
     @property
     def spatial(self) -> bool:
@@ -207,7 +208,8 @@ def load_scene(path: str | Path, overrides: dict | None = None, sounds: list[cha
         if errors:
             raise SceneError(f"source {raw.get('id')}: " + "; ".join(errors))
         params = changed(raw, schema.resolve_source(params, default_id=raw.get("id")), sounds)
-        sources.append(Source(params["id"], raw.get("track"), params, raw.get("automation"), raw.get("object")))
+        sources.append(Source(params["id"], raw.get("track"), params, raw.get("automation"), raw.get("object"),
+                              raw.get("contacts")))
 
     arrays_path = path.parent / manifest.get("arrays", "scene.npz")
     try:

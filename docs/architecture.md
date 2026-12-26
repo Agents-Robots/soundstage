@@ -70,6 +70,7 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 | `landings.py` | When a body lands and how fast, from its gaps over time. numpy only. |
 | `bodies.py` | The geometry that belongs to a sound (mesh, children, the part of a character that a bone carries) and the points of its surface that can touch something. |
 | `physics.py` | Runs the simulations that are not baked in the file once, from their start, before anything is sampled ([Blender notes](../research/models/blender-integration.md)). |
+| `earlier.py` | What the last bake of the same shot has worked out, for one that is to keep it (`--keep-motion`): whether it still fits, and the tracks and contacts of the sources from it. |
 | `viewport.py` | Lets the bake follow sounds and cameras that are disabled in viewports. |
 | `visibility.py` | `Visibility`: ties the rays (`occlusion.py`) and their culling (`cull.py`) to the samples at `occlusion_rate`, and counts which objects block a source. |
 | `emitters.py` | Where sources come from: tags on view-layer objects, Speaker objects (mapped to tag entries, packed sounds written out), tags inside collection and geometry-nodes instances (one source per instance, the closest `instance_limit`); each source's world matrix per sample. |

@@ -74,6 +74,11 @@ def read(sound: Sound, key: str) -> object:
     return values(sound).get(key, default(key))
 
 
+def name(sound: Sound) -> str:
+    """How reports call a sound."""
+    return read(sound, "id") or f"{sound.obj.name}:{'speaker' if sound.is_speaker else sound.index}"
+
+
 def frames(sound: Sound) -> list[float]:
     """The frames at which a sound starts; none for one that repeats or finds them out."""
     given = values(sound)

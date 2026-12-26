@@ -176,7 +176,10 @@ To check one source or group in isolation: `--solo Ship` (the object), `--solo '
 To answer "the ship is too loud": `render … --gain Ship=-6`, and `--set Ship.KEY=VALUE` for any other
 parameter ([which ones](spec/cli.md#changing-sounds)), both without a new bake. Quote patterns with `*`. Then
 write the value that the user settles on into the tagging script or the scene, where the next bake reads
-it; the report's `gain_db` per source is the level to write.
+it; the report's `gain_db` per source is the level to write. That next bake can run with `--keep-motion` if only
+sounds have changed since the last one into the same folder: movements, obstacles and contacts are then taken from
+it ([limits](spec/cli.md#keeping-the-motion)). Leave the option out after any change to the animation, the camera
+or the set.
 
 Culling is on by default (`cull_db` −40): per group, sources that add less than −40 dB to the group
 are skipped where they do not matter. `--set cull_db=-20` for a quicker preview; `--set

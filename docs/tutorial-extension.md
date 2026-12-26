@@ -32,7 +32,8 @@ Select the object that makes the sound and press **Add Sound**. In the file brow
 on its right say two things:
 
 - **Plays**: *Loop* for an engine, a hum, a waterfall, which sound all the time; *At This Frame* for
-  a bang or a door, which start at the current frame.
+  a bang or a door, which start at the current frame; *At Contacts* for a ball or a foot, which sound
+  whenever they meet the ground.
 - **As Loud As**: what the source compares to. This is the setting that matters most. It sets the
   distance to the camera up to which the sound has its full volume; from there on, every doubling of
   the distance takes 6 dB off.
@@ -62,6 +63,11 @@ Frame*. Further frames are separated by commas; the button beside the field adds
 
 Here the sound is made at frame 97 and is heard half a second later, as it would be from a lighthouse
 171 m away. Should it be heard on the frame itself, open *Timing and Pitch* and switch on **Sync to Picture**.
+
+Things that fall, bounce or walk need no frames. With *At Contacts* SoundStage finds the moments when the object
+lands, and a hard landing sounds louder than a soft one. For the steps of a character, select its armature and choose
+the foot under **Bone**, one sound for each foot. After a render the panel says how many contacts it found, and with
+what.
 
 ## 5. Add what is everywhere
 
@@ -94,7 +100,8 @@ will hardly be heard, a file that is missing, a setting without effect. The mix 
 
 If Blender renders the shot as a video file without sound, the panel offers **Write Sound into the Video**.
 
-After a change press Render Sound again; the strip gets the new mix.
+After a change press Render Sound again; the strip gets the new mix. If you have only changed sounds, their
+volume, file or environment, **Render with Last Motion** is quicker: it does not follow the movements again.
 
 ## 8. When it does not sound right
 
