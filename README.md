@@ -191,21 +191,21 @@ for previews. On Windows the programs of the environment are in `.venv\Scripts\`
 ```bash
 git clone https://github.com/Agents-Robots/soundstage && cd soundstage
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python tools/make_test_samples.py                     # placeholder sounds
-blender -b --factory-startup --python examples/flyby.py -- --save out/flyby.blend
-.venv/bin/soundstage bake out/flyby.blend --run examples/flyby_sounds.py --out out/flyby
-.venv/bin/soundstage render out/flyby/scene.json -o out/flyby/mix.wav --report --plot --set reverb=city
-.venv/bin/soundstage preview out/flyby/mix.wav --frames <rendered frames dir>   # optional: MP4 with sound (ffmpeg)
+blender -b --factory-startup --python examples/yard.py -- --save out/yard/yard.blend
+.venv/bin/soundstage make out/yard/yard.blend --plot
+.venv/bin/soundstage preview out/yard/yard.wav --frames <rendered frames dir>   # optional: MP4 with sound (ffmpeg)
 ```
+
+`out/yard/yard.wav` is 14 seconds in a yard: a ball comes off a roof and bounces across, somebody walks past,
+crates and a sheet of metal slide off their shelves, a buggy idles, revs up and drives away.
+[The script](examples/yard.py) says which object has which sound and nothing about when: the bake finds the
+contacts and follows the engine's speed. `out/yard/yard.wav.soundstage/plot.png` shows each source's distance,
+level, pan, delay, pitch and visibility over the frames. More [examples](examples/README.md): a ship that
+passes the camera, a race, the showcase.
 
 The tool alone, without the examples, is on PyPI: `pip install soundstage` (or
 `'soundstage[plot]'` for the debug plot) gives the `soundstage` command (make, scan, bake, render,
 preview and more, see `soundstage --help`).
-
-`out/flyby/mix.wav` is 8 seconds of a ship passing from left to right (its engine drops in pitch
-as it passes), a beacon beeping on the left and a crate hitting the ground on the right, in the
-reverb of a city street; `mix.plot.png` shows each source's distance, level, pan, delay, pitch and
-visibility over the frames.
 
 For your own animation, continue with the [tutorial](docs/tutorial.md), then with
 [usage](docs/usage.md): samples, speakers and tags, baking, rendering, importing into Resolve.
