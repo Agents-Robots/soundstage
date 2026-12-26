@@ -335,11 +335,16 @@ def windowed_sinc(buf: np.ndarray, pos: np.ndarray, rate: np.ndarray) -> np.ndar
 
 @_jit
 def onepole_cascade(x, gains, state, out):
-    """Cascade of TPT one-pole low-passes; ``gains`` (n, P) holds G = g/(1+g) per sample and pole."""
+    """Cascade of TPT one-pole low-passes; ``gains`` (n, P) holds G = g/(1+g) per sample and pole. An open one
+    (G = 1) keeps its input as the state: the recursion would turn it over at every sample without end,
+    and give that back as a burst at half the rate when it closes."""
     n_poles = gains.shape[1]
     for i in range(x.shape[0]):
         v = x[i]
         for j in range(n_poles):
+            if gains[i, j] >= 1.0:
+                state[j] = v
+                continue
             u = gains[i, j] * (v - state[j])
             y = u + state[j]
             state[j] = y + u
@@ -650,6 +655,9 @@ def ref_onepole_cascade(x: np.ndarray, gains: np.ndarray, state: np.ndarray) -> 
     out = np.empty(len(x))
     for i, v in enumerate(x):
         for j in range(gains.shape[1]):
+            if gains[i, j] >= 1.0:
+                state[j] = v
+                continue
             g = gains[i, j] / (1.0 - gains[i, j])  # back from G to g = tan(pi fc / fs)
             y = (g * v + state[j]) / (1.0 + g)
             state[j] = 2.0 * y - state[j]

@@ -50,7 +50,7 @@ point, and the inconsistent `h` made the section diverge
 | Update rate | Fixed control rate (1 kHz) with per-sample linear interpolation of the coefficient | Coefficients per processing block: results depend on the block size (here: the chunk size). Per-sample recomputation of `tan`: more cost for no audible gain. |
 | What is interpolated | `G` (TPT) and `b0, b1` (shelf) | Interpolating the cutoff and recomputing: same result at much higher cost. Interpolating direct-form biquad coefficients: intermediate sets can be unstable; `G ∈ (0, 1)` and the fixed shelf pole are stable for every intermediate value. |
 | One-pole form | TPT | Direct form I/II one-pole: equivalent when static, worse under fast modulation (Zavalishin). |
-| Bypass | `G = 1` when the cutoff is at or above 0.49 `f_s` (or infinite) | Leaving a pole near Nyquist: still colours the top octave. |
+| Bypass | `G = 1` when the cutoff is at or above 0.49 `f_s` (or infinite); the state is then the last input | Leaving a pole near Nyquist: still colours the top octave. The recursion with `G = 1`: passes the signal, but its state is `2x − s`, a pole at −1 that sums up everything near half the rate; 0.1 of white noise through a filter open for 19 s left a state that came out as a peak of 7.1 at 24 kHz when it closed. |
 
 All per-sample loops are numba kernels (`kernels.svf_cascade_track`, `kernels.svf_cascade`,
 `kernels.rear_shelf_track`, `kernels.onepole_cascade`, `kernels.first_order`) with state arrays
@@ -60,7 +60,7 @@ implementation in the tests (the state-variable filter against the direct-form b
 ## Verification
 
 - `tests/test_kernels.py`: cascade and first-order kernels against references; chunked calls equal
-  one call; `G = 1` passes the signal unchanged.
+  one call; `G = 1` passes the signal unchanged and leaves nothing behind for the moment the filter closes.
 - `tests/test_filters.py::test_air_stage_section_is_minus_3db_at_its_corner`;
   `tests/test_kernels.py::test_svf_track_interpolates_between_control_points`.
 - `tests/test_filters.py::test_source_passing_through_the_camera_has_no_steps`: level changes by

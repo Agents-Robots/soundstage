@@ -5,6 +5,7 @@ import pytest
 
 from soundstage.engine import kernels as k
 
+RATE = 48000
 rng = np.random.default_rng(7)
 
 
@@ -147,6 +148,15 @@ def test_onepole_cascade_matches_reference_and_chunks():
 def test_onepole_gain_one_passes_signal():
     x = rng.standard_normal(100)
     assert np.allclose(k.onepole_cascade(x, np.ones((100, 2)), np.zeros(2), np.empty(100)), x)
+
+
+def test_onepole_that_closes_after_a_long_time_open_gives_no_burst():
+    """Its state is the last input, not all the noise near half the rate that has passed since it opened."""
+    x = 0.1 * rng.standard_normal(20 * RATE)
+    gains = np.where(np.arange(len(x)) < 19 * RATE, 1.0, 0.97)[:, None]
+    y = k.onepole_cascade(x, gains, np.zeros(1), np.empty(len(x)))
+    assert np.allclose(y[-RATE - 50:], k.ref_onepole_cascade(x, gains, np.zeros(1))[-RATE - 50:], atol=1e-12)
+    assert np.abs(y[19 * RATE:19 * RATE + 400]).max() < 0.5  # 7.1 with a state that alternates
 
 
 def test_first_order_matches_reference_and_chunks():
