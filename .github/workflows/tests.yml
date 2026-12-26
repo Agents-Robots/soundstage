@@ -28,6 +28,9 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install -e '.[dev]'
+      # the tests that need ffmpeg skip on the other systems, whose runners have none
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        if: runner.os == 'Linux'
       - run: ruff check .
       - run: python tools/make_test_samples.py
       - run: pytest -m "not blender" -q
@@ -51,6 +54,8 @@ jobs:
           key: blender-${{ matrix.blender }}-${{ runner.os }}-${{ runner.arch }}
       - run: python tools/get_blender.py ${{ matrix.blender }} --to tmp/blender >> "$GITHUB_PATH"
       - run: python -m pip install -e '.[dev]'
+      - run: sudo apt-get update && sudo apt-get install -y ffmpeg
+        if: runner.os == 'Linux'
       - run: python tools/make_test_samples.py
       # its tests skip without the zip; Blender 4.5 cannot run it
       - uses: actions/cache@v4

@@ -3,6 +3,7 @@
 
 import json
 import os
+import shutil
 import subprocess
 
 import numpy as np
@@ -249,6 +250,7 @@ t.use_module = True
         assert manifest(tmp_path / "shot.wav.soundstage")["sources"][0]["id"] == f"{name}:speaker"
 
 
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg not on PATH")
 def test_formats_the_engine_does_not_read_are_converted(shot, hum, tmp_path, capsys):
     m4a = tmp_path / "hum.m4a"
     subprocess.run(["ffmpeg", "-v", "error", "-i", hum, "-b:a", "256k", str(m4a)], check=True)
