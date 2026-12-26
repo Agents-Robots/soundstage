@@ -89,6 +89,7 @@ Picked when a shot needs them, in any order:
 - Sounds at contacts of objects and bones (FR-12, FR-33), simulations included (FR-34).
 - Random variation of one-shots (FR-54).
 - Animated volume and pitch (FR-10).
+- Sounds to start with, computed (FR-13).
 - Culling (FR-68) and the far field (FR-56) for shots with thousands of sources (traffic, fleets).
 - Screen-relative panning through the camera lens (FR-55, FR-31).
 - BWF timecode in the output for automatic placement in Resolve.

@@ -55,6 +55,9 @@ New to it? The [tutorial for the panel](docs/tutorial-extension.md) goes from an
 sound without leaving Blender; the [tutorial for the command line](docs/tutorial.md) does so with Blender's own
 Speaker objects and one command.
 
+No sound files yet? Some to begin with come along, computed and free to use for anything: engines, footsteps,
+impacts, water, fire, wind (menu *Starter Sounds* in the panel, `soundstage sounds` on the command line).
+
 There are four ways to say which object makes which sound. They can be mixed in one scene, and
 all end in the same render. The scene's active camera is the microphone.
 
@@ -300,4 +303,5 @@ The unit tests run on every push; the end-to-end tests need Blender. Work is tra
 
 GPL-3.0-or-later ([LICENSE](LICENSE)). The Blender side runs inside Blender, which is GPL; the
 engine is under the same licence. The reverb presets in `soundstage/engine/data/efx_presets.json` are
-converted from OpenAL Soft's `efx-presets.h` (LGPL), whose terms allow their use under the GPL.
+converted from OpenAL Soft's `efx-presets.h` (LGPL), whose terms allow their use under the GPL. What you
+render is yours, and the sounds that `soundstage sounds` writes are public domain (CC0).

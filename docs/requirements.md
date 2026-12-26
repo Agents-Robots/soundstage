@@ -51,6 +51,7 @@ Decisions taken with the user (2026-10-25):
 | FR-10 | Animated parameters: a number that is keyframed or driven (a custom property, any other data path, a Speaker's own volume and pitch) changes the volume or pitch of a sound over time, e.g. with the throttle of an engine. | 4 |
 | FR-11 | Every setting of a sound can be given to a Speaker object in Blender's UI without writing code or JSON: one custom property per setting. | 4 |
 | FR-12 | A sound can play whenever its object, or a bone of a character, touches the ground or a named object, without frames given by hand. | 4 |
+| FR-13 | A scene without sound files can be given sounds: a small collection for common things comes with the package, free to use for anything, with the settings that suit each. | 4 |
 
 ### Bake: from the scene to the scene file
 

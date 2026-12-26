@@ -1,7 +1,8 @@
 # Tutorial: sound for a shot, in Blender
 
 From an animation without sound to a mix that plays with it, in a panel in Blender. You need the
-animation (a .blend in which something moves) and a sound file for the thing that moves.
+animation (a .blend in which something moves) and a sound file for the thing that moves; if you have none,
+the extension brings some to start with.
 
 The idea in one sentence: you put sounds where they belong in the scene, and SoundStage works out
 what a microphone at the camera would record. Volume curves, pan curves and pitch bends are not
@@ -48,6 +49,11 @@ on its right say two things:
 A sound file can also be dropped on the object from a file manager. Mono files without echo are best for things in
 space; stereo files are mixed down.
 
+**No sound file at hand?** *Starter Sounds*, below *Add Sound*, has some to begin with: engines, footsteps, impacts,
+water, fire, wind. Choose one and it is on the object, with how it plays and how loud it is already set. The files
+are put into the folder `starter_sounds` beside your .blend. They are computed, not recorded, and yours to use for
+anything; a good recording of the thing in your shot will still sound better.
+
 ![The settings of a sound that repeats](../site/img/panel-loop.webp)
 
 The line under the distance says what the camera hears at the current frame: how far away the object
@@ -72,7 +78,7 @@ what.
 ## 5. Add what is everywhere
 
 Wind, waves, rain or music do not come from one point. **Ambience** adds such a sound; it plays as it is,
-at the volume you give it.
+at the volume you give it. *Wind* and *Rain* in the menu *Starter Sounds* are of this kind.
 
 ## 6. Choose the place
 

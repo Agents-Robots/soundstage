@@ -34,6 +34,19 @@ python3 research/papers/fetch.py        # stdlib only; skips files already prese
 | `sarradj2001` | E. Sarradj, "Walking noise and its characterization", ICA 2001, Rome | Radiated energy of a body that stops, footsteps ([contacts](../models/contacts.md)) | BTU Cottbus |
 | `vandendoel2001` | K. van den Doel, P. G. Kry, D. K. Pai, "FoleyAutomatic: Physically-based Sound Effects for Interactive Simulation and Animation", SIGGRAPH 2001 | Impacts as linear modes excited by a short force; rolling and sliding ([contacts](../models/contacts.md)) | McGill |
 | `itu1359` | ITU-R BT.1359-1, "Relative timing of sound and vision for broadcasting", 1998 | How late or early a sound may be against the picture ([contacts](../models/contacts.md)) | ITU (free) |
+| `leissa1969` | A. W. Leissa, *Vibration of Plates*, NASA SP-160, 1969 | Bounds for the modes of free plates, which ours are tested against ([starter sounds](../models/starter-sounds.md)); [E24](../experiments/E24-starter-sounds.md) | NASA NTRS |
+| `giordano2006` | B. L. Giordano, S. McAdams, "Material identification of real impact sounds: Effects of size variation in steel, glass, wood, and plexiglass plates", J. Acoust. Soc. Am. 119(2), 2006 | Loss factors of steel, glass and wood ([starter sounds](../models/starter-sounds.md)) | Author's page |
+| `klatzky2000` | R. L. Klatzky, D. K. Pai, E. P. Krotkov, "Perception of Material from Contact Sounds", Presence, 2000 | Decay proportional to frequency as the mark of a material ([starter sounds](../models/starter-sounds.md)) | UBC |
+| `katz2008` | J. I. Katz, "Thump, ring: the sound of a bouncing ball", arXiv:0808.3278, 2008 | The basketball ([starter sounds](../models/starter-sounds.md)) | arXiv |
+| `russell2010` | D. A. Russell, "Basketballs as spherical acoustic cavities", Am. J. Phys., 2010, doi:10.1119/1.3290176 | Resonances of the air in a basketball ([starter sounds](../models/starter-sounds.md)) | Author's page |
+| `cook2002` | P. R. Cook, "Modeling Bill's Gait: Analysis and Parametric Synthesis of Walking Sounds", AES 22nd International Conference, 2002 | Steps on gravel as many random knocks ([starter sounds](../models/starter-sounds.md)) | Princeton |
+| `moss2010` | W. Moss, H. Yeh, J.-M. Hong, M. C. Lin, D. Manocha, "Sounding Liquids: Automatic Sound Synthesis from Fluid Simulation", ACM Trans. Graphics, 2010 | Bubbles: pitch, damping, rise, distribution of sizes ([starter sounds](../models/starter-sounds.md)) | UNC |
+| `langlois2016` | T. R. Langlois, C. Zheng, D. L. James, "Toward Animating Water with Complex Acoustic Bubbles", ACM Trans. Graphics (SIGGRAPH), 2016 | Damping of bubbles by radiation and heat ([starter sounds](../models/starter-sounds.md)) | Cornell |
+| `chadwick2011` | J. N. Chadwick, D. L. James, "Animating Fire with Sound", ACM Trans. Graphics (SIGGRAPH), 2011 | Spectrum of a flame's roar ([starter sounds](../models/starter-sounds.md)) | Cornell |
+| `selfridge2017` | R. Selfridge, D. Moffat, J. D. Reiss, "Sound Synthesis of Objects Swinging through Air Using Physical Models", Applied Sciences 7(11):1177, 2017 | Pitch and level of air that passes thin things: whoosh, wind ([starter sounds](../models/starter-sounds.md)) | MDPI (open access) |
+| `tam1996` | C. K. W. Tam, M. Golebiowski, J. M. Seiner, "On the Two Components of Turbulent Mixing Noise from Supersonic Jets", AIAA 96-1716, 1996 | Similarity spectra of jets ([starter sounds](../models/starter-sounds.md)) | NASA NTRS |
+| `neilsen2013` | T. B. Neilsen, K. L. Gee, A. T. Wall, M. M. James, "Similarity spectra analysis of high-performance jet aircraft noise", J. Acoust. Soc. Am., 2013 | Prints the equations of the similarity spectra ([starter sounds](../models/starter-sounds.md)) | BYU |
+| `cabell2016` | R. Cabell, R. McSwain, F. Grosveld, "Measured Noise from Small Unmanned Aerial Vehicles", NOISE-CON 2016 | Tones of the rotors and motors of a drone ([starter sounds](../models/starter-sounds.md)) | NASA NTRS |
 
 Without an open copy (cited by reference only):
 
@@ -58,6 +71,9 @@ Without an open copy (cited by reference only):
 | J. Breebaart, G. Cengarle, L. Lu, T. Mateos, H. Purnhagen, N. Tsingos, "Spatial Coding of Complex Object-Based Program Material", JAES 67(7/8):486–497, 2019 | Dolby Atmos object clustering for delivery ([survey](../survey.md#many-sources)) |
 | R. Schultz-Amling et al. (Fraunhofer IIS), "Acoustical Zooming Based on a Parametric Sound Field Representation", AES 128th Convention, London, 2010, paper 8120 | Spatial audio following the visual zoom ([survey](../survey.md#camera-lens-and-sound-direction)) |
 | ISO/IEC 23008-3, MPEG-H 3D Audio | Screen-related remapping of objects to the playback screen ([survey](../survey.md#camera-lens-and-sound-direction)) |
+| L. Cremer, M. Heckl, *Körperschall*, Springer | How plates radiate ([starter sounds](../models/starter-sounds.md)) |
+| A. P. French, "In Vino Veritas: A study of wineglass acoustics", Am. J. Phys. 51:688–694, 1983 (not read) | Modes of a drinking glass ([starter sounds](../models/starter-sounds.md)) |
+| B. M. Cetegen, T. A. Ahmed, "Experiments on the periodic instability of buoyant plumes and pool fires", Combustion and Flame 93:157–184, 1993 (its result as quoted by later papers) | How often a fire swells ([starter sounds](../models/starter-sounds.md)) |
 | K. L. Johnson, *Contact Mechanics*, Cambridge University Press, 1985 | Hertz contact: how force and duration of an impact grow with the speed ([contacts](../models/contacts.md)) |
 | A. Akay, "A review of impact noise", J. Acoust. Soc. Am. 64(4):977–987, 1978 | Mechanisms of impact noise ([contacts](../models/contacts.md)) |
 | Z. Maekawa, "Noise reduction by screens", Applied Acoustics 1(3):157–173, 1968 | Barrier attenuation from the Fresnel number, an alternative for occlusion ([occlusion](../models/occlusion.md)) |

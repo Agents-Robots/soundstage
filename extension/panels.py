@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 import blf
 import bpy
 
-from soundstage import presets
+from soundstage import presets, starter
 from soundstage.blender import animated, emitters, labels, schema, tag
 
 from . import access, job, operators, place
@@ -184,6 +184,21 @@ def adding(layout) -> None:
     row = layout.row(align=True)
     row.operator("soundstage.add_sound", text="Add Sound", icon="ADD")
     row.operator("soundstage.add_ambience", text="Ambience", icon="WORLD")
+    layout.menu("SOUNDSTAGE_MT_starter", icon="PRESET")
+
+
+class SOUNDSTAGE_MT_starter(bpy.types.Menu):
+    bl_label = "Starter Sounds"
+
+    def draw(self, _context):
+        kind = None
+        for name, sound in starter.SOUNDS.items():
+            if sound.kind != kind:
+                if kind is not None:
+                    self.layout.separator()
+                kind = sound.kind
+                self.layout.label(text=kind)
+            self.layout.operator("soundstage.add_starter", text=sound.title).name = name
 
 
 class SOUNDSTAGE_PT_sound(Sidebar, bpy.types.Panel):
@@ -219,6 +234,7 @@ class SOUNDSTAGE_PT_sound(Sidebar, bpy.types.Panel):
                           ).index = i
         buttons = row.column(align=True)
         buttons.operator("soundstage.add_sound", text="", icon="ADD")
+        buttons.menu("SOUNDSTAGE_MT_starter", text="", icon="PRESET")
         buttons.operator("soundstage.remove_sound", text="", icon="REMOVE")
         if len(bpy.context.selected_objects) > 1:
             buttons.operator("soundstage.copy_sound", text="", icon="DUPLICATE")
@@ -501,7 +517,7 @@ def draw_playback(context, layout, scene) -> None:
 
 
 CLASSES = (
-    SOUNDSTAGE_PT_sound, SOUNDSTAGE_MT_distance,
+    SOUNDSTAGE_MT_starter, SOUNDSTAGE_PT_sound, SOUNDSTAGE_MT_distance,
     *(sound_section(name, section) for name, section in SOUND.items()),
     SOUNDSTAGE_UL_objects, SOUNDSTAGE_PT_objects,
     SOUNDSTAGE_MT_environment, *(environment_menu(i, group) for i, group in enumerate(labels.ENVIRONMENTS)),

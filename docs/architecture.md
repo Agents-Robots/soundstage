@@ -88,6 +88,7 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 | `levels.py` | The distance models, the level of moving sources, and the culling rule `skip_mask` (per group, skip the quietest entries while their summed energy stays within the budget). numpy only. |
 | `takes.py` | What each trigger of a source plays: file, level and pitch, with the seeded variation. numpy only. |
 | `changes.py` | `--set` and `--gain`: scene settings and changes of single sounds, and the patterns that name sounds (also for `--solo` and `--mute`). Stdlib only. |
+| `starter/` | The starter sounds, computed: the list with what each is for, the files, and the arguments of `add_sound` (`__init__.py`); tools (`basics.py`); struck and broken things (`struck.py`), sounds made of many small events, water, gravel and fire (`grains.py`), noise of moving air (`flows.py`), engines, rotors, sirens (`machines.py`) ([model](../research/models/starter-sounds.md)). numpy only. |
 | `presets.py` | The reverb presets by name and description, the search among them, and the closest known name for one that does not exist. Stdlib only. |
 | `blender/labels.py` | Name, explanation and usual range of every key in the schema, the reverb presets in groups, and the engine's messages in these words, for the extension. Stdlib only. |
 

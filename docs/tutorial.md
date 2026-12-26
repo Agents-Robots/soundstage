@@ -1,7 +1,8 @@
 # Tutorial: sound for a shot, on the command line
 
 From an animation without sound to a file for the video editor. You need the animation (a .blend in
-which something moves) and a sound file for the thing that moves. No scripts: everything in Blender
+which something moves) and a sound file for the thing that moves; if you have none, SoundStage makes
+one. No scripts: everything in Blender
 is done with its own Speaker objects. With Blender 5.1 or newer there is also a
 [panel in Blender](tutorial-extension.md), which needs no terminal.
 
@@ -27,6 +28,14 @@ py -m venv soundstage-env
 soundstage-env\Scripts\pip install soundstage
 soundstage-env\Scripts\activate
 soundstage --version
+```
+
+No sound file at hand? `soundstage sounds` lists some to begin with, engines, footsteps, impacts, water and wind,
+and makes the ones you name in the folder `starter_sounds`. They are computed, not recorded, and yours to use for
+anything:
+
+```bash
+soundstage sounds engine
 ```
 
 Nothing is installed in Blender. If SoundStage does not find your Blender later on, tell it where it is:

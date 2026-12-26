@@ -321,6 +321,31 @@ the preset's early-plus-late level (dB) and what it sounds like, in a few words.
 `--set reverb=<name>` or scene setting `reverb`. A name that does not exist is answered with the
 closest ones.
 
+## `soundstage sounds`
+
+```
+soundstage sounds                                   list the starter sounds
+soundstage sounds NAME [NAME ...] [-o FOLDER]       make the files of some (default folder: starter_sounds)
+soundstage sounds --all [-o FOLDER]                 make all of them (50 files, about 20 MB)
+```
+
+Sounds to begin with, for a scene that has none yet: footsteps, impacts, machines, water, fire, wind. The package
+does not contain them as files, it computes them, the same samples every time
+([how](../../research/models/starter-sounds.md)). They are free to use for anything (CC0). A good recording of the
+thing in the shot is still better.
+
+- The list says for each sound how many files it has, how it is meant to play (all the time, at a frame, at
+  contacts), the distance up to which a source of that kind has its full volume (`ref_distance`), and what it is.
+- `NAME` may hold `*`, in quotes: `'footsteps_*'`. A name that does not exist is answered with the closest ones.
+- Files are WAV, 48 kHz, 24 bit; mono, `wind` and `rain` stereo. A sound with several takes has them numbered,
+  `footsteps_hard_1.wav` and so on: the first is the `sample`, the others are its
+  [`variants`](tagging.md#repeated-sounds).
+- A file that is there already is kept, so an edited one is not lost.
+
+For scripts, `soundstage.starter` writes the files and gives the arguments of `add_sound` with them
+([example](../usage.md#1-choose-and-prepare-samples)). In the panel they are in the menu *Starter Sounds*
+([extension](extension.md#the-panels)).
+
 ## `soundstage preview`
 
 ```

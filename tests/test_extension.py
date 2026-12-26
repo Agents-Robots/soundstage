@@ -483,6 +483,41 @@ assert found == ["2 contacts with Table and Floor, the first at frame 11", "1 co
     assert sources["Speaker:speaker"]["frame"] == pytest.approx([11], abs=0.1)
 
 
+def test_starter_sounds(run, tmp_path):
+    out = run("""
+import json
+said = refused(ops.add_starter, name="ball")
+assert "Save the .blend first" in said and not list(s.objects)[1:], said
+save()
+folder = os.path.join(os.path.dirname(BLEND), "starter_sounds")
+a = empty("A")
+ops.add_starter(name="ball")
+(ball,) = tag_of(a)
+assert (ball["sample"], ball["mode"], ball["ref_distance"]) == ("//starter_sounds/ball_1.wav", "contact", 1.0), ball
+assert list(ball["variants"]) == [f"//starter_sounds/ball_{k}.wav" for k in (2, 3, 4)], ball
+s.frame_set(12)
+ops.add_starter(name="bell")
+assert list(tag_of(a)[1]["frame"]) == [12.0] and access.read(access.active(a), "ref_distance") == 8.0
+ops.add_starter(name="wind")
+wind = bpy.context.object
+assert wind.name == "Wind" and wind.type == "EMPTY" and len(tag_of(a)) == 2
+assert (tag_of(wind)[0]["spatial"], tag_of(wind)[0]["group"], tag_of(wind)[0]["mode"]) == (False, "ambience", "loop")
+bpy.ops.object.speaker_add(location=(0, 5, 0))
+radio = bpy.context.object
+ops.add_starter(name="hum")
+assert os.path.basename(radio.data.sound.filepath) == "hum.wav" and radio.data.distance_reference == 1.0
+assert not radio.get("sfx") or "sample" not in tag_of(radio)[0]
+before = os.stat(os.path.join(folder, "hum.wav")).st_mtime_ns
+select(a)
+ops.add_starter(name="hum")
+assert os.stat(os.path.join(folder, "hum.wav")).st_mtime_ns == before
+print("FILES", json.dumps(sorted(os.listdir(folder))))
+""".replace("tag_of(", "access.tag.get_sounds("))
+    files = json.loads(re.search(r"FILES (.*)", out).group(1))
+    assert files == ["ball_1.wav", "ball_2.wav", "ball_3.wav", "ball_4.wav", "bell.wav", "hum.wav", "wind.wav"]
+    assert sf.info(tmp_path / "starter_sounds" / "ball_1.wav").samplerate == RATE
+
+
 def test_copying_and_muting(run, hum):
     run(f"""
 a, b, c = empty("A"), empty("B"), empty("C")
@@ -546,7 +581,7 @@ def draw_all():
 assert "Save the file first" in draw_all()
 save()
 a = empty("A")
-assert "add_ambience" in draw_all()
+assert "add_ambience" in draw_all() and "SOUNDSTAGE_MT_starter" in draw_all()
 ops.add_sound(**file({hum!r}), distance="3")
 assert "5.0 m away: -4 dB, 15 ms later" in draw_all()
 ops.animate(key="gain_prop")

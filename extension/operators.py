@@ -9,7 +9,7 @@ import bpy
 from bpy.props import BoolProperty, CollectionProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from bpy_extras import view3d_utils
 
-from soundstage import presets
+from soundstage import presets, starter
 from soundstage.blender import animated, contacts, emitters, labels, schema
 from soundstage.blender.collect import resolve_sample_path
 from soundstage.console import count
@@ -61,6 +61,26 @@ def holder_for(context, obj, name: str):
     return empty
 
 
+def put_on(context, obj, name: str, path: str, keys: dict) -> None:
+    """Give an object a sound: a speaker without a file plays it itself."""
+    holder = holder_for(context, obj, name)
+    if holder.type == "SPEAKER" and holder.data.sound is None:
+        sound = access.Sound(holder, access.SPEAKER)
+        access.write(sound, "sample", path)
+        for key, value in keys.items():
+            access.write(sound, key, value)
+        holder.soundstage.active = 0
+    else:
+        access.add(holder, access.relative(path), **keys)
+
+
+def add_everywhere(context, name: str, path: str, keys: dict) -> None:
+    """Add a sound without a place, on an empty of its own."""
+    empty = new_empty(context, name, context.scene.cursor.location)
+    access.add(empty, access.relative(path), **{"mode": "loop", "spatial": False, "group": "ambience", **keys})
+    make_active(context, empty)
+
+
 def selected(context):
     """The active object, if it is selected as well."""
     obj = context.object
@@ -85,15 +105,7 @@ class AddingSound:
 
     def add_all(self, context, obj, paths: list[str]) -> set:
         for path in paths:
-            holder = holder_for(context, obj, Path(path).stem)
-            if holder.type == "SPEAKER" and holder.data.sound is None:
-                sound = access.Sound(holder, access.SPEAKER)
-                access.write(sound, "sample", path)
-                for key, value in self.keys(context).items():
-                    access.write(sound, key, value)
-                holder.soundstage.active = 0
-            else:
-                access.add(holder, access.relative(path), **self.keys(context))
+            put_on(context, obj, Path(path).stem, path, self.keys(context))
         return {"FINISHED"}
 
 
@@ -144,10 +156,39 @@ class SOUNDSTAGE_OT_add_ambience(FilesOfSound, bpy.types.Operator):
     def execute(self, context):
         paths = self.paths()
         for path in paths:
-            empty = new_empty(context, Path(path).stem, context.scene.cursor.location)
-            access.add(empty, access.relative(path), mode="loop", spatial=False, group="ambience")
-            make_active(context, empty)
+            add_everywhere(context, Path(path).stem, path, {})
         return {"FINISHED"} if paths else self.nothing()
+
+
+class SOUNDSTAGE_OT_add_starter(bpy.types.Operator):
+    """Add one of the sounds that SoundStage makes itself. Its files are put beside the .blend and are free to use"""
+
+    bl_idname = "soundstage.add_starter"
+    bl_label = "Add Starter Sound"
+    bl_options = UNDO
+
+    name: EnumProperty(name="Sound", items=[(name, sound.title, "") for name, sound in starter.SOUNDS.items()])
+
+    def execute(self, context):
+        if not bpy.data.filepath:
+            self.report({"ERROR"}, "Save the .blend first: the sound files are put beside it")
+            return {"CANCELLED"}
+        sound = starter.SOUNDS[self.name]
+        try:
+            keys = starter.tag(self.name, Path(bpy.data.filepath).parent / starter.FOLDER)
+        except OSError as e:
+            self.report({"ERROR"}, f"Cannot write the sound files: {e}")
+            return {"CANCELLED"}
+        path = keys.pop("sample")
+        if "variants" in keys:
+            keys["variants"] = [access.relative(p) for p in keys["variants"]]
+        if sound.plays == "once":
+            keys["frame"] = [float(context.scene.frame_current)]
+        if sound.distance is None:
+            add_everywhere(context, sound.title, path, keys)
+        else:
+            put_on(context, selected(context), sound.title, path, keys)
+        return {"FINISHED"}
 
 
 class SOUNDSTAGE_OT_drop_sound(AddingSound, bpy.types.Operator):
@@ -662,7 +703,8 @@ def heard_line(level: tuple[float, float], speed: float) -> str:
 
 
 CLASSES = (
-    SOUNDSTAGE_OT_add_sound, SOUNDSTAGE_OT_add_ambience, SOUNDSTAGE_OT_drop_sound, SOUNDSTAGE_FH_sound,
+    SOUNDSTAGE_OT_add_sound, SOUNDSTAGE_OT_add_ambience, SOUNDSTAGE_OT_add_starter, SOUNDSTAGE_OT_drop_sound,
+    SOUNDSTAGE_FH_sound,
     SOUNDSTAGE_OT_replace_file, SOUNDSTAGE_OT_add_variants, SOUNDSTAGE_OT_animate, SOUNDSTAGE_OT_select_sound,
     SOUNDSTAGE_OT_remove_sound, SOUNDSTAGE_OT_copy_sound, SOUNDSTAGE_OT_mute_object, SOUNDSTAGE_OT_set_distance,
     SOUNDSTAGE_OT_add_frame, SOUNDSTAGE_OT_frames_from_strips, SOUNDSTAGE_OT_listen, SOUNDSTAGE_OT_set_environment,

@@ -45,6 +45,20 @@ PAPERS = {
     "sarradj2001": "https://www-docs.b-tu.de/fg-akustik/public/veroeffentlichungen/sarradj_walking_ica2001.pdf",
     "vandendoel2001": "https://www.cs.mcgill.ca/~kry/pubs/foleyautomatic/foleyautomatic.pdf",
     "itu1359": "https://www.itu.int/dms_pubrec/itu-r/rec/bt/R-REC-BT.1359-1-199811-I!!PDF-E.pdf",
+    # Starter sounds
+    "leissa1969": "https://ntrs.nasa.gov/api/citations/19700009156/downloads/19700009156.pdf",
+    "giordano2006": "https://brungio.github.io/BLG_SMC_2006_JASA.pdf",
+    "klatzky2000": "https://www.cs.ubc.ca/labs/lci/papers/docs2000/pai-KlaPai00.pdf",
+    "katz2008": "https://arxiv.org/pdf/0808.3278",
+    "russell2010": "https://www.acs.psu.edu/drussell/Publications/Basketball.pdf",
+    "cook2002": "https://soundlab.cs.princeton.edu/publications/billsgait.pdf",
+    "moss2010": "https://gamma.cs.unc.edu/SoundingLiquids/soundingliquids.pdf",
+    "langlois2016": "https://research.cs.cornell.edu/Sound/bubbles/bubbles.pdf",
+    "chadwick2011": "https://research.cs.cornell.edu/Sound/fire/FireSound2011.pdf",
+    "selfridge2017": "https://www.mdpi.com/2076-3417/7/11/1177/pdf",
+    "tam1996": "https://ntrs.nasa.gov/api/citations/19970011091/downloads/19970011091.pdf",
+    "neilsen2013": "https://physics.byu.edu/docs/publication/618",
+    "cabell2016": "https://ntrs.nasa.gov/api/citations/20160010139/downloads/20160010139.pdf",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

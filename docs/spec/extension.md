@@ -17,7 +17,7 @@ and the other way round.
 | Systems | Linux x64, Windows x64, macOS on Apple processors; one zip for each |
 | Contents | `soundstage` itself and the packages of the engine, as wheels. numpy is Blender's own. |
 | Network | none: nothing is fetched and nothing is sent |
-| Files | reads the sounds of the scene; writes the mix, the folder `<mix>.soundstage` beside it (scene file and report, as `make` does), a temporary copy of the .blend, and the engine's compiled code in the extension's own folder |
+| Files | reads the sounds of the scene; writes the mix, the folder `<mix>.soundstage` beside it (scene file and report, as `make` does), [starter sounds](cli.md#soundstage-sounds) that are chosen into the folder `starter_sounds` beside the .blend, a temporary copy of the .blend, and the engine's compiled code in the extension's own folder |
 
 ## Where the settings are
 
@@ -57,8 +57,10 @@ and asks how they play and how loud the source is, as a distance; without a sele
 empty at the 3D cursor. A sound plays as a loop, at frames, or at contacts; only for contacts are there the field
 *Touches*, below it what the last render found, and the sub-panel *Contacts*, and only where there is an armature the
 field *Bone*. *Ambience* adds a
-sound without a place. A sound file dropped on an object in
-the 3D view does the same as *Add Sound*. Under the distance stands what the camera hears at the current
+sound without a place. *Starter Sounds* is a menu of sounds that the extension makes itself
+([the list](cli.md#soundstage-sounds)), for a scene without sound files. A choice from it sets how the sound plays, its
+distance and its variation as well; wind and rain become ambiences; the file must have been saved once, because the
+sounds are put beside it. A sound file dropped on an object in the 3D view does the same as *Add Sound*. Under the distance stands what the camera hears at the current
 frame: distance, change of level, delay. It is worked out from the distance alone; cones, obstacles
 and motion are not in it.
 

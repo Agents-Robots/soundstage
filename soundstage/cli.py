@@ -1,5 +1,5 @@
 """Command-line entry point ``soundstage`` with the subcommands make, scan, bake, inspect, render,
-presets, preview, blender-path.
+presets, sounds, preview, blender-path.
 
 - ``make``: from a .blend to a finished sound file in one step (bake, render, set the loudness).
 - ``scan``: runs ``blender/scan.py`` headless and prints the cameras, moving objects and static
@@ -10,6 +10,7 @@ presets, preview, blender-path.
 - ``render``: renders a scene file to a sound file, optionally with stems, a JSON report and a debug
   plot.
 - ``presets``: lists the reverb environments, or finds them by a word.
+- ``sounds``: lists the starter sounds, or makes their files.
 - ``preview``: muxes a mix with the shot's frames or a video into an MP4 (ffmpeg), for a sync check.
 - ``blender-path``: prints the folder that scripts run in Blender put on ``sys.path`` to import
   ``soundstage.blender``.
@@ -21,6 +22,7 @@ Arguments, exit codes and report format: docs/spec/cli.md.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import importlib.metadata
 import json
 import math
@@ -32,7 +34,7 @@ import tempfile
 from pathlib import Path
 
 from soundstage import presets, produce
-from soundstage.console import frame_list, show, span, table
+from soundstage.console import count, frame_list, printable, show, span, table
 from soundstage.launch import bake, blender_path, checkout, run_blender
 
 EXAMPLES = """\
@@ -243,6 +245,41 @@ def cmd_presets(a: argparse.Namespace) -> int:
     return 0
 
 
+PLAYS = {"loop": "all the time", "once": "at a frame", "contact": "at contacts"}
+
+
+def cmd_sounds(a: argparse.Namespace) -> int:
+    from soundstage import starter
+
+    if not a.names and not a.all:
+        print(table([[name, s.takes, PLAYS[s.plays], f"{s.distance:g} m" if s.distance else "everywhere", s.title]
+                     for name, s in starter.SOUNDS.items()],
+                    ["sound", "files", "plays", "full volume to", "what it is"]))
+        print("\nMake the files of some with 'soundstage sounds NAME ...', of all with --all. They go into the folder\n"
+              f"{starter.FOLDER}, or into the one that -o names. They are synthesized, and free to use for anything (CC0)")
+        return 0
+    chosen = []
+    for pattern in ["*"] if a.all else a.names:
+        found = fnmatch.filter(starter.SOUNDS, pattern.lower())
+        if not found:
+            show("error", f"no starter sound is called {pattern!r}{presets.did_you_mean(pattern, starter.SOUNDS)}")
+            return 1
+        chosen += found
+    folder, made = Path(a.output or starter.FOLDER), 0
+    for name in dict.fromkeys(chosen):
+        there = {f for f in starter.paths(name, folder) if f.exists()}
+        try:
+            files = starter.write(name, folder)
+        except OSError as e:
+            show("error", f"cannot write {name} to {printable(str(folder))}: {e.strerror or e}")
+            return 1
+        for file in files:
+            print(f"kept {printable(str(file))}, which was there" if file in there else f"wrote {printable(str(file))}")
+            made += file not in there
+    print(f"{count(made, 'new file')} in {printable(str(folder))}, free to use for anything (CC0)")
+    return 0
+
+
 def cmd_blender_path(a: argparse.Namespace) -> int:
     print(blender_path())
     return 0
@@ -340,6 +377,12 @@ def build_parser() -> argparse.ArgumentParser:
     e = sub.add_parser("presets", help="list the reverb environments")
     e.add_argument("words", nargs="*", metavar="WORD", help="only those with all these words in name or description")
     e.set_defaults(func=cmd_presets)
+
+    f = sub.add_parser("sounds", help="list the starter sounds, or make their files")
+    f.add_argument("names", nargs="*", metavar="NAME", help="sounds to make, also with *, for example 'footsteps_*'")
+    f.add_argument("--all", action="store_true", help="make all of them (about 20 MB)")
+    f.add_argument("-o", "--output", metavar="FOLDER", help="where the files go (default: starter_sounds)")
+    f.set_defaults(func=cmd_sounds)
 
     v = sub.add_parser("preview", help="mux a mix with the shot's frames or a video into an MP4")
     v.add_argument("mix", help="sound file from make, or from render --report (first frame and fps are in the report)")

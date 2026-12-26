@@ -77,6 +77,27 @@ In a scene project (`<project>/`):
 
 ## 1. Choose and prepare samples
 
+No samples yet? `soundstage sounds` lists 21 to begin with, and makes them
+([all of it](spec/cli.md#soundstage-sounds)):
+
+```bash
+soundstage sounds engine 'footsteps_*' wind -o audio/samples
+```
+
+In a script, `starter.tag` makes the files, unless they are there, and says how to use them:
+
+```python
+import bpy
+from soundstage import starter
+from soundstage.blender import tag
+
+tag.add_sound(car, **starter.tag("engine", bpy.path.abspath("//audio/samples")))
+tag.add_sound(armature, bone="foot.L", **starter.tag("footsteps_hard", bpy.path.abspath("//audio/samples")))
+```
+
+They hold the place until a recording of the thing in the shot is found. What to look for in one:
+
+
 - **Loops** (engines, hums, machinery, ambience): seamless if possible; otherwise the engine
   crossfades the seam (`loop_crossfade`). A few seconds long at least, so the repetition is not
   obvious.

@@ -33,7 +33,6 @@ file to listen to; its report and scene file are in `shot.wav.soundstage/`.
 ```bash
 cd /path/to/soundstage
 python3 -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python tools/make_test_samples.py     # placeholder sounds in samples/
 ```
 
 Blender 4.5 LTS or newer must be on `PATH` (or set `SOUNDSTAGE_BLENDER`). Below, `soundstage` means
@@ -43,9 +42,9 @@ Blender 4.5 LTS or newer must be on `PATH` (or set `SOUNDSTAGE_BLENDER`). Below,
 
 You need: the path of the .blend, the shot (frame range; default is the scene's range), and the
 sounds. Ask the user for the sound samples they want to use and where they are. If they have
-none yet, use the placeholders in `samples/` (`engine_hum.wav`, `whoosh.wav`, `impact.wav`,
-`beep.wav`, `ambience_stereo.wav`) and say so; real samples can be swapped in later without
-changing anything else.
+none yet, use the starter sounds and say so: `soundstage sounds` lists them (footsteps, impacts, engines, water,
+fire, wind and more), `soundstage sounds NAME ... -o <project>/audio/samples` makes them. They are computed and free
+to use, but no recordings; better samples can be swapped in later without changing anything else.
 
 ## 2. Scan the shot
 
