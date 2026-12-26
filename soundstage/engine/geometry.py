@@ -34,9 +34,6 @@ from scipy.spatial.transform import Rotation, RotationSpline
 from soundstage.engine import barrier, panning
 from soundstage.engine.control import CONTROL_STEP, ControlGrid  # noqa: F401  (CONTROL_STEP re-exported)
 
-R_MIN = 0.25
-"""Near-field softening distance in metres (smooth pan when a source passes through the camera)."""
-
 FIXED_POINT_STEPS = 2
 NEWTON_STEPS = 8
 RETARDED_TOLERANCE_S = 1e-9
@@ -98,10 +95,10 @@ def camera_space(listener_matrix: np.ndarray, src_pos: np.ndarray) -> np.ndarray
     return np.einsum("nji,nsj->nsi", rot, rel)
 
 
-def derived(q: np.ndarray) -> dict[str, np.ndarray]:
+def derived(q: np.ndarray, head_radius: float) -> dict[str, np.ndarray]:
     """Distance and direction quantities from camera-space vectors (..., 3)."""
     r = np.linalg.norm(q, axis=-1)
-    r_e = np.sqrt(r * r + R_MIN * R_MIN)
+    r_e = panning.direction_distance(r, head_radius)
     return {
         "distance": r,
         "lateral": q[..., 0] / r_e,  # lateral sine, -1 left .. +1 right
@@ -366,11 +363,11 @@ class SceneGeometry:
         tau, piece, s, ok = self.retarded(track, self.t, self.p)
         rel = s - self.p
         q = np.einsum("nji,nj->ni", self.rot, rel)
-        d = derived(q)
+        settings = self.scene.settings
+        d = derived(q, settings["head_radius"])
         if self.frame is not None:
-            settings = self.scene.settings
             d["lateral"] = panning.screen_lateral(q, *self.frame, settings["screen_edge_deg"],
-                                                  panning.PAN_LAWS[settings["pan_law"]], R_MIN)
+                                                  panning.PAN_LAWS[settings["pan_law"]], settings["head_radius"])
         pos, fwd = self.tracks(track)
         to_listener = -rel / np.maximum(np.linalg.norm(rel, axis=1, keepdims=True), 1e-12)
         v = pos(self.t - tau, piece, nu=1) / self.c

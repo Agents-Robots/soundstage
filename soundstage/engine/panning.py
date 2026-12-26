@@ -3,9 +3,10 @@
 - Pan laws (registry ``PAN_LAWS``, setting ``pan_law``): ``sine`` (phi = (lambda+1) pi/4) and
   ``power`` (g^2 = (1 +- lambda)/2, Blender's speakers). Both constant power.
 - Panners (registry ``PANNERS``, setting ``panner``): ``amplitude`` (pan law only) and ``hybrid``
-  (pan law with the level difference limited to ``ild_limit_db`` off-screen, Woodworth ITD scaled
-  by ``itd_scale``, Brown-Duda head shadow per ear scaled by ``head_shadow``, rear cue). A panner supplies per-ear delays, per-ear stages and gains from the
-  path (ADR 0009); ``binaural`` follows in Phase 4.
+  (pan law with the level difference limited to ``ild_limit_db`` off-screen and growing to that of a sphere
+  close to the head, scaled by ``near_ild``; Woodworth ITD scaled by ``itd_scale``, Brown-Duda head
+  shadow per ear scaled by ``head_shadow``, rear cue). A panner supplies per-ear delays, per-ear
+  stages and gains from the path (ADR 0009); ``binaural`` follows in Phase 4.
 - Screen-relative panning (setting ``pan_reference = "screen"``, the default): the lateral sine is remapped so
   that a source in the frame is heard, on loudspeakers at +-30 deg, where a viewer sees it on a
   screen whose edges are ``screen_edge_deg`` from the centre (tangent law); off-screen directions
@@ -35,6 +36,16 @@ def power_law(lateral: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
 
 PAN_LAWS = {"sine": sine_law, "power": power_law}
 
+NEAREST = 1.25
+"""Distance from the head's centre, in head radii, below which the level difference grows no further."""
+
+NEAR = 50.0
+"""Distance in head radii beyond which a source counts as distant: with the default limit of the level difference
+nearness adds 0.01 dB there."""
+
+PASSING = 2.0
+"""Distance in head radii from which on a source has its full direction (``direction_distance``)."""
+
 SPEAKER_DEG = 30.0
 """Loudspeaker angle the screen mapping is calibrated for (ITU-R BS.775 stereo)."""
 
@@ -46,8 +57,17 @@ def _law_inverse(law, ratio: np.ndarray) -> np.ndarray:
     return np.interp(ratio, (gr - gl) / (gr + gl), lam)
 
 
+def direction_distance(r: np.ndarray, head_radius: float) -> np.ndarray:
+    """What to divide a position by for its direction: the distance ``r``. Within ``PASSING`` head radii the
+    direction fades out towards the middle of the head, with no step or bend up to its second derivative,
+    so that a source passing through the listener pans without a click."""
+    reach = PASSING * head_radius
+    u2 = np.minimum(r / reach, 1.0) ** 2
+    return np.where(u2 < 1.0, 8.0 * reach / (15.0 - 10.0 * u2 + 3.0 * u2 * u2), r)
+
+
 def screen_lateral(q: np.ndarray, tan_left: np.ndarray, tan_right: np.ndarray, edge_deg: float, law,
-                   r_min: float) -> np.ndarray:
+                   head_radius: float) -> np.ndarray:
     """Lateral sine (n,) for camera-space vectors q (n, 3), panning through the lens.
 
     ``tan_left``/``tan_right`` (n,) are x / -z of the frame edges (NaN: no perspective camera, the
@@ -57,7 +77,7 @@ def screen_lateral(q: np.ndarray, tan_left: np.ndarray, tan_right: np.ndarray, e
     """
     x, z = q[:, 0], q[:, 2]
     horizontal = np.hypot(x, z)
-    r_e = np.sqrt(np.einsum("ni,ni->n", q, q) + r_min * r_min)
+    r_e = direction_distance(np.sqrt(np.einsum("ni,ni->n", q, q)), head_radius)
     theta = np.arctan2(x, -z)  # azimuth, 0 ahead, positive right
     lam = np.sin(theta)  # camera mode, also behind the camera and without a frame
     ok = np.isfinite(tan_left) & np.isfinite(tan_right) & (tan_right > tan_left)
@@ -99,6 +119,14 @@ def ild_limits(law, limit_db: float | None, edge_deg: float) -> tuple[float, flo
     return float(knee), float(limit)
 
 
+def near_ild_db(distance: np.ndarray, head_radius: float) -> np.ndarray:
+    """Level difference between the ears of a source at the side that comes from its nearness alone (dB): that
+    of a rigid sphere at 0 Hz, where a distant source has none. At higher frequencies nearness adds about as
+    much (E28)."""
+    x = head_radius / np.maximum(distance, NEAREST * head_radius)
+    return 20.0 * np.log10((2.0 / (1.0 - x) + np.log1p(-x) / x) / (2.0 / (1.0 + x) - np.log1p(x) / x))
+
+
 def woodworth_itd(lateral: np.ndarray, head_radius: float, speed_of_sound: float, scale: float) -> np.ndarray:
     """ITD in seconds, positive when the source is on the right (right ear leads)."""
     theta = np.arcsin(np.clip(lateral, -1.0, 1.0))
@@ -119,11 +147,11 @@ class AmplitudePanner:
     def ear_stages(self, path, rate: int) -> tuple[list, list]:
         return [], []
 
-    def pan_gains(self, lateral: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def pan_gains(self, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         return self.law(lateral)
 
     def gains(self, path) -> tuple[np.ndarray, np.ndarray]:
-        return self.pan_gains(path.lateral)
+        return self.pan_gains(path.lateral, path.distance)
 
 
 class HybridPanner(AmplitudePanner):
@@ -134,10 +162,24 @@ class HybridPanner(AmplitudePanner):
         super().__init__(settings)
         self.knee, self.limit = ild_limits(self.law, settings["ild_limit_db"], settings["screen_edge_deg"])
 
-    def pan_gains(self, lateral: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    def pan_gains(self, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         """The pan law with the level difference limited (ADR 0007): on headphones a source at the
-        side is otherwise in one ear only."""
-        return self.law(limited_lateral(lateral, self.knee, self.limit))
+        side is otherwise in one ear only. Close to the head the difference grows to that of a sphere
+        (ADR 0020), from the screen edge to the side and at the same power; sources in the frame stay where
+        they are seen."""
+        gl, gr = self.law(limited_lateral(lateral, self.knee, self.limit))
+        s = self.settings
+        near = (distance < NEAR * s["head_radius"]) & (np.abs(lateral) > self.knee)
+        if s["near_ild"] <= 0 or not near.any():
+            return gl, gr
+        lateral, limit = lateral[near], s["ild_limit_db"]
+        more = np.hypot(limit, near_ild_db(np.broadcast_to(distance, near.shape)[near], s["head_radius"])) - limit
+        beside = np.sign(lateral) * (np.abs(lateral) - self.knee) / (1.0 - self.knee)
+        f = 10.0 ** (s["near_ild"] * more * beside / 40.0)
+        left, right = gl[near] / f, gr[near] * f
+        level = np.sqrt(left * left + right * right)
+        gl[near], gr[near] = left / level, right / level
+        return gl, gr
 
     def itd(self, path) -> np.ndarray | None:
         s = self.settings

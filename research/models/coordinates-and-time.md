@@ -10,9 +10,9 @@ The frames of reference every model uses.
   camera axes: **+X right, +Y up, −Z forward**.
 - **Camera space** of a world point `s`: `q = Rᵀ (s − p)`; `x > 0` right, `y > 0` up, `z < 0` in
   front, `z > 0` behind.
-- Derived with `r = |q|` and the softened distance `r_e = sqrt(r² + r_min²)`, `r_min = 0.25 m`:
-  lateral sine `λ = x / r_e` (pan, ITD, head shadow) and rear factor `ρ = max(0, z / r_e)`
-  (rear cue). The softening keeps both smooth when a source passes through the camera.
+- Derived with `r = |q|` and `r_e`, which is `r` from two head radii (17.5 cm) on and fades the direction out within
+  them ([panning](panning.md#close-to-the-head)): lateral sine `λ = x / r_e` (pan, ITD, head shadow) and rear factor
+  `ρ = max(0, z / r_e)` (rear cue). Both stay smooth when a source passes through the camera.
 
 ## Time
 

@@ -6,8 +6,7 @@ Left/right placement on two loudspeakers by level difference. Panning is the pri
 ## Model
 
 From the camera-space direction of the retarded source, the lateral sine
-`λ = x / sqrt(r² + r_min²)` (−1 left … +1 right; `r_min = 0.25 m` keeps it smooth when a source
-passes through the camera). Two constant-power laws (`g_L² + g_R² = 1`, centre −3.01 dB each),
+`λ = x / r_e` (−1 left … +1 right; `r_e` is the distance, except [within the head](#close-to-the-head)). Two constant-power laws (`g_L² + g_R² = 1`, centre −3.01 dB each),
 selected by `pan_law`:
 
 ```
@@ -47,6 +46,35 @@ lateral sine up to `λ_M`, the lateral at which the law gives `ild_limit_db` (de
 ITD and head shadow keep the unlimited direction, so the near ear is still the brighter and earlier
 one; the head shadow adds up to about 7 dB of treble difference at the side.
 
+### Close to the head
+
+A source 25 cm from the middle of the head is 16 cm from one ear and a good deal farther from the other. The level difference that
+comes of it is there at low frequencies too, where the head shades nothing and distant sources have none (Spagnol et al. 2012,
+who build a filter per ear on it; Shinn-Cunningham et al. 2001).
+For a rigid sphere at 0 Hz the pressure at the ear on the source's side, relative to the free field in the middle of the head, has
+the closed form `G(x) = 2/(1 − x) + ln(1 − x)/x` with `x = a/r`, and `G(−x)` at the other ear. Their ratio `D(r)` is what
+nearness adds; from the sphere's exact solution it is 0 to 2.7 dB less in the octaves up to 4 kHz
+([E28](../experiments/E28-near-the-head.md)).
+
+The limit above is a value for the ear's comfort and larger than a sphere's difference for distant sources. `hybrid` therefore joins
+the two as the root of the sum of squares, `sqrt(L² + D²)` with `L = ild_limit_db`: 12 dB for everything beyond arm's reach,
+the sphere's for what is at the ear. The growth is spread over the lateral sine from the screen edge to the side, so that sources in
+the frame stay on the picture, and leaves the power of the two channels as it was. `near_ild` scales it.
+
+| Distance at the side | Sphere, 0 Hz | Sphere, 4 kHz | `hybrid`'s pan |
+|---|---|---|---|
+| 0.12 m | 22.8 dB | 25.9 dB | 25.8 dB |
+| 0.25 m | 9.4 dB | 13.2 dB | 15.3 dB |
+| 0.5 m | 4.6 dB | 8.8 dB | 12.8 dB |
+| 1 m | 2.3 dB | 6.7 dB | 12.2 dB |
+| 10 m | 0.2 dB | 4.9 dB | 12.0 dB |
+
+![level difference by distance](../figures/e28_near_the_head.png)
+
+A source may also pass through the camera. Its direction has no meaning in the middle of the head and would jump there, which
+clicks. Within two head radii it fades out as `λ = x / 2a · (15 − 10 u² + 3 u⁴) / 8`, `u = r / 2a`: a curve that meets the
+exact direction without a bend up to its second derivative.
+
 ## Background
 
 The classic stereophonic laws relate the gains to the perceived image angle φ between loudspeakers
@@ -66,6 +94,12 @@ the side is fully in one channel. The `sine` law reaches far-channel levels of �
 | Constant power | Yes | Constant amplitude (−6 dB centre): a source crossing the centre dips in loudness. |
 | Lens | Selectable by `pan_reference`. `screen` (default): through the lens to the position on a screen whose edges are seen at `screen_edge_deg` (16.5°, a 16:9 screen at 3 picture heights), as in film mixing and MPEG-H screen-related remapping. `camera`: the direction relative to the camera's orientation, as in games and Blender's speakers | In camera mode, with the default 50 mm lens a source at the frame edge is heard at 9° on ±30° loudspeakers, where an HD viewer sees the edge at 16.5°; with 200 mm at 2.3°. In screen mode at 16.5° for every lens ([E17](../experiments/E17-lens-and-pan.md), [survey](../survey.md#camera-lens-and-sound-direction)). `screen` is the default because the picture is the reference for this tool's output; `camera` stays for comparison and for scenes without frame edges |
 | Far ear at the side (`hybrid`) | Pan level difference limited to 12 dB at ±90°, off-screen only, `ild_limit_db` | Unlimited: −40 to −55 dB at the side, uncomfortable on headphones (#46). A uniform crossfeed (the channel ratio scaled everywhere): moves sources in the frame inwards too, by 40 % of the ratio at 12 dB, so that screen-relative panning no longer places them. The same limit in `amplitude`: not applied, it stays the plain pan-only reference. 12 dB was judged comfortable by ear on headphones against the unlimited render (A/B in `around`). On loudspeakers the side is now heard at about 19° (tangent law at ±30°) instead of at the loudspeaker. |
+| Close to the head (`hybrid`) | Level difference `sqrt(L² + D²)`, one gain for all frequencies, `near_ild` ([ADR 0020](../../docs/adr/0020-level-difference-close-to-the-head.md)) | The same difference at every distance (up to ADR 0020): a mosquito at the ear sat where a car across the street does. `L + D`: 21 dB at 0.25 m, where a sphere has 9 to 13. A shelf filter per ear (Spagnol et al. 2012): follows the 1 to 3 dB over frequency, for one more filter per ear. |
+| Within the head | Direction fades out within two head radii | `sqrt(r² + 0.25²)` for the distance (up to ADR 0020): panned a source 0.5 m beside the ear to 63°. Exact down to the ear: a bend that spills 18 dB more beside a tone passing at 10 m/s. |
+
+**Left out:** the two ears together also get more power from a close source than the distance law gives (2.8 dB at 0.25 m, 12 dB at
+0.12 m, at 125 Hz). Its level is the business of `ref_distance`. The delay between the ears is almost independent of the distance
+(Spagnol et al. 2012) and stays as it is.
 
 **Decided (#15):** both laws sounded right by ear, on headphones and loudspeakers, on the flyby and a
 115-source real shot. `sine` stays the default as the widely used constant-power sin/cos law
@@ -74,7 +108,9 @@ the side is fully in one channel. The `sine` law reaches far-channel levels of �
 ## Verification
 
 - `tests/test_gain_pan.py`: both laws constant power, `power` at 76° gives −18.0 ± 0.5 dB; the
-  `hybrid` limit leaves the frame unchanged, reaches `ild_limit_db` at ±90° and is monotonic.
+  `hybrid` limit leaves the frame unchanged, reaches `ild_limit_db` at ±90° and is monotonic; the growth close to the
+  head against the sphere's series, and a tone carried through the head without a click.
+- [E28](../experiments/E28-near-the-head.md): level difference by distance, frequency and direction against a rigid sphere.
 - [E01](../experiments/E01-blender-speaker-baseline.md): Blender's measured gains follow
   `g² = (1 ∓ sin θ)/2` within 0.03 (linear gain); balance at 76°: Blender 18.1 dB, SoundStage `sine`
   31.2 dB.
@@ -83,5 +119,10 @@ the side is fully in one channel. The `sine` law reaches far-channel levels of �
 
 - V. Pulkki, "Virtual Sound Source Positioning Using Vector Base Amplitude Panning", JAES 1997
   (`pulkki1997`).
+- S. Spagnol, M. Geronazzo, F. Avanzini, "Hearing Distance: a Low-Cost Model for Near-Field Binaural Effects", EUSIPCO 2012
+  (`spagnol2012`); the sphere's series is that of R. O. Duda and W. L. Martens, "Range dependence of the response of a
+  spherical head model", JASA 1998.
+- B. G. Shinn-Cunningham, J. Schickler, N. Kopčo, R. Litovsky, "Spatial unmasking of nearby speech sources in a simulated anechoic
+  environment", JASA 110(2), 2001 (`shinncunningham2001`): the same sphere, 1 m and 15 cm from the head.
 - OpenAL Soft's stereo output uses a sine/cosine response
   ([issue 194](https://github.com/kcat/openal-soft/issues/194)).

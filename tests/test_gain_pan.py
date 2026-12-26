@@ -2,9 +2,12 @@
 
 import numpy as np
 import pytest
+from scipy.special import eval_legendre, spherical_jn, spherical_yn
 
 from soundstage.engine import filters, geometry, panning
 from soundstage.engine.control import ControlGrid
+
+HEAD = 0.0875
 
 
 def test_inverse_clamped_halves_per_doubling():
@@ -43,8 +46,12 @@ def test_camera_space_convention():
 def test_source_through_camera_pans_smoothly():
     x = np.linspace(-2, 2, 4001)
     q = np.stack([x, np.zeros_like(x), np.zeros_like(x)], axis=1)
-    lat = geometry.derived(q)["lateral"]
-    assert np.abs(np.diff(lat)).max() < 0.01
+    lat = geometry.derived(q, HEAD)["lateral"]
+    assert np.abs(np.diff(lat)).max() < 0.011  # per millimetre: over the two head radii on either side
+    assert np.abs(np.diff(lat, 2)).max() < 2e-4
+    assert np.all(np.diff(lat[np.abs(x) < 2 * HEAD]) > 0)
+    beside = np.abs(x) >= 2 * HEAD
+    assert np.allclose(lat[beside], np.sign(x[beside]))
 
 
 def test_control_interpolation_never_crosses_a_jump():
@@ -137,7 +144,7 @@ def test_screen_panning_places_the_frame_on_the_screen(law, focal_mm):
     quarter = np.degrees(np.arctan(half / 2))
     az = np.array([0.0, quarter, edge, -edge])
     n = len(az)
-    lat = panning.screen_lateral(_directions(az), np.full(n, -half), np.full(n, half), 16.5, law, geometry.R_MIN)
+    lat = panning.screen_lateral(_directions(az), np.full(n, -half), np.full(n, half), 16.5, law, HEAD)
     heard = _heard_deg(lat, law)
     target = np.degrees(np.arctan(np.array([0.0, 0.5, 1.0, -1.0]) * np.tan(np.radians(16.5))))
     assert heard == pytest.approx(target, abs=0.05)
@@ -146,7 +153,7 @@ def test_screen_panning_places_the_frame_on_the_screen(law, focal_mm):
 def test_screen_panning_follows_lens_shift():
     # frame shifted right: its centre is heard in the middle, a source straight ahead to the left
     lat = panning.screen_lateral(_directions(np.array([np.degrees(np.arctan(0.25)), 0.0])), np.full(2, -0.25),
-                                 np.full(2, 0.75), 16.5, panning.sine_law, geometry.R_MIN)
+                                 np.full(2, 0.75), 16.5, panning.sine_law, HEAD)
     assert lat[0] == pytest.approx(0.0, abs=1e-3) and lat[1] < -0.1
 
 
@@ -154,45 +161,108 @@ def test_screen_panning_is_continuous_and_keeps_the_back():
     az = np.linspace(-179.0, 179.0, 3581)
     n = len(az)
     q = _directions(az)
-    lat = panning.screen_lateral(q, np.full(n, -0.36), np.full(n, 0.36), 16.5, panning.sine_law, geometry.R_MIN)
+    lat = panning.screen_lateral(q, np.full(n, -0.36), np.full(n, 0.36), 16.5, panning.sine_law, HEAD)
     assert np.abs(np.diff(lat)).max() < 0.01
     ahead = np.abs(az) <= 90
     assert np.all(np.diff(lat[ahead]) > 0)  # monotonic across the front
     behind = np.abs(az) > 90
-    assert lat[behind] == pytest.approx(geometry.derived(q)["lateral"][behind])
+    assert lat[behind] == pytest.approx(geometry.derived(q, HEAD)["lateral"][behind])
 
 
 def test_screen_panning_without_a_frame_follows_the_camera():
     q = _directions(np.array([-60.0, 10.0, 45.0]))
-    lat = panning.screen_lateral(q, np.full(3, np.nan), np.full(3, np.nan), 16.5, panning.sine_law, geometry.R_MIN)
-    assert lat == pytest.approx(geometry.derived(q)["lateral"])
+    lat = panning.screen_lateral(q, np.full(3, np.nan), np.full(3, np.nan), 16.5, panning.sine_law, HEAD)
+    assert lat == pytest.approx(geometry.derived(q, HEAD)["lateral"])
 
 
 def _hybrid(**settings) -> panning.HybridPanner:
-    return panning.HybridPanner({"pan_law": "sine", "ild_limit_db": 12.0, "screen_edge_deg": 16.5, **settings})
+    return panning.HybridPanner({"pan_law": "sine", "ild_limit_db": 12.0, "screen_edge_deg": 16.5, "near_ild": 0.0,
+                                 "head_radius": HEAD, **settings})
+
+
+FAR = np.array(1e4)
+"""A distance (m) at which the head adds nothing to the level difference."""
 
 
 def test_hybrid_limits_the_level_difference_at_the_side():
     p = _hybrid()
-    gl, gr = p.pan_gains(np.array([-1.0, 1.0]))
+    gl, gr = p.pan_gains(np.array([-1.0, 1.0]), FAR)
     assert filters.gain_to_db(gr / gl) == pytest.approx([-12.0, 12.0], abs=0.01)
     assert np.allclose(gl ** 2 + gr ** 2, 1.0)
 
 
 def test_hybrid_limit_keeps_the_frame_and_is_monotonic():
     p = _hybrid()
+    far = lambda lateral: p.pan_gains(lateral, FAR)  # noqa: E731
     lat = np.linspace(-1, 1, 2001)
-    gl, gr = p.pan_gains(lat)
+    gl, gr = p.pan_gains(lat, FAR)
     ratio = (gr - gl) / (gr + gl)
     assert np.all(np.diff(ratio) > 0)
     inside = np.abs(lat) <= p.knee
-    assert _heard_deg(lat[inside], p.pan_gains) == pytest.approx(_heard_deg(lat[inside], panning.sine_law))
-    assert _heard_deg(np.array([p.knee]), p.pan_gains)[0] == pytest.approx(16.5, abs=0.05)  # the frame edge
+    assert _heard_deg(lat[inside], far) == pytest.approx(_heard_deg(lat[inside], panning.sine_law))
+    assert _heard_deg(np.array([p.knee]), far)[0] == pytest.approx(16.5, abs=0.05)  # the frame edge
 
 
 def test_hybrid_limit_below_the_frame_edge_scales_and_none_turns_it_off():
-    gl, gr = _hybrid(ild_limit_db=6.0).pan_gains(np.array([0.0, 0.5, 1.0]))
+    gl, gr = _hybrid(ild_limit_db=6.0).pan_gains(np.array([0.0, 0.5, 1.0]), FAR)
     db = filters.gain_to_db(gr / gl)
     assert db[0] == pytest.approx(0.0) and 0 < db[1] < db[2] and db[2] == pytest.approx(6.0, abs=0.01)
     lat = np.linspace(-0.99, 0.99, 11)
-    assert np.allclose(_hybrid(ild_limit_db=None).pan_gains(lat), panning.sine_law(lat))
+    assert np.allclose(_hybrid(ild_limit_db=None).pan_gains(lat, FAR), panning.sine_law(lat))
+
+
+def _sphere_db(rho: float, cos_theta: float, ka: float = 0.01) -> float:
+    """Pressure on a rigid sphere from a point source at ``rho`` radii, relative to the free field at its
+    centre: the series of Duda and Martens 1998 (as given by Spagnol et al. 2012), low enough to stand for 0 Hz."""
+    m = np.arange(60)
+    h = lambda n, x, d=False: spherical_jn(n, x, d) + 1j * spherical_yn(n, x, d)  # noqa: E731
+    term = (2 * m + 1) * eval_legendre(m, cos_theta) * h(m, ka * rho) / h(m, ka, True)
+    return 20 * np.log10(abs(rho / ka * term.sum()))
+
+
+@pytest.mark.parametrize("distance", [0.15, 0.25, 0.5, 1.0, 5.0])
+def test_near_level_difference_is_that_of_a_sphere(distance):
+    want = _sphere_db(distance / HEAD, 1.0) - _sphere_db(distance / HEAD, -1.0)
+    assert panning.near_ild_db(np.array(distance), HEAD) == pytest.approx(want, abs=0.02)
+
+
+def test_near_level_difference_at_its_ends():
+    inside, nearest, far = panning.near_ild_db(np.array([0.0, panning.NEAREST * HEAD, 1e6]), HEAD)
+    assert inside == nearest == pytest.approx(26.53, abs=0.02)  # 18.04 + 8.49 dB (Spagnol et al. 2012, table 1)
+    assert 0.0 <= far < 1e-4
+
+
+def test_near_sources_beside_the_head_leave_the_far_ear():
+    p = _hybrid(near_ild=1.0)
+    gl, gr = p.pan_gains(np.array([1.0, 1.0, -1.0, 1.0]), np.array([1e4, 0.25, 0.25, 0.12]))
+    want = [np.hypot(12.0, sphere) for sphere in (0.0, 9.39, 9.39, 22.8)]
+    assert filters.gain_to_db(gr / gl) == pytest.approx(want * np.array([1, 1, -1, 1]), abs=0.05)
+    assert np.allclose(gl ** 2 + gr ** 2, 1.0)
+    half = _hybrid(near_ild=0.5).pan_gains(np.array([1.0]), np.array([0.25]))
+    assert filters.gain_to_db(half[1] / half[0])[0] == pytest.approx((12.0 + want[1]) / 2, abs=0.05)
+
+
+def test_distance_matters_only_close_to_the_head():
+    lat, edge = np.array([-1.0, 0.8, 1.0]), panning.NEAR * HEAD
+    p, (gl, gr) = _hybrid(near_ild=1.0), _hybrid().pan_gains(np.array([-1.0, 0.8, 1.0]), FAR)
+    beyond, within = p.pan_gains(lat, np.full(3, edge)), p.pan_gains(lat, np.full(3, 0.999 * edge))
+    assert np.array_equal(beyond[0], gl) and np.array_equal(beyond[1], gr)
+    assert filters.gain_to_db(within[1] / within[0]) == pytest.approx(filters.gain_to_db(gr / gl), abs=0.02)
+
+
+def test_near_sources_in_the_frame_stay_where_they_are_seen():
+    p = _hybrid(near_ild=1.0)
+    lat = np.linspace(-1, 1, 4001)
+    near, far = p.pan_gains(lat, np.full(len(lat), 0.15)), p.pan_gains(lat, FAR)
+    inside = np.abs(lat) <= p.knee
+    assert np.array_equal(near[0][inside], far[0][inside])
+    db = filters.gain_to_db(near[1] / near[0])
+    assert np.all(np.diff(db) > 0) and np.abs(np.diff(db)).max() < 0.05  # one step of 0.0005 in the lateral sine
+
+
+@pytest.mark.parametrize("setting", [{"near_ild": 0.0}, {"ild_limit_db": None}])
+def test_near_level_difference_can_be_off(setting):
+    p = _hybrid(**{"near_ild": 1.0, **setting})
+    lat = np.linspace(-0.99, 0.99, 11)
+    near, far = p.pan_gains(lat, np.full(11, 0.15)), p.pan_gains(lat, FAR)
+    assert np.array_equal(near[0], far[0]) and np.array_equal(near[1], far[1])

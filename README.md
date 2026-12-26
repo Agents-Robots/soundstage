@@ -127,7 +127,8 @@ frames. The final check is by ear.
 
 - **Placement**: loudness by distance (OpenAL distance models) and by motion (louder ahead of a fast
   source than behind it), constant-power panning with a
-  small interaural delay and head shadow, a cue for sources behind the camera, directivity cones.
+  small interaural delay and head shadow, a larger difference between the ears for sounds close to the head
+  ([E28](research/experiments/E28-near-the-head.md)), a cue for sources behind the camera, directivity cones.
   Panning follows the picture: a source at the frame edge is heard at the screen edge whatever
   the lens, and zooms move sounds with the picture ([E17](research/experiments/E17-lens-and-pan.md)).
 - **Propagation**: sound travels at 343 m/s, so distant events are heard late; Doppler from the

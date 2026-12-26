@@ -398,11 +398,11 @@ class FarField:
         qc = np.einsum("nji,nbj->nbi", rotc, rel_c)
         nc, b = tau_c.shape
         flat = qc.reshape(-1, 3)
-        dc = geometry.derived(flat)
+        dc = geometry.derived(flat, s["head_radius"])
         if geo.frame is not None:
             fl, fr = geo.frame[0][jh], geo.frame[1][jh]
             lat_c = panning.screen_lateral(flat, np.repeat(fl, b), np.repeat(fr, b), s["screen_edge_deg"],
-                                           self.law, geometry.R_MIN).reshape(nc, b)
+                                           self.law, s["head_radius"]).reshape(nc, b)
         else:
             lat_c = dc["lateral"].reshape(nc, b)
         te_c = tc[:, None] - tau_c
@@ -467,7 +467,7 @@ class FarField:
         if self.scene.src_ground is not None:
             g = g * self._ground_gain(t, voices, sounds)
         open_w, occ_w = self._occlusion(t, voices, sounds)
-        gl, gr = self.ctx.panner.pan_gains(lateral)
+        gl, gr = self.ctx.panner.pan_gains(lateral, distance)
         air = np.array([prm["air_absorption"] for prm in prms])
         lo, frac = band_weights(distance * air)
         w = np.stack([(1.0 - frac) * open_w, frac * open_w, (1.0 - frac) * occ_w, frac * occ_w], axis=2)

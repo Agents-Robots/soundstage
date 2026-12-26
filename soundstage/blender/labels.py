@@ -146,6 +146,8 @@ SCENE: dict[str, Label] = {
                        "headphones, less for loudspeakers", "", (0, 1)),
     "ild_limit_db": Label("Side Limit", "Largest difference in level between the ears, so that no sound sits in "
                           "one ear alone; off: no limit", "dB", (3, 30), 12.0),
+    "near_ild": Label("Near the Ear", "How much a sound beside the head leaves the other ear, the more the closer it "
+                      "is: a whisper, an insect", "", (0, 1)),
     "head_shadow": Label("Head Shadow", "How much the head dulls a sound for the ear on its far side", "", (0, 1)),
     "head_radius": Label("Head Radius", "Half the distance between the ears", "m", (0.05, 0.15)),
     "rear_cutoff_hz": Label("Rear Cut", "Sounds behind the camera lose treble above this frequency; off: they keep it",

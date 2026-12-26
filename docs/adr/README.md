@@ -29,3 +29,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0017](0017-reverb-send-by-sound-power.md) | A source feeds the reverb by its sound power, environments are given by their critical distance | Accepted |
 | [0018](0018-ground-reflection.md) | The ground reflects: a plane per source found in the bake, a spherical-wave coefficient in the render | Accepted |
 | [0019](0019-ways-around-obstacles.md) | Behind an obstacle, the length of the ways around it counts | Accepted |
+| [0020](0020-level-difference-close-to-the-head.md) | Close to the head, the level difference grows to that of a sphere | Accepted |

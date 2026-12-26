@@ -65,6 +65,9 @@ PAPERS = {
     "lincke2023": "https://elib.dlr.de/194540/2/10.0016847.pdf",
     "nord2000validation": "http://www.magasbakony.hu/Val/Nord2000_validation.pdf",
     "epa2025cnossos": "https://www.epa.ie/publications/monitoring--assessment/noise/Part-2-Calculation-Methodology-(May-2025).pdf",
+    # Close to the head
+    "spagnol2012": "https://new.eurasip.org/Proceedings/Eusipco/Eusipco2012/Conference/papers/1569583163.pdf",
+    "shinncunningham2001": "https://www.cmu.edu/dietrich/psychology/shinn/publications/pdfs/2001/2001jasa_shinn.pdf",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

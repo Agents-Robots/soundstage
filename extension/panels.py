@@ -71,10 +71,10 @@ ENVIRONMENT = {
     "obstacles": Section("Obstacles and Ground", (
         "occlusion_gain_db", "occlusion_cutoff_hz", "occluder_min_size", "occlusion_rate")),
     "listener": Section("Listener and Stereo", (
-        "listener", "pan_reference", "screen_edge_deg", "panner", "itd_scale", "ild_limit_db", "head_shadow", "head_radius",
-        "pan_law", "rear_gain_db", "rear_cutoff_hz"),
-        {"screen_edge_deg": ("pan_reference", "screen"), "itd_scale": _HEAD, "ild_limit_db": _HEAD, "head_shadow": _HEAD,
-         "head_radius": _HEAD}),
+        "listener", "pan_reference", "screen_edge_deg", "panner", "itd_scale", "ild_limit_db", "near_ild", "head_shadow",
+        "head_radius", "pan_law", "rear_gain_db", "rear_cutoff_hz"),
+        {"screen_edge_deg": ("pan_reference", "screen"), "itd_scale": _HEAD, "ild_limit_db": _HEAD, "near_ild": _HEAD,
+         "head_shadow": _HEAD, "head_radius": _HEAD}),
 }
 RENDER = {
     "engine": Section("Sources and Precision", (

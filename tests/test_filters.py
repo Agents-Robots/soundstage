@@ -137,8 +137,9 @@ def test_source_passing_through_the_camera_has_no_steps(make_scene, sine):
         y = out[RATE // 2: -RATE // 2, ch]
         natural = 2 * np.pi * 1000 / RATE * np.abs(y).max() * 1.02
         assert np.abs(np.diff(y)).max() <= natural * 1.5
-        env = np.sqrt((y[: len(y) // 48 * 48].reshape(-1, 48) ** 2).mean(axis=1))
-        assert np.abs(np.diff(20 * np.log10(env + 1e-9))).max() < 0.5  # level changes smoothly (1 ms blocks)
+        power = np.abs(np.fft.rfft(y * np.blackman(len(y)))) ** 2
+        beside = np.abs(np.fft.rfftfreq(len(y), 1 / RATE) - 1000) > 200
+        assert 10 * np.log10(power[beside].sum() / power.sum()) < -58  # no click: nothing beside the tone
 
 
 def test_air_stage_section_is_minus_3db_at_its_corner():

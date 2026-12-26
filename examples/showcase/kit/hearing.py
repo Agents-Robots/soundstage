@@ -2,6 +2,7 @@
 pan law, screen-relative lateral, head shadow, rear cue (docs/spec/signal-model.md, "Panning"); and what
 an obstacle leaves of a sound ("Occlusion").
 
+The points are farther than a metre from the camera: nearer to the head the engine's level difference grows.
 A camera is given by its position, its compass yaw (0 = +Y, 90 = -X, as ``base.aim``) and its pitch
 (up positive), with no roll. The defaults are the engine's.
 """
@@ -15,8 +16,6 @@ C = 343.0
 HEAD_RADIUS = 0.0875
 HEAD_SHADOW = 0.5
 ITD_SCALE = 0.5
-R_MIN = 0.25
-"""Near-field softening of the direction."""
 SCREEN_EDGE_DEG = 16.5
 SPEAKER_DEG = 30.0
 REAR_DEFAULTS = (-2.0, 6000.0)
@@ -50,12 +49,12 @@ def law_inverse(ratio: float) -> float:
 def lateral(p, cam, yaw_deg: float, pitch_deg: float, focal_mm: float, reference: str = "screen") -> float:
     """The lateral sine the engine pans with, for a point in the picture."""
     x, y, z = camera_space(p, cam, yaw_deg, pitch_deg)
-    r_e = math.sqrt(x * x + y * y + z * z + R_MIN * R_MIN)
+    r = math.hypot(x, y, z)
     if reference == "camera":
-        return x / r_e
+        return x / r
     u = (x / -z) / (18.0 / focal_mm)
     k = math.tan(math.radians(SCREEN_EDGE_DEG)) / math.tan(math.radians(SPEAKER_DEG))
-    return law_inverse(u * k) * math.hypot(x, z) / r_e
+    return law_inverse(u * k) * math.hypot(x, z) / r
 
 
 def itd_ms(lam: float, scale: float = ITD_SCALE) -> float:
@@ -83,7 +82,7 @@ def right_minus_left_db(lam: float, f: float = 283.0) -> float:
 def rear_factor(p, cam, yaw_deg: float, pitch_deg: float) -> float:
     """How far behind the listener a point is: 1 straight behind, 0 at the sides and in front."""
     x, y, z = camera_space(p, cam, yaw_deg, pitch_deg)
-    return max(0.0, z / math.sqrt(x * x + y * y + z * z + R_MIN * R_MIN))
+    return max(0.0, z / math.hypot(x, y, z))
 
 
 def rear_db(f: float, rho: float, gain_db: float = REAR_DEFAULTS[0], cutoff_hz: float | None = REAR_DEFAULTS[1],

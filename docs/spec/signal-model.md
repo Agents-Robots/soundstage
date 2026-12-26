@@ -20,8 +20,10 @@ Decisions behind this model: ADR [0006](../adr/0006-propagation-retarded-time-de
   `p(t)`. Blender camera axes: **+X right, +Y up, −Z forward** (view direction).
 - **Camera-space source vector** of a world point `s`: `q = Rᵀ (s − p)`, components
   `(x, y, z)`: `x > 0` right, `y > 0` up, `z < 0` in front, `z > 0` behind.
-- Derived quantities, with `r = |q|` and a near-field softened distance `r_e = sqrt(r² + r_min²)`,
-  `r_min = 0.25 m` (keeps pan and filters smooth when a source passes through the camera):
+- Derived quantities, with `r = |q|` and the distance `r_e` that directions are taken with: `r_e = r` from two head
+  radii on (`2a`, 17.5 cm), and within them `r_e = 16a / (15 − 10 u² + 3 u⁴)`, `u = r / 2a`. That fades the direction
+  out towards the middle of the head without a bend, so that pan and filters stay smooth when a source passes through
+  the camera ([E28](../../research/experiments/E28-near-the-head.md)):
   - lateral sine `λ = x / r_e` ∈ (−1, 1), lateral angle `θ_l = asin(λ)`
   - rear factor `ρ = max(0, z / r_e)` ∈ [0, 1) (0 at the side or in front, → 1 straight behind)
 
@@ -346,9 +348,23 @@ screen edge (below) and `λ_M = law⁻¹((1 − f)/(1 + f))`, `f = 10^(−ild_li
 With the defaults (`sine`, `S` = 16.5°): `λ_S` = 0.604 (9.8 dB at the frame edge), `λ_M` = 0.687
 (12 dB at ±90°). ITD and head shadow keep the unlimited `λ`; the head shadow adds up to about 7 dB
 of treble difference at the side. The far field pans with the same gains. `ild_limit_db = null`
-turns the limit off. Tuned by ear on headphones: the showcase section `around` with the far ear at
+turns the limit off, and with it the growth close to the head. Tuned by ear on headphones: the showcase section `around` with the far ear at
 −48 dB at the side against −12 dB (#46). On loudspeakers a source at the side is now heard at about
 19° instead of at the loudspeaker (tangent law), just outside the 16.5° of the frame edge.
+
+Close to the head the near ear is much nearer to the source than the far one, and the difference grows
+([ADR 0020](../adr/0020-level-difference-close-to-the-head.md)). With the level difference of a rigid sphere at 0 Hz, which a
+distant source does not have,
+
+```
+D(r) = 20 log₁₀ [ (2/(1 − x) + ln(1 − x)/x) / (2/(1 + x) − ln(1 + x)/x) ],   x = a / max(r, 1.25 a)
+e    = near_ild · ( sqrt(L² + D²) − L ) · sign λ · max(0, |λ| − λ_S) / (1 − λ_S),       L = ild_limit_db
+```
+
+the right gain is raised and the left one lowered by `e / 2` dB each, and both are scaled back to `g_L² + g_R² = 1`. At
+±90° the pan's difference is 12.0 dB for a distant source, 12.2 dB at 1 m, 12.8 dB at 0.5 m, 15.3 dB at 0.25 m and 25.8 dB
+at 0.12 m; sources in the frame keep their pan. Beyond `50 a` (4.4 m) it is left out. The level of a close
+source follows the distance law alone.
 
 Head shadow (Brown & Duda 1998 spherical-head model), per ear, with `θ_e` the angle between that
 ear's axis (+X for right, −X for left) and the source direction (`cos θ_R = λ`, `cos θ_L = −λ`):
@@ -384,7 +400,7 @@ behind (|θ| > 90°) or no frame:      λ_h = sin θ                     (as in 
 ```
 
 `law⁻¹` inverts the pan law's ratio `(g_R − g_L)/(g_R + g_L)` (tabulated), `λ_S = law⁻¹(tan S /
-tan 30°)`. The last line keeps elevation and the near-field softening of camera mode. Continuous at
+tan 30°)`. The last line keeps elevation and the fade within the head of camera mode. Continuous at
 the frame edges and at ±90°, monotonic across the front. Distance, delay, Doppler, occlusion and
 the rear cue keep the physical geometry: a zoom changes the picture, not where the camera is.
 The mapping is calibrated for amplitude panning on loudspeakers at ±30° (the `hybrid` panner's ITD
@@ -776,7 +792,7 @@ by ear.
 | Speed of sound `c` | 343.0 m/s at 20 °C, with the root of the absolute temperature | scene `air_temperature_c`, `speed_of_sound` |
 | Control rate `f_ctl` | every 48 output samples (1000 Hz at 48 kHz) | engine constant `CONTROL_STEP` |
 | Level of moving sources | `doppler_level` 1 (physical), up to Mach 0.75, averaged over 11 control points | scene `doppler_level`; engine constants `levels.MOTION_MACH_MAX`, `geometry.MACH_POINTS` |
-| Near-field softening `r_min` | 0.25 m | engine constant |
+| Direction fades out within | 2 head radii (17.5 cm) | engine constant `panning.PASSING` |
 | Retarded-time solver | 2 fixed-point steps, then Newton to 1 ns (at most 8 steps) | engine constants |
 | Playback-rate clamp | [0.25, 4.0] | engine constant |
 | Kink in a trajectory | spike in the acceleration above 200 m/s² | engine constant |
@@ -788,6 +804,7 @@ by ear.
 | Head radius `a` | 0.0875 m | scene `head_radius` |
 | ITD scale (hybrid) | 0.5 (tuned) | scene `itd_scale` |
 | Level-difference limit (hybrid) | 12 dB at ±90° (tuned) | scene `ild_limit_db` |
+| Growth of the level difference close to the head (hybrid) | 1 (rigid sphere), no more than at 1.25 head radii | scene `near_ild`; engine constant `panning.NEAREST` |
 | Head shadow (hybrid) | 0.5 (tuned) | scene `head_shadow` |
 | Air absorption scale | 1 (ISO 9613-1) | scene/source `air_absorption` |
 | Air absorption filter | 2 sections with zeros; fit to ISO below 60 dB, at least 60 dB beyond | engine constants `filters.AIR_*` |
