@@ -45,7 +45,7 @@ _import_package()
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-from soundstage.blender import collect, util, viewport  # noqa: E402
+from soundstage.blender import collect, physics, util, viewport  # noqa: E402
 from soundstage.blender.animated import Animated  # noqa: E402
 from soundstage.blender.tracks import Shot, Tracks, padding_warning, shot_of  # noqa: E402
 from soundstage.blender.util import detail, log  # noqa: E402
@@ -128,6 +128,7 @@ def bake(args: argparse.Namespace) -> None:
     settings["reverb"] = collect.resolve_reverb(settings["reverb"], settings["samples_root"], base)
     collect.check_listener(scene, settings["listener"])
     viewport.enable(scene, [scene.objects[settings["listener"]]] if settings["listener"] else [])
+    physics.run(scene, shot.last)
 
     warnings = []
 
