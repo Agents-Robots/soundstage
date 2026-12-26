@@ -1,0 +1,20 @@
+# Template: tools/build_extension.py adds the version of SoundStage and the list of wheels.
+schema_version = "1.0.0"
+
+id = "soundstage"
+version = "@VERSION@"
+name = "SoundStage"
+tagline = "Sound that follows the camera, worked out from the scene"
+maintainer = "Christian Gloor"
+type = "add-on"
+website = "https://agents-robots.github.io/soundstage/"
+tags = ["Sequencer", "Animation", "Render"]
+
+blender_version_min = "5.1.0"
+platforms = ["linux-x64", "windows-x64", "macos-arm64"]
+license = ["SPDX-License-Identifier: GPL-3.0-or-later"]
+
+wheels = []
+
+[permissions]
+files = "Read sounds, write the mix and a temporary copy of the .blend"

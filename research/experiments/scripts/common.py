@@ -17,6 +17,7 @@ import soundfile as sf
 REPO = Path(__file__).resolve().parents[3]
 FIGURES = REPO / "research" / "figures"
 RATE = 48000
+SCRATCH = tempfile.TemporaryDirectory(prefix="soundstage_exp_")  # gone when the script ends
 sys.path.insert(0, str(REPO))
 
 from soundstage.engine import render  # noqa: E402
@@ -53,7 +54,7 @@ def scene(sources: list[dict], positions, *, frame_end: int = 60, fps: int = 30,
     """A loaded synthetic scene; ``positions`` (S, 3) static or (N, S, 3) per baked frame;
     ``visibility`` is (frames (M,), values (M, S, bands 250/1000/4000 Hz)) for occlusion; ``frame``
     the listener's frame edges (x / -z of left and right), constant (2,) or per baked frame (N, 2)."""
-    directory = directory or Path(tempfile.mkdtemp(prefix="soundstage_exp_"))
+    directory = directory or Path(tempfile.mkdtemp(dir=SCRATCH.name))
     manifest = build_manifest(sources=sources, frame_end=frame_end, fps=fps, settings=settings)
     frames = np.arange(1, frame_end + 2, dtype=float)
     pos = np.asarray(positions, dtype=float)
@@ -73,7 +74,7 @@ def scene(sources: list[dict], positions, *, frame_end: int = 60, fps: int = 30,
 
 
 def sample(name: str, data: np.ndarray, directory: Path | None = None) -> str:
-    directory = directory or Path(tempfile.mkdtemp(prefix="soundstage_exp_"))
+    directory = directory or Path(tempfile.mkdtemp(dir=SCRATCH.name))
     path = directory / name
     sf.write(path, data, RATE, subtype="FLOAT")
     return str(path)

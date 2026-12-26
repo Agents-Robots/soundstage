@@ -1,0 +1,412 @@
+"""The Blender extension: built, installed into a user folder of its own and used in Blender (marker ``blender``).
+
+Needs Blender 5.1 or newer and the packages that ``python tools/build_extension.py`` has fetched once.
+"""
+
+import json
+import os
+import platform
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import soundfile as sf
+from test_blender_sources import CAMERA
+
+from soundstage.cli import main
+
+from conftest import RATE
+
+REPO = Path(__file__).resolve().parents[1]
+pytestmark = pytest.mark.blender
+
+HEAD = CAMERA + """
+from types import SimpleNamespace
+from bl_ext.user_default.soundstage import access, job, operators, panels, place
+ops = bpy.ops.soundstage
+def select(*objects):
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    for o in objects:
+        o.select_set(True)
+    bpy.context.view_layer.objects.active = objects[-1] if objects else None
+def empty(name, x=0.0):
+    o = bpy.data.objects.new(name, None)
+    s.collection.objects.link(o)
+    o.location = (x, 5, 0)
+    bpy.context.view_layer.update()
+    select(o)
+    return o
+def file(path):
+    folder, name = os.path.split(path)
+    return {"directory": folder, "files": [{"name": name}]}
+def refused(call, **options):
+    try:
+        return call(**options) == {"CANCELLED"}
+    except RuntimeError as e:
+        return str(e)
+def save():
+    bpy.ops.wm.save_as_mainfile(filepath=BLEND)
+"""
+
+
+@pytest.fixture(scope="session")
+def profile(tmp_path_factory):
+    """A user folder of Blender in which the extension is installed."""
+    said = subprocess.run(["blender", "--version"], capture_output=True, text=True).stdout
+    if tuple(int(x) for x in re.search(r"Blender (\d+)\.(\d+)", said).groups()) < (5, 1):
+        pytest.skip("the extension needs Blender 5.1")
+    system = {"linux": "linux-x64", "win32": "windows-x64", "darwin": "macos-arm64"}[sys.platform]
+    if system == "macos-arm64" and platform.machine() != "arm64":
+        pytest.skip("no extension for this system")
+    to = REPO / "out" / "extension"
+    if not any((to / "wheels" / system).glob("*.whl")):
+        pytest.skip("run tools/build_extension.py once: it fetches the packages of the extension")
+    subprocess.run([sys.executable, str(REPO / "tools" / "build_extension.py"), "--platform", system], check=True,
+                   capture_output=True)
+    newest = max(to.glob(f"soundstage-*-{system.replace('-', '_')}.zip"), key=os.path.getmtime)
+    folder = tmp_path_factory.mktemp("blender-user")
+    subprocess.run(["blender", "--command", "extension", "install-file", "-r", "user_default", "-e", str(newest)],
+                   check=True, capture_output=True, env={**os.environ, "BLENDER_USER_RESOURCES": str(folder)})
+    return folder
+
+
+@pytest.fixture
+def run(profile, tmp_path):
+    """Run lines in Blender with the extension, in a scene with a camera. Returns what they print."""
+
+    def run(lines, blend="shot.blend"):
+        script = tmp_path / "script.py"
+        script.write_text(f"import os\nBLEND = {str(tmp_path / blend)!r}\n{HEAD}\n{lines}", encoding="utf-8")
+        done = subprocess.run(["blender", "-b", "--python-exit-code", "1", "--python", str(script)], capture_output=True,
+                              text=True, encoding="utf-8", errors="replace",
+                              env={**os.environ, "BLENDER_USER_RESOURCES": str(profile)})
+        assert done.returncode == 0, done.stdout + done.stderr
+        return done.stdout
+
+    return run
+
+
+@pytest.fixture
+def hum(wav):
+    """Half a second of noise."""
+    return wav("hum.wav", 0.2 * np.random.default_rng(3).standard_normal(RATE // 2))
+
+
+def test_every_setting_stands_in_the_panels_once(run):
+    run("""
+from soundstage.blender import schema
+def implemented(fields):
+    return sorted(key for key, field in fields.items() if schema.implemented(key, field))
+def shown(main, *parts):
+    return sorted([*main, *(key for part in parts for section in part.values() for key in section.keys)])
+assert shown(panels.SOUND_MAIN, panels.SOUND) == implemented(schema.SOURCE_KEYS)
+assert shown(panels.ENVIRONMENT_MAIN, panels.ENVIRONMENT, panels.RENDER) == implemented(schema.SCENE_SETTINGS)
+for part, fields in ((panels.SOUND, schema.SOURCE_KEYS), (panels.ENVIRONMENT, schema.SCENE_SETTINGS)):
+    for section in part.values():
+        assert set(section.needs) <= set(section.keys) and {need[0] for need in section.needs.values()} <= set(fields)
+""")
+
+
+SOUND = {
+    "gain_db": -4.5, "pitch": 1.25, "loop_phase": 0.25, "loop_crossfade": 0.1, "end_frame": 50.0, "fade_in": 0.2,
+    "fade_out": 0.3, "sync_to_picture": True, "distance_model": "linear_clamped", "rolloff": 0.5, "ref_distance": 2.5,
+    "max_distance": 80.0, "offset": [0.0, 0.5, 1.0], "cone_inner_deg": 90.0, "cone_outer_deg": 180.0,
+    "cone_outer_gain_db": -20.0, "forward_axis": "Y", "doppler": 0.5, "air_absorption": 2.0, "occlusion": False,
+    "occlusion_mode": "occlusion", "occlusion_radius": 1.5, "reverb_send_db": -7.0, "group": "engines", "frame": 10.0}
+SCENE = {
+    "speed_of_sound": 400.0, "doppler_factor": 0.5, "doppler_level": 0.5, "air_absorption": 2.0, "air_temperature_c": 5.0,
+    "air_humidity_pct": 30.0, "teleport_speed": 700.0, "panner": "amplitude", "pan_law": "power", "pan_reference": "camera",
+    "screen_edge_deg": 20.0, "itd_scale": 0.3, "ild_limit_db": None, "head_shadow": 0.2, "head_radius": 0.1,
+    "rear_cutoff_hz": 5000.0, "rear_gain_db": -3.0, "master_gain_db": -1.0, "substeps": 2, "pad_seconds": 1.5,
+    "quality": "high", "occlusion_gain_db": -20.0, "occlusion_cutoff_hz": 900.0, "reverb_send_db": -3.0,
+    "reverb_room_rolloff": 0.5, "reverb_send_law": "efx", "reverb_radius_m": 40.0, "occlusion_rate": 5.0,
+    "occluder_min_size": 3.0, "instance_limit": 8, "cull_db": None, "detail_voices": 16}
+
+
+def test_values_of_the_panels_are_those_of_the_engine(run, hum, tmp_path):
+    """The same values set in the panel on an object and on a speaker, as the bake finds them."""
+    run(f"""
+def set_all(group, values):
+    for key, value in values.items():
+        if f"{{key}}_on" in group.bl_rna.properties:
+            setattr(group, f"{{key}}_on", value is not None)
+        if value is not None:
+            setattr(group, key, value)
+thing = empty("Thing")
+ops.add_sound(**file({hum!r}), plays="loop")
+bpy.ops.object.speaker_add(location=(0, 5, 0))
+bpy.context.object.name = "Speaker"
+ops.add_sound(**file({hum!r}), plays="loop")
+for name in ("Thing", "Speaker"):
+    set_all(bpy.data.objects[name].soundstage.sound, {SOUND!r})
+    sound = access.active(bpy.data.objects[name])
+    assert not access.problems(sound), access.problems(sound)
+    for key, value in {SOUND!r}.items():
+        assert access.read(sound, key) == value, (name, key, access.read(sound, key))
+set_all(s.soundstage.settings, {SCENE!r})
+assert ops.set_environment(name="city_streets") == {{"FINISHED"}}
+assert bpy.data.objects["Speaker"].data.sound.filepath == "//hum.wav" or not bpy.data.filepath
+save()
+""")
+    assert main(["bake", str(tmp_path / "shot.blend"), "--out", str(tmp_path / "bake")]) == 0
+    baked = json.loads((tmp_path / "bake" / "scene.json").read_text())
+    assert {s["id"] for s in baked["sources"]} == {"Thing:0", "Speaker:speaker"}
+    for source in baked["sources"]:
+        for key, value in SOUND.items():
+            assert source[key] == value, (source["id"], key)
+    assert {key: baked["settings"][key] for key in SCENE} == SCENE
+    assert baked["settings"]["reverb"] == "city_streets"
+
+
+def test_a_setting_that_is_switched_off_is_gone(run, hum):
+    run(f"""
+thing = empty("Thing")
+ops.add_sound(**file({hum!r}), plays="once", distance="8")
+sound = thing.soundstage.sound
+assert thing["sfx"][0].to_dict() == {{"sample": {hum!r}, "mode": "once", "frame": [1.0], "ref_distance": 8.0}}
+sound.fade_in_on = True
+assert thing["sfx"][0]["fade_in"] == 0.5
+sound.fade_in_on = False
+assert "fade_in" not in thing["sfx"][0]
+s.frame_set(12)
+ops.add_frame()
+assert sound.frames == "1, 12"
+sound.frames = "nothing"
+assert sound.frames == "1, 12"
+sound.frames = "30 20.5"
+assert list(thing["sfx"][0]["frame"]) == [20.5, 30.0]
+sound.max_distance_on, sound.max_distance = True, 40
+sound.ref_distance = 50  # beyond the maximum, which moves along
+assert sound.max_distance == 50 and not access.problems(access.active(thing))
+ops.remove_sound()
+assert "sfx" not in thing
+settings = s.soundstage.settings
+settings.cull_db_on = False
+assert s["sfx_settings"].to_dict() == {{"cull_db": None}}
+settings.cull_db_on = True
+assert settings.cull_db == -40
+""")
+
+
+def test_the_button_and_the_command_line_make_the_same_sound(run, hum, tmp_path):
+    """Sounds by a relative path, on a moving object, on a speaker and on an object of a linked file."""
+    run(f"""
+thing = empty("Thing")
+save()
+ops.add_sound(**file({hum!r}), plays="loop", distance="3")
+bpy.data.libraries.write({str(tmp_path / "props.blend")!r}, {{thing}}, path_remap="ABSOLUTE")
+bpy.data.objects.remove(thing)
+""", "props_builder.blend")
+    said = run(f"""
+save()
+car = empty("Car", -10)
+car.keyframe_insert("location", frame=1)
+car.location.x = 10
+car.keyframe_insert("location", frame=60)
+ops.add_sound(**file({hum!r}), plays="loop", distance="8")
+assert car["sfx"][0]["sample"] == "//hum.wav"
+s.frame_set(20)
+bpy.ops.object.speaker_add(location=(3, 5, 0))
+horn = bpy.context.object
+ops.add_sound(**file({hum!r}), plays="once", distance="3")
+assert horn.data.sound.filepath == "//hum.wav"
+with bpy.data.libraries.load({str(tmp_path / "props.blend")!r}, link=True) as (there, here):
+    here.objects = ["Thing"]
+s.collection.objects.link(here.objects[0])
+ops.set_environment(name="city_streets")
+save()
+car["sfx"] = [{{**car["sfx"][0].to_dict(), "gain_db": -3.0}}]  # not saved: the render takes the scene as it stands
+assert ops.render() == {{"FINISHED"}}, job.current.errors
+assert not job.current.warnings, job.current.warnings
+assert {{x["id"] for x in job.current.report["sources"]}} == {{"Car:0", "Speaker:speaker", "Thing:0"}}
+assert not job.current.folder.exists()
+print("report", job.current.report["master"]["lufs_integrated"])
+save()
+""")
+    assert "report -16.0" in said
+    button, rate = sf.read(tmp_path / "shot.wav")
+    assert rate == RATE and len(button) == round(60 / 24 * RATE)
+    assert main(["make", str(tmp_path / "shot.blend"), "-o", str(tmp_path / "again.wav")]) == 0
+    np.testing.assert_allclose(button, sf.read(tmp_path / "again.wav")[0], atol=2e-5)
+
+
+def test_the_mix_in_the_sequencer(run, hum, tmp_path):
+    run(f"""
+save()
+bpy.ops.object.speaker_add(location=(0, 5, 0))
+radio = bpy.context.object
+ops.add_sound(**file({hum!r}), plays="loop")
+other = s.sequence_editor_create().strips.new_sound("Voice", {hum!r}, 1, 1)
+assert ops.render() == {{"FINISHED"}}
+strip = place.strip_of(s)
+assert (strip.name, strip.channel, strip.content_start, strip.content_duration) == ("SoundStage Mix", 2, 1, 60)
+assert strip.sound.filepath == "//shot.wav"
+assert radio.data.muted and not access.read(access.active(radio), "muted")  # quiet in Blender, there in the mix
+s.sequence_editor.strips.remove(other)
+bpy.ops.sound.mixdown(filepath={str(tmp_path / "playback.wav")!r}, container="WAV", codec="PCM", format="F32")
+
+strip.volume, strip.name = 0.5, "My Mix"  # what is changed on the strip stays
+assert ops.render() == {{"FINISHED"}}
+assert place.strip_of(s) == strip and strip.volume == 0.5 and radio.data.muted
+s.frame_end = 48
+assert ops.render() == {{"FINISHED"}}
+strip = place.strip_of(s)
+assert (strip.name, strip.volume, strip.channel, strip.content_duration) == ("My Mix", 0.5, 2, 48)
+assert len(s.sequence_editor.strips) == 1 and len(bpy.data.sounds) == 2
+
+ops.remove_mix()
+assert place.strip_of(s) is None and not radio.data.muted and len(bpy.data.sounds) == 1
+s.soundstage.place = False
+s.soundstage.output = "//elsewhere/mix.flac"
+s.soundstage.stems = True
+assert ops.render() == {{"FINISHED"}}
+assert place.strip_of(s) is None and not radio.data.muted
+""")
+    playback = sf.read(tmp_path / "playback.wav")[0]
+    assert np.abs(playback).max() > 0.05
+    assert (tmp_path / "elsewhere" / "mix.flac").exists() and (tmp_path / "elsewhere" / "mix_stem_sfx.flac").exists()
+
+
+def test_what_keeps_a_render_from_starting(run, hum, tmp_path):
+    (tmp_path / "voice.wav").write_bytes(Path(hum).read_bytes())
+    run("""
+assert "Save the file first" in operators.obstacle(s)
+save()
+assert operators.obstacle(s) is None
+assert refused(ops.render) and "no sound" in job.current.errors[0].lower(), job.current.errors
+s.soundstage.output = "//voice.wav"
+assert "choose another output" in operators.obstacle(s)
+s.soundstage.output = "//mix.aiff"
+assert "the output ends with" in operators.obstacle(s)
+s.soundstage.output = "//mix"
+assert operators.output_file(s).name == "mix.wav" and operators.obstacle(s) is None
+s.camera = None
+assert "camera" in operators.obstacle(s)
+s.camera = cam
+thing = empty("Thing")
+thing["sfx"] = [{"sample": "//gone.wav"}]
+assert refused(ops.render) and "gone.wav" in job.current.errors[0]
+assert place.strip_of(s) is None
+""")
+
+
+def test_a_render_that_is_stopped_leaves_nothing(run, hum):
+    run(f"""
+import time
+from pathlib import Path
+save()
+empty("Thing")
+ops.add_sound(**file({hum!r}), plays="loop")
+for wait in (0.0, 0.5, 2.5):
+    render = job.start(s, Path(BLEND).with_suffix(".wav"), [], True, print)
+    time.sleep(wait)
+    assert render.running and render.folder.exists()
+    job.stop()
+    assert render.cancelled and not render.running and render.process.poll() is not None
+    assert not render.folder.exists() and job.current is None
+assert not Path(BLEND).with_suffix(".wav").exists()
+""")
+
+
+def test_an_object_of_another_file_gets_its_sound_on_an_empty(run, hum, tmp_path):
+    run(f"""
+thing = empty("Thing")
+bpy.data.libraries.write({str(tmp_path / "props.blend")!r}, {{thing}})
+bpy.data.objects.remove(thing)
+save()
+with bpy.data.libraries.load({str(tmp_path / "props.blend")!r}, link=True) as (there, here):
+    here.objects = ["Thing"]
+thing = here.objects[0]
+s.collection.objects.link(thing)
+select(thing)
+assert not access.editable(thing)
+ops.add_sound(**file({hum!r}))
+holder = bpy.context.object
+assert holder.parent == thing and len(access.sounds(holder)) == 1 and "sfx" not in thing
+""")
+
+
+def test_copying_and_muting(run, hum):
+    run(f"""
+a, b, c = empty("A"), empty("B"), empty("C")
+select(a)
+ops.add_sound(**file({hum!r}), distance="8")
+a.soundstage.sound.id = "first"
+select(b, c, a)
+ops.copy_sound()
+assert [access.values(access.active(o)).get("ref_distance") for o in (b, c)] == [8, 8] and "id" not in b["sfx"][0]
+ops.mute_object(name="B")
+assert b["sfx"][0]["muted"] and not a["sfx"][0].get("muted")
+ops.mute_object(name="B")
+assert not access.read(access.active(b), "muted")
+select()
+ops.add_sound(**file({hum!r}))
+here = bpy.context.object
+assert here.name == "hum" and here.type == "EMPTY" and here.location == s.cursor.location
+ops.add_ambience(**file({hum!r}))
+assert not access.read(access.active(bpy.context.object), "spatial")
+""")
+
+
+def test_the_panels_can_be_drawn(run, hum):
+    """With a layout that checks the names it is given: Blender draws panels only in a window."""
+    run(f"""
+class Layout:
+    bl_rna = bpy.types.UILayout.bl_rna
+    def __init__(self, seen):
+        self.seen = seen
+    def __getattr__(self, name):
+        def call(*args, **options):
+            assert name in Layout.bl_rna.functions, name
+            if name in ("prop", "prop_enum"):
+                assert args[1] in args[0].bl_rna.properties, args
+                getattr(args[0], args[1])
+            if name in ("operator", "menu"):
+                kind = args[0] if name == "menu" else args[0].replace(".", "_OT_").replace("soundstage", "SOUNDSTAGE")
+                assert hasattr(bpy.types, kind), args
+            self.seen.append((name, *args, *options.values()))
+            return SimpleNamespace() if name == "operator" else Layout(self.seen)
+        return call
+def draw_all():
+    seen = []
+    context = SimpleNamespace(scene=s, object=bpy.context.object, preferences=bpy.context.preferences,
+                              region=SimpleNamespace(width=250), selected_objects=bpy.context.selected_objects)
+    for cls in panels.CLASSES:
+        if hasattr(cls, "poll") and "bl_parent_id" in cls.__dict__ and not cls.poll(context):
+            continue
+        layout = Layout(seen)
+        if cls is panels.SOUNDSTAGE_UL_objects:
+            for o in s.objects:
+                if access.sounds(o):
+                    cls.draw_item(SimpleNamespace(), context, layout, s, o, 0, None, "")
+            continue
+        self = SimpleNamespace(layout=layout, draw_list=lambda *a: cls.draw_list(self, *a),
+                               draw_sound=lambda *a: cls.draw_sound(self, *a))
+        cls.draw(self, context)
+    return " ".join(str(x) for line in seen for x in line)
+assert "Save the file first" in draw_all()
+save()
+a = empty("A")
+assert "add_ambience" in draw_all()
+ops.add_sound(**file({hum!r}), distance="3")
+assert "5.0 m away: -4 dB, 15 ms later" in draw_all()
+a["sfx"] = [{{"sample": "//hum.wav", "ref_distnace": 2.0}}]
+assert "did you mean" in draw_all().replace("- ", "")
+a["sfx"] = [{{"sample": "//gone.wav"}}]
+ops.set_environment(name="city_streets")
+s["sfx_settings"]["reverb_send_db"] = "loud"
+draw_all()
+s["sfx_settings"]["reverb_send_db"] = 0.0
+bpy.ops.object.speaker_add(location=(0, 5, 0))
+assert "Choose File" in draw_all()
+ops.add_sound(**file({hum!r}))
+refused(ops.render)
+assert "gone.wav" in draw_all()
+a["sfx"] = [{{"sample": "//hum.wav"}}]
+ops.render()
+assert "LUFS, made in" in draw_all().replace(" label ", " ").replace(" BLANK1", "") and "remove_mix" in draw_all()
+""")

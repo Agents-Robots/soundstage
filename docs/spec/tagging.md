@@ -32,7 +32,7 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `max_distance` | float m \| null | null | Beyond this the gain stops falling (inverse/exponential) or reaches 0 (linear, required there). Not smaller than `ref_distance`. |
 | `rolloff` | float | 1.0 | Steepness of the distance model. |
 | `offset` | [x, y, z] m | [0, 0, 0] | Emitter position in object-local coordinates. |
-| `forward_axis` | str | `"-Z"` | Object axis the cone points along: `±X`, `±Y`, `±Z`. Same default as Blender Speaker objects. |
+| `forward_axis` | str | `"-Z"` | Object axis the cone points along: `X`, `-X`, `Y`, `-Y`, `Z`, `-Z`. Same default as Blender Speaker objects. |
 | `cone_inner_deg` | float | 360 | Full angle of the cone with full gain. |
 | `cone_outer_deg` | float | 360 | Full angle beyond which the gain is `cone_outer_gain_db`. |
 | `cone_outer_gain_db` | float | −12.0 | Gain outside the outer cone. |
