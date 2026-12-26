@@ -118,8 +118,8 @@ v = 0.6 or −4.4 dB; just after, the way around is hardly longer than the line,
 open share still counts where it is larger, for sources wider than what hides them (`occlusion_radius`).
 
 A first-order shelf filter has these three gains exactly: its power response `(A + B f²) / (1 + X f²)` is linear in its
-unknowns. Diffraction falls by 3 dB per octave where one pole falls by 6, so between its anchors the shelf lies up to 1.5 dB
-beside the curve ([E27](../experiments/E27-behind-obstacles.md)). It goes on the direct sound only, per
+unknowns. Diffraction falls by 3 dB per octave where one pole falls by 6, so between its anchors the shelf lies within 1.5 dB
+of the curve in 95 % of all cases ([E27](../experiments/E27-behind-obstacles.md)). It goes on the direct sound only, per
 ear after the read, on the reception-time control grid: the visibility already describes the path
 of the sound heard at that time (see below).
 
@@ -194,6 +194,7 @@ to mark are found without guessing.
 | Small objects | Ignored below 2 m | Boxes around people and trees over-occlude; physically, obstacles small against the wavelength diffract sound around them. |
 | Moving occluders | Detected at three frames; a small BVH of the moving boxes rebuilt per sample | Snapshot and rebuild of all occluders per sample: about 2 s per sample on the city (one walk over all instances and 19 000 boxes). Ignoring them: a passing truck would not occlude. |
 | Rate | 10 Hz, smoothed in the engine | Per sub-frame: 12× the rays for changes smoothed over 60–150 ms anyway. |
+| Ways of the far field | Every 0.8 s, the nearest search in between | At every sample: 0.9 ms for each of a thousand sources, 90 % of the time that visibility takes, for 0.4 dB (rms) in the sum of the hidden ones ([E27](../experiments/E27-behind-obstacles.md#results-cost)). The level of the shadow's middle for all of them: no difference between a street corner and a tower block. |
 | Timing | Retarded source; moving occluders where they were when the sound passed them | Source and listener at the same instant: wrong by the propagation delay for moving sources (1.1 s at 380 m). Occluders at the sample: a fast source's own body blocks its retarded emission point. |
 | Ground and walls behind both | Reflect: a box beyond both endpoints does not block | Every box blocks: sources near the ground lose up to 3 dB at low frequencies. What the ground reflects is a model of its own: [ground reflection](ground-reflection.md). (This page said that the interference depends on exact heights, more than a model can resolve. It does, and turbulence outdoors evens out what cannot be resolved.) |
 | Transmission | Fixed gain and low-pass per scene, −30 dB and 1.5 kHz | Per-material transmission (Steam Audio): needs acoustic material data the scenes do not have. −12 dB (up to ADR 0019): stood for the way around as well; a wall that lets that much through is an open window. |

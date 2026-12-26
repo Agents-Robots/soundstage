@@ -118,7 +118,7 @@ def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, contacts: Conta
         changes.sample(k, depsgraph)
         contacts.sample(places)
         if visibility is not None:
-            visibility.sample(k, depsgraph, at, tracks.src_pos[:k + 1])
+            visibility.sample(k, depsgraph, at, tracks.src_pos[:k + 1], len(tracks.cuts))
         if below is not None:
             below.sample(places)
     util.unhide(hidden)

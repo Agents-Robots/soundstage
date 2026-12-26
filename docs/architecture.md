@@ -187,7 +187,8 @@ reverb and stems; a single thread 1.6× real time for 50 sources ([E10](../resea
 Bake cost: a sample costs one depsgraph evaluation for the frame plus, every `occlusion_rate`-th
 of a second, 25 ray casts per occluding source against the box BVH and a rebuild of the moving
 boxes ([E11](../research/experiments/E11-blender-raycast.md)). A source whose direct path is closed costs about 120 rays
-more for the ways around, 1 ms per sample ([E27](../research/experiments/E27-behind-obstacles.md)). Sounds at contacts add nine rays per body and
+more for the ways around, 1 ms per sample ([E27](../research/experiments/E27-behind-obstacles.md)); in the far field
+one ray per sample and the ways every 0.8 s. Sounds at contacts add nine rays per body and
 sample against the surfaces near it ([E23](../research/experiments/E23-contacts.md)), the search for the ground 0.7 ms
 per source and ground sample on a rough terrain ([E26](../research/experiments/E26-ground-reflection.md)); simulations that are not
 baked in the file are run once beforehand.

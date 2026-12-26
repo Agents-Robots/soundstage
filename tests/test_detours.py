@@ -106,3 +106,12 @@ def test_skipped_samples_take_the_nearest():
     filled = detours.fill_nearest(np.stack([first, [skipped] * 6], axis=1))
     np.testing.assert_array_equal(filled[:, 0], [[1.0, np.inf]] * 4 + [[3.0, 4.0]] * 2)
     np.testing.assert_array_equal(filled[:, 1], 0.0)  # never computed: in sight
+
+
+def test_ways_between_two_searches_stay_within_a_time_in_hiding():
+    seen, waits, skipped = [0.0, 0.0], [np.nan, np.nan], [np.nan, np.nan]
+    a, b, c = [1.0, np.inf], [2.0, 3.0], [4.0, 5.0]
+    ways = np.array([seen, a, waits, waits, b, waits, c, waits, waits, seen, skipped])[:, None]
+    hiding = np.array([0, 1, 1, 1, 1, 1, 2, 2, 2, 0, 0])[:, None]  # c: after a cut
+    filled = detours.fill_nearest(ways, hiding)[:, 0]
+    np.testing.assert_array_equal(filled, [seen, a, a, b, b, b, c, c, c, seen, skipped])

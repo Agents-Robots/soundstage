@@ -271,7 +271,7 @@ and 52 GB).
 | objects in the scene, animated or not | Blender's frame step costs 0.7 ms at 1000 objects, 9 ms at 4000 and 35 ms at 16 000, and the bake steps about 8000 times for a 60 s shot: 16 000 objects add 4.5 minutes, even with one source |
 | `occlusion_rate` (default 10 Hz) | per-source time ≈ 0.1 s + 0.03 s per Hz: 0 Hz is 0.35×, 40 Hz is 2.9× |
 | `substeps` (default 4) | 1 is 0.7×, 8 is 1.4×, 16 is 2.3× |
-| sources behind obstacles | about 1 ms per hidden source and visibility sample for the ways around ([E27](research/experiments/E27-behind-obstacles.md)): 0.6 s for a source hidden for 60 s at 10 Hz |
+| sources behind obstacles | about 1 ms per hidden source and visibility sample for the ways around ([E27](research/experiments/E27-behind-obstacles.md)): 0.6 s for a source hidden for 60 s at 10 Hz; an eighth of that for sources behind the 2 × `detail_voices` loudest |
 | `pad_seconds` (default 3) | proportional to the baked length: 10 s is 1.24× |
 | sources instanced by geometry nodes | +7 s |
 | `occluder_min_size`, sources in collection instances | no measurable effect |

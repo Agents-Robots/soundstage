@@ -2,6 +2,7 @@
 
 import json
 import math
+import re
 import subprocess
 from pathlib import Path
 
@@ -432,6 +433,45 @@ tag.add_sound(src, {sine!r}, gain_db=-20)
     assert np.all((v == 0.0) | (v == 1.0)) and np.all(v == v[:, :1])  # no partial values, the same in every band
     assert manifest["occlusion"]["direct_share"] == pytest.approx(1 / 3, abs=1e-3)
     assert manifest["occlusion"]["blockers"]["Src:0"][0][0] == "Wall"
+
+
+def test_far_ranked_sources_keep_their_ways_for_a_while(tmp_path, sine, capfd):
+    # two of the four rank behind 2 x detail_voices: their ways are looked for when they go into hiding, at the
+    # cut and every 0.8 s, while the visibility is sampled every 0.1 s
+    manifest, _ = bake(tmp_path, f"""
+s.frame_end, s.render.fps = 121, 30
+tag.set_scene_settings(s, detail_voices=1, cull_db=None)
+box("Wall", (0, 10, 0), (10, 1, 6))
+for name, x, gain in (("LoudA", -30, 0), ("LoudB", 30, 0), ("Still", 1, -20)):
+    o = bpy.data.objects.new(name, None)
+    s.collection.objects.link(o)
+    o.location = (x, 20, 0)
+    tag.add_sound(o, {sine!r}, gain_db=gain)
+src = bpy.data.objects.new("Far", None)
+s.collection.objects.link(src)
+for f, x in ((1, -20), (121, 8)):
+    src.location = (x, 20, 0)
+    src.keyframe_insert("location", frame=f)
+tag.add_sound(src, {sine!r}, gain_db=-20)
+high = bpy.data.objects.new("High", bpy.data.cameras.new("High"))
+s.collection.objects.link(high)
+high.location, high.rotation_euler = (0, 0, 2), cam.rotation_euler
+for frame, camera in ((1, cam), (91, high)):
+    s.timeline_markers.new(camera.name, frame=frame).camera = camera
+""", sine)
+    arrays = np.load(tmp_path / "bake" / "scene.npz")
+    track = {x["id"]: x["track"] for x in manifest["sources"]}
+    still, far = (arrays["src_detour"][:, track[name]] for name in ("Still:0", "Far:0"))
+    cut = np.searchsorted(arrays["vis_frames"], 91)
+    assert still[:cut, 0] == pytest.approx(2 * np.hypot(9.5, 3) + 1 - 20, rel=0.02)
+    assert np.all(still[:cut] == still[0]) and np.all(still[cut:] == still[-1])
+    assert still[-1, 0] < 0.5 * still[0, 0]  # from higher up, and right after the cut
+    behind = np.nonzero(far[:, 0])[0]
+    assert 5 < behind[0] < cut and np.all(np.diff(behind) == 1) and behind[-1] == len(far) - 1
+    changes = [k for k in behind[1:] if not np.array_equal(far[k], far[k - 1])]
+    assert cut in changes and len(behind) / 9 < len(changes) < len(behind) / 3
+    searched = re.search(r"ways around them for ([\d.]+) sources", capfd.readouterr().out)
+    assert float(searched[1]) < 0.5  # two of them are hidden most of the time
 
 
 def test_part_animated_inside_its_instance_is_looked_up(tmp_path, sine, capfd):

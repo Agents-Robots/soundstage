@@ -51,7 +51,8 @@ This refines ADR 0010. Visibility, occluders and their boxes stay as they are.
 
 - Films baked anew have deeper shadows: 6 to 8 dB at 500 Hz to 1 kHz behind a house. `occlusion_gain_db = -12` brings
   about the old floor back, without a new bake.
-- The bake takes 1 ms more per hidden source and visibility sample.
+- The bake takes 1 ms more per hidden source and visibility sample. Sources that rank in the far field
+  ([ADR 0013](0013-two-render-tiers.md)) are searched every 0.8 s only.
 - `occlusion_gain_db` and `occlusion_cutoff_hz` now stand for what they were named after, the transmission. A scene with thin
   walls (a tent, an open window) can raise them; around the obstacle nothing changes.
 - An indoor source behind a closed door has no way around, and its direct sound falls to −30 dB. It is then heard by its

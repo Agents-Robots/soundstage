@@ -18,6 +18,9 @@ from soundstage.blender.animated import Animated
 from soundstage.blender.tracks import Shot
 from soundstage.blender.util import detail
 
+FAR_SEARCH_S = 0.8
+"""How often the ways around an obstacle are looked for again for a source the far field renders. They cost
+ten times what its visibility does, and it is one of many."""
 NAMED_BLOCKERS = 3
 """Objects named per source in the scene file, those that block the most paths."""
 
@@ -36,6 +39,9 @@ class Visibility:
         self.radii = [spatial[j]["occlusion_radius"] for j in wanted]
         self.speed_of_sound = schema.speed_of_sound(settings)
         self.every = max(1, round(shot.fps * shot.substeps / settings["occlusion_rate"]))
+        self.far_every = max(1, round(FAR_SEARCH_S * shot.fps * shot.substeps / self.every))
+        self.hiding = np.zeros((1, len(wanted)), dtype=int)  # per sample: which time in hiding it is, 0 if in sight
+        self.cuts = self.times = self.searches = 0
         self.frames: list[float] = []
         self.values: list[np.ndarray] = []  # per computed sample (sources, bands), NaN where culled
         self.ways: list[np.ndarray] = []  # the same for the detours (sources, ways), 0 where the line of sight is open
@@ -56,9 +62,10 @@ class Visibility:
             except Exception as e:  # a sample aud cannot decode: compute every source's visibility
                 self.problem = f"culling off in the bake: sample levels not readable ({e})"
 
-    def sample(self, k: int, depsgraph, listener: np.ndarray, src_pos: np.ndarray) -> None:
+    def sample(self, k: int, depsgraph, listener: np.ndarray, src_pos: np.ndarray, cuts: int = 0) -> None:
         """Compute sample ``k`` if its turn has come: ``depsgraph`` stands at it, the listener is at
-        ``listener`` (scene units), the sources were at ``src_pos`` (metres) at the samples up to ``k``."""
+        ``listener`` (scene units), the sources were at ``src_pos`` (metres) at the samples up to ``k``,
+        among which there were ``cuts`` cuts."""
         if k % self.every:
             return
         t0 = time.perf_counter()
@@ -89,20 +96,38 @@ class Visibility:
                 self.blockers[j].update(blocked)
         t1 = time.perf_counter()
         ways = np.where(np.isnan(v[:, :1]), np.nan, np.zeros((1, len(detours.WAYS))))
-        ways[np.asarray(self.wanted)[hidden]] = detours.detours(self.occluders, listener, emitted[hidden] / scale, scale)
+        ways[np.asarray(self.wanted)[hidden]] = self._ways(listener, emitted / scale, hidden, todo[direct], cuts)
         self.ways_seconds += time.perf_counter() - t1
         self.frames.append(float(self.shot.frames[k]))
         self.values.append(v)
         self.ways.append(ways)
         self.seconds += time.perf_counter() - t0
 
+    def _ways(self, listener: np.ndarray, emitted: np.ndarray, hidden: np.ndarray, far: np.ndarray, cuts: int) -> np.ndarray:
+        """The ways around what hides the sources ``hidden``. For those in ``far`` they are looked for when they
+        go into hiding, after a cut and when their turn comes, a few at every sample; NaN in between."""
+        before = self.hiding[-1] * (cuts == self.cuts)
+        begins = hidden & (before == 0)
+        times = np.where(hidden, before, 0)
+        times[begins] = self.times + 1
+        self.hiding, self.cuts, self.times = np.vstack([self.hiding, times]), cuts, self.times + int(begins.any())
+        waits = np.zeros(len(hidden), dtype=bool)
+        waits[far] = (len(self.values) + far) % self.far_every != 0
+        due = begins | (hidden & ~waits)
+        found = np.full((len(hidden), len(detours.WAYS)), np.nan)
+        found[due] = detours.detours(self.occluders, listener, emitted[due], self.shot.scale)
+        self.searches += int(due.sum())
+        return found[hidden]
+
     def finish(self) -> tuple[dict[str, np.ndarray], dict]:
         """The arrays of the scene file and the entry ``occlusion`` of its manifest."""
         n = len(self.values)
         detail(f"visibility: {n} samples x {len(self.wanted)} sources in {self.seconds:.1f} s "
                f"({self.seconds / n * 1000:.0f} ms per sample, {self.update_seconds / n * 1000:.0f} ms of it "
-               f"moving the occluders, {self.ways_seconds / n * 1000:.0f} ms looking for ways around them)")
+               f"moving the occluders, {self.ways_seconds / n * 1000:.0f} ms looking for ways around them "
+               f"for {self.searches / n:.1f} sources)")
         values, ways = np.array(self.values, dtype=np.float32), np.array(self.ways, dtype=np.float32)
+        ways[:, self.wanted] = detours.fill_nearest(ways[:, self.wanted], self.hiding[1:])
         culled, direct = None, None
         if self.culler is not None:
             culled, direct = (None if x is None else round(x, 4) for x in self.culler.report())

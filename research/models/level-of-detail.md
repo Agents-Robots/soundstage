@@ -105,7 +105,7 @@ far field's shared unpitched cycle starts at another point than the full chain's
   without the ways around: one broadband visibility per voice (the mean of the baked bands), and the transmission
   low-pass at its fixed cutoff instead of the per-source fitted one. Sources ranked beyond
   2 × `detail_voices` at a bake sample have the direct path only: 0 or 1, without the gradual
-  shadow edge of the Fresnel rings. A near source can rank that low at a sample of its near chunk
+  shadow edge of the Fresnel rings, and the ways around what hides them every 0.8 s only. A near source can rank that low at a sample of its near chunk
   (the bake ranks per sample, the render per 4 s chunk); it is then among the quieter sources of
   its group.
 - **No playback-rate clamp**: a far voice moving near the speed of sound reads at whatever rate the

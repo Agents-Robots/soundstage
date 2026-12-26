@@ -20,7 +20,9 @@ behind the [model](../models/occlusion.md) (FR-47).
    wall that rises through the line of sight halfway to a source 40 m away, and a source that passes 12 m behind a
    house 20 m wide, 8 m deep and 9 m high. *Before*: the same bake without the ways and with −12 dB, which is the engine up
    to [ADR 0019](../../docs/adr/0019-ways-around-obstacles.md).
-5. Time of the bake with 10 and with 100 sources that drive in the streets between 900 houses.
+5. Time of the bake with 10, 100 and 1000 sources that drive in the streets between 900 houses, 10 s long, sampled every
+   0.1 s. With 1000 sources once with `detail_voices = 64`: sources that rank behind the 128 loudest are then searched every
+   0.8 s only. What that does to their levels, each and together, against a search at every sample.
 
 What limits it: the comparison is with the theory of a thin edge and with a standard for noise forecasts, not with
 measurements behind real houses.
@@ -113,13 +115,30 @@ The house, by the source's position across the view (the house stands from −10
 
 ## Results: cost
 
-| sources | visibility samples | hidden (%) | visibility (ms per sample) | ways around (ms per sample) | per hidden source (ms) |
-|---|---|---|---|---|---|
-| 10 | 160 | 82 | 3 | 11 | 1.3 |
-| 100 | 160 | 85 | 35 | 75 | 0.9 |
+| sources | detailed voices | visibility samples | hidden | searched per sample | visibility (ms per sample) | ways around (ms per sample) | per search (ms) |
+|---|---|---|---|---|---|---|---|
+| 10 | all | 160 | 8 | 8 | 3 | 11 | 1.3 |
+| 100 | all | 160 | 85 | 85 | 34 | 74 | 0.9 |
+| 1000 | all | 160 | 868 | 868 | 332 | 777 | 0.9 |
+| 1000 | 64 | 160 | 868 | 174 | 90 | 145 | 0.8 |
 
 Finding the ways takes two to three times as long as finding out that a source is hidden: about 120 rays instead of 25. It is
 spent on hidden sources alone, and those that the culling skips have none.
+
+Sources of the far field get one ray each for the visibility, so there the search would take nearly all of the time. They are searched when
+they go into hiding, after a cut and every 0.8 s, not all at the same sample; the samples between take the ways of the nearest
+searched one. For the 798 hidden ones among them that means, against a search every 0.1 s:
+
+| octave | one source, rms (dB) | mean (dB) | all together, rms (dB) | largest (dB) |
+|---|---|---|---|---|
+| 125 Hz | 0.4 | +0.00 | 0.14 | 0.55 |
+| 500 Hz | 0.4 | +0.00 | 0.31 | 1.46 |
+| 1000 Hz | 0.5 | +0.00 | 0.38 | 1.86 |
+| 4000 Hz | 0.5 | +0.01 | 0.42 | 2.12 |
+
+The ways are neither longer nor shorter on average, and the sum hardly changes. It is the sum of what is hidden; the
+sources in sight, which are louder, change nothing. Holding each way until the next search would be simpler, but lags behind by half
+the time.
 
 ## Corrections
 
@@ -134,5 +153,5 @@ spent on hidden sources alone, and those that the culling skips have none.
 ## Reproduce
 
 ```bash
-.venv/bin/python research/experiments/scripts/e27_behind_obstacles.py    # about 2 min, needs Blender
+.venv/bin/python research/experiments/scripts/e27_behind_obstacles.py    # about 9 min, needs Blender
 ```

@@ -73,14 +73,21 @@ def detours(occluders, listener: np.ndarray, sources: np.ndarray, scale: float) 
     return out
 
 
-def fill_nearest(ways: np.ndarray) -> np.ndarray:
+def fill_nearest(ways: np.ndarray, hiding: np.ndarray | None = None) -> np.ndarray:
     """Detours (M, S, ways) with skipped samples (NaN) taken from each source's nearest computed sample, as
-    infinite ones cannot be interpolated; a source never computed is in sight (0)."""
+    infinite ones cannot be interpolated; a source never computed is in sight (0). With ``hiding`` (M, S), which
+    numbers the times a source is in hiding, only samples of such a time (not 0) are filled, from the same one."""
     out, idx = ways.copy(), np.arange(len(ways))
-    for j in range(ways.shape[1]):
-        done = np.nonzero(~np.isnan(ways[:, j, 0]))[0]
-        if len(done) < len(ways):
-            out[:, j] = ways[done[np.abs(idx[:, None] - done).argmin(axis=1)], j] if len(done) else 0.0
+    for j in np.nonzero(np.isnan(ways[..., 0]).any(axis=0))[0]:
+        at, place = idx, idx
+        if hiding is not None:
+            at = np.nonzero(hiding[:, j])[0]
+            place = at + hiding[at, j] * len(ways)  # another time is farther away than any sample of the same one
+        done = ~np.isnan(ways[at, j, 0])
+        if done.any():
+            out[at, j] = ways[at[done][np.abs(place[:, None] - place[done]).argmin(axis=1)], j]
+        elif hiding is None:
+            out[:, j] = 0.0
     return out
 
 

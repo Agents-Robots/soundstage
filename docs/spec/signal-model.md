@@ -735,7 +735,9 @@ voice fades out and in over 8 control points instead of crossfading a held branc
 every visibility sample by the same estimate (mean square of the sample, gain, distance law at the
 retarded distance, while it sounds). Those within 2 × `detail_voices` get every path (the direct
 path and the Fresnel rings, [occlusion](#occlusion)); the others only the direct path, 0 or 1 in
-every band: the far field uses one broadband visibility. The factor 2 covers the render's
+every band: the far field uses one broadband visibility. The ways around what hides these are looked for when a source
+goes into hiding, after a cut and every 0.8 s, spread over the samples; those between have the ways of the nearest search
+within the same time in hiding. The factor 2 covers the render's
 hysteresis (1.5) and its ranking per 4 s chunk instead of per sample. `occlusion.direct_share` in
 the scene file is the share of source samples baked this way; rendering with a larger
 `detail_voices` (or `null`) than the bake warns, since some near sources then have the direct-path

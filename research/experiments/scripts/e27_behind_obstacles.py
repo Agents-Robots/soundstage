@@ -313,18 +313,41 @@ def fit(count: int = 20000) -> None:
 
 
 def cost() -> None:
-    rows = []
-    for count in (10, 100):
-        _, log = bake(f"city{count}", CITY.format(count=count))
-        line = re.search(r"visibility: (\d+) samples x (\d+) sources in ([\d.]+) s \((\d+) ms per sample, (\d+) ms.*?, (\d+) ms", log)
-        ways = np.load(FOLDER / f"city{count}" / "scene.npz")["src_detour"]
-        hidden = (ways > 0).any(axis=2).sum()
-        per, search = float(line[4]), float(line[6])
-        rows.append([count, line[1], f"{100 * hidden / ways[..., 0].size:.0f}", f"{per - search:.0f}", f"{search:.0f}",
-                     f"{search * len(ways) / hidden:.1f}"])
+    rows, found = [], {}
+    for count, detailed in ((10, None), (100, None), (1000, None), (1000, 64)):
+        name = f"city{count}" + ("" if detailed is None else f"_{detailed}")
+        path, log = bake(name, CITY.format(count=count), *([] if detailed is None else ["--set", f"detail_voices={detailed}"]))
+        line = re.search(r"visibility: (\d+) samples x (\d+) sources in ([\d.]+) s \((\d+) ms per sample, (\d+) ms.*?, "
+                         r"(\d+) ms.*? for ([\d.]+) sources", log)
+        found[detailed] = path
+        per, search, searched = float(line[4]), float(line[6]), float(line[7])
+        hidden = (np.load(path.with_suffix(".npz"))["src_detour"] > 0).any(axis=2).sum(axis=1).mean()
+        rows.append([count, detailed or "all", line[1], f"{hidden:.0f}", f"{searched:.0f}", f"{per - search:.0f}", f"{search:.0f}",
+                     f"{search / searched:.1f}"])
     print("\n## Cost: bake of 10 s among 900 houses\n")
-    print(table(["sources", "visibility samples", "hidden (%)", "visibility (ms per sample)", "ways around (ms per sample)",
-                 "per hidden source (ms)"], rows))
+    print(table(["sources", "detailed voices", "visibility samples", "hidden", "searched per sample", "visibility (ms per sample)",
+                 "ways around (ms per sample)", "per search (ms)"], rows))
+    seldom(*(load_scene(found[detailed]) for detailed in (None, 64)))
+
+
+def seldom(every, few) -> None:
+    """Scene files whose hidden sources were all searched at every sample (``every``) and those of the far field only
+    now and then: levels of these, each and together, with the distance law of the engine."""
+    ear = np.stack([np.interp(every.vis_frames, every.frames, every.listener_matrix[:, i, 3]) for i in range(3)], axis=1)
+    at = np.stack([np.interp(every.vis_frames, every.frames, every.src_pos[:, j, i]) for j in range(every.src_pos.shape[1])
+                   for i in range(3)], axis=1).reshape(len(ear), -1, 3)
+    power = np.linalg.norm(at - ear[:, None], axis=2) ** -2.0
+    far = np.argsort(np.argsort(-power, axis=1), axis=1) >= 2 * 64
+    both = far & (every.src_detour > 0).any(axis=2) & (few.src_detour > 0).any(axis=2)
+    now, best = (barrier.around(s.src_detour, OCTAVES, C) + 10.0 ** (barrier.SCATTERED_DB / 10.0) for s in (few, every))
+    rows = []
+    for i, f in enumerate(OCTAVES):
+        each = 10.0 * np.log10(now[both][:, i] / best[both][:, i])
+        total = 10.0 * np.log10((power * both * now[..., i]).sum(axis=1) / (power * both * best[..., i]).sum(axis=1))
+        rows.append([f"{f} Hz", f"{np.sqrt(np.mean(each ** 2)):.1f}", f"{np.mean(each):+.2f}",
+                     f"{np.sqrt(np.mean(total ** 2)):.2f}", f"{np.abs(total).max():.2f}"])
+    print(f"\n## Searched every 0.8 s: {both.sum(axis=1).mean():.0f} hidden sources of the far field against a search every 0.1 s\n")
+    print(table(["octave", "one source, rms (dB)", "mean (dB)", "all together, rms (dB)", "largest (dB)"], rows))
 
 
 def figure(wall: dict, house: dict) -> None:
