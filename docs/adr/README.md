@@ -25,3 +25,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0013](0013-two-render-tiers.md) | Two render tiers: the full chain for the loudest sources, a far field for the rest | Accepted |
 | [0014](0014-reverb-send-falls-with-distance.md) | The reverb send falls with distance: the revised theory, then spreading | Accepted |
 | [0015](0015-level-of-moving-sources.md) | The level of a moving source: the field of a moving monopole, on by default | Accepted |
+| [0016](0016-extension-runs-the-command-line.md) | The Blender extension edits the tags and runs the command line | Accepted |

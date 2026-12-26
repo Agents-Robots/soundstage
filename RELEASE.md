@@ -9,7 +9,7 @@ its own from `main` (see [The website](#the-website)).
 | Where | What | How |
 |---|---|---|
 | [PyPI `soundstage`](https://pypi.org/project/soundstage/) | sdist and wheel of the package `soundstage` (engine, CLI, Blender side); the sdist also holds the test modules; no examples or samples | `.github/workflows/publish.yaml`, started by pushing a tag `v<version>` |
-| [GitHub releases](https://github.com/Agents-Robots/soundstage/releases) | a page per tag with release notes | by hand with `gh release create` |
+| [GitHub releases](https://github.com/Agents-Robots/soundstage/releases) | a page per tag with release notes, and the Blender extension: one zip per system | by hand with `tools/build_extension.py` and `gh release create` |
 
 ## Who may do what
 
@@ -65,17 +65,27 @@ Kept here so that it can be checked or rebuilt.
    - **pypi**: waits for approval. The maintainer opens the run under Actions →
      *Review deployments* → `pypi` → *Approve and deploy*. The job then uploads `dist/` with
      `pypa/gh-action-pypi-publish` (with attestations).
-6. Write the GitHub release page for the tag:
+6. Build the Blender extension from the tag, for all systems, and test the zip of this one:
 
    ```bash
-   gh release create vX.Y.Z -R Agents-Robots/soundstage --title "SoundStage X.Y.Z" --notes-file notes.md
+   .venv/bin/python tools/build_extension.py          # out/extension/soundstage-X.Y.Z-<system>.zip
+   .venv/bin/pytest tests/test_extension.py
+   ```
+
+   The zips hold the wheels of the engine's packages (about 100 MB each), in the versions and with the hashes of
+   `extension/wheels.txt`. Newer versions of the packages: change them there, run with `--lock`, test.
+7. Write the GitHub release page for the tag, with the zips:
+
+   ```bash
+   gh release create vX.Y.Z out/extension/soundstage-X.Y.Z-*.zip -R Agents-Robots/soundstage \
+     --title "SoundStage X.Y.Z" --notes-file notes.md
    ```
 
    Release notes: one bullet per user-visible change, in plain technical language; links into
    the docs point at the tag (`https://github.com/Agents-Robots/soundstage/blob/vX.Y.Z/...`), not
    at `main`; end with `Install: pip install soundstage==X.Y.Z`. Known limitations get their own
    line. The pages of v0.1.0 and v0.1.1 are examples.
-7. Check the result in a fresh venv:
+8. Check the result in a fresh venv:
 
    ```bash
    python3 -m venv tmp/check && tmp/check/bin/pip install soundstage==X.Y.Z

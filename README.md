@@ -33,11 +33,16 @@ cut changes, one more run makes the sound fit the picture again. The same scene 
 samples give the same sound, sample for sample, on the same installation.
 
 ```
-Blender scene (speakers or tags) ──▶ bake (camera + object paths) ──▶ render ──▶ stereo sound file ──▶ video editor
+Blender scene (sounds on objects) ──▶ bake (camera + object paths) ──▶ render ──▶ stereo sound file ──▶ video editor
 ```
 
-SoundStage is a command-line tool: headless Blender bakes the scene, the engine renders it.
-Nothing is installed in Blender, and the .blend file is only read.
+There are two ways to run it. Both read the same scenes and make the same sound:
+
+- **In Blender** (5.1 and newer): an extension with a panel in the sidebar. Get the zip for your system from the
+  [releases page](https://github.com/Agents-Robots/soundstage/releases) and drag it into Blender's window.
+- **On the command line** (Blender 4.5 LTS and newer), for scripts, render farms and coding agents.
+  Headless Blender bakes the scene, the engine renders it; nothing is installed in Blender, and the
+  .blend file is only read:
 
 ```bash
 pip install soundstage
@@ -46,14 +51,25 @@ soundstage make shot.blend        # shot.wav, as long as the shot, at -16 LUFS
 
 ## How to use it
 
-New to it? The [tutorial](docs/tutorial.md) goes from an animation to a finished file, without a script.
+New to it? The [tutorial for the panel](docs/tutorial-extension.md) goes from an animation to its finished
+sound without leaving Blender; the [tutorial for the command line](docs/tutorial.md) does so with Blender's own
+Speaker objects and one command.
 
-There are three ways to say which object makes which sound. They can be mixed in one scene, and
-all end in the same commands.
+There are four ways to say which object makes which sound. They can be mixed in one scene, and
+all end in the same render. The scene's active camera is the microphone.
 
-### 1. By hand, in Blender
+### 1. In the panel
 
-Blender's own Speaker objects are the sources, and the scene's active camera is the microphone.
+![The tab SoundStage in Blender's sidebar, with three sounds of a harbour, the environment and the finished mix; below it the mix as a strip in the sequencer](site/img/panel-done.webp)
+
+Select an object, press *Add Sound*, choose a file and what the source is as loud as: a voice, a car, a
+plane. Choose the environment, press *Render Sound*. The mix plays with the animation in Blender and
+lies beside the .blend as a file. Every setting of the engine is in the panel.
+Details: [the extension](docs/spec/extension.md).
+
+### 2. With Speaker objects
+
+Blender's own Speaker objects are sources as well, with or without the extension.
 
 1. Add → Speaker and parent it to the object that makes the sound.
 2. Object Data → Sound: open a sound file (mono for spatial sound). The speaker plays the file
@@ -79,7 +95,7 @@ soundstage render audio/bake -o audio/shot.wav --stems --report --plot --set rev
 Details: [usage, speakers](docs/usage.md#2-place-speaker-objects); a worked example:
 [how a race film got its sound](docs/race-film.md).
 
-### 2. In the script that builds the scene
+### 3. In the script that builds the scene
 
 If Python scripts generate the scenes, the same scripts tag the sounds, one line per sound. The
 tags are saved with the scene, so rebuilding the scene rebuilds its sound:
@@ -96,7 +112,7 @@ For an existing .blend, the same lines go into a separate file that the bake app
 (`soundstage make shot.blend --run sounds.py`); the .blend stays untouched.
 Details: [scene-builder guide](docs/scene-builder-guide.md), [all tag keys](docs/spec/tagging.md).
 
-### 3. With a coding agent
+### 4. With a coding agent
 
 The [agent guide](docs/agent-guide.md) is a step-by-step procedure for coding agents:
 scan the shot for its cameras and for what moves (`soundstage scan`), write the

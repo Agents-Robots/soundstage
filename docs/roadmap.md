@@ -93,3 +93,18 @@ Picked when a shot needs them, in any order:
 - BWF timecode in the output for automatic placement in Resolve.
 
 Each item gets its own acceptance criteria in its ticket when picked.
+
+## Phase 5: Blender extension
+
+The whole way from an animation to its sound inside Blender (FR-80 to FR-85):
+[spec/extension.md](spec/extension.md).
+
+Done when:
+- every setting of the engine appears in the panels exactly once, and what the panel shows is what
+  the bake reads, for tags, speakers and the scene;
+- the button and `soundstage make` give the same samples for the same file;
+- a mixdown of Blender's sequencer equals the mix;
+- a cancelled or failed render leaves no process, no file and no change behind;
+- the zip works on Linux, Windows and macOS in the oldest supported Blender of the extension and in the
+  current one, without a network;
+- the user has made the sound of a shot with it, following only [the tutorial](tutorial-extension.md).

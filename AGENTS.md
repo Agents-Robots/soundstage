@@ -13,6 +13,9 @@ machine-specific paths, tools and the user's surrounding Blender workflow.
     scene file.
   - `soundstage/engine/` and `soundstage/cli.py`: run in the **repo venv**
     (numpy, scipy, soundfile, soxr, numba, pyloudnorm). No `bpy`.
+- `extension/` is the Blender extension: panels over the same tags, and a button that runs
+  `soundstage make`. It bundles the package; nothing in `soundstage/` may depend on it. In Blender's own
+  process it must not import numba, scipy or the engine.
 - `soundstage/__init__.py` must stay free of third-party imports, so that Blender can import
   `soundstage.blender` without the engine's dependencies.
 - The contract between the halves is the scene file
@@ -26,7 +29,8 @@ machine-specific paths, tools and the user's surrounding Blender workflow.
 | Requirements (what and why) | `docs/requirements.md` (IDs `FR-n`, `NFR-n`; never renumber, mark dropped ones as dropped) |
 | Specifications (exact formats, formulas, defaults) | `docs/spec/*.md` |
 | Architecture and module responsibilities | `docs/architecture.md` |
-| First steps for people without scripts | `docs/tutorial.md` (only what a first shot needs; its steps and outputs must run as printed) |
+| First steps for people without scripts | `docs/tutorial-extension.md` (in Blender's panel) and `docs/tutorial.md` (command line): only what a first shot needs; steps and outputs must run as printed |
+| Blender extension | `extension/`, [docs/spec/extension.md](docs/spec/extension.md); names and explanations of settings in `soundstage/blender/labels.py`; zips from `tools/build_extension.py` in `out/extension/` |
 | How to use it, all steps (people and agents) | `docs/usage.md` |
 | Worked example: one shot of the race film, with measured numbers | `docs/race-film.md` (its script is `examples/race_sounds.py`; the film's scene lies outside this repo) |
 | Phases and acceptance criteria | `docs/roadmap.md` (scope only, no progress tracking) |
@@ -74,6 +78,8 @@ ticket, not in a document.
 .venv/bin/soundstage render <dir>/scene.json -o <mix.wav> --report --plot
 .venv/bin/soundstage presets [WORD ...]            # reverb environments for --set reverb=<name>
 .venv/bin/soundstage preview <mix.wav> --frames <frames dir>   # MP4 for a sync check (ffmpeg)
+.venv/bin/python tools/build_extension.py --platform linux-x64   # Blender extension: out/extension/*.zip (its tests need it)
+.venv/bin/python tools/make_tutorial_images.py     # pictures of the panel for docs and site (needs the zip, xvfb-run)
 .venv/bin/soundstage blender-path                  # folder for sys.path in scripts run in Blender on their own
 ```
 
@@ -105,6 +111,8 @@ judgement in Resolve is the final check; ask for it at phase ends.
   bit-for-bit reproducible (NFR-2).
 - Units: metres, seconds, Hz, dB in parameters; linear gain and samples internally. Names carry
   the unit when ambiguous (`gain_db`, `cutoff_hz`, `delay_s`, `delay_samples`).
+- A new key in the schema needs a label (`labels.py`) and a place in a panel (`extension/panels.py`); tests
+  fail without.
 - Defaults live in one place (`soundstage/blender/schema.py`) and are documented in
   [docs/spec/signal-model.md](docs/spec/signal-model.md) and
   [docs/spec/tagging.md](docs/spec/tagging.md); keep the three in sync.

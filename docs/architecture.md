@@ -33,7 +33,10 @@ decisions behind the structure are in [adr/](adr/README.md).
                          mix.wav, stems, report.json, plot.png ──▶ Resolve / agent checks
 ```
 
-`soundstage make` runs the whole pipeline; `bake` and `render` are its halves.
+`soundstage make` runs the whole pipeline; `bake` and `render` are its halves. The Blender extension
+is a third way in: its panels edit the tags, speakers and settings at the top of the diagram, its
+button runs `soundstage make` as a program of its own, and the mix comes back as a strip in the
+sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 
 ## Why two halves
 
@@ -47,7 +50,8 @@ decisions behind the structure are in [adr/](adr/README.md).
   evolve separately as long as the format version is respected.
   (ADR [0004](adr/0004-scene-interchange-json-npz.md))
 - **Blender-side code has no extra dependencies**, so it runs in any Blender with
-  `--factory-startup` and nothing to install (no add-on to register).
+  `--factory-startup` and nothing to install. The extension is a convenience on top: neither the bake
+  nor a scene made with it needs it.
 
 ## Modules
 
@@ -74,6 +78,7 @@ decisions behind the structure are in [adr/](adr/README.md).
 |---|---|
 | `levels.py` | The distance models, the level of moving sources, and the culling rule `skip_mask` (per group, skip the quietest entries while their summed energy stays within the budget). numpy only. |
 | `presets.py` | The reverb presets by name and description, the search among them, and the closest known name for one that does not exist. Stdlib only. |
+| `blender/labels.py` | Name, explanation and usual range of every key in the schema, the reverb presets in groups, and the engine's messages in these words, for the extension. Stdlib only. |
 
 ### `soundstage/engine/`
 
@@ -109,6 +114,12 @@ decisions behind the structure are in [adr/](adr/README.md).
 | `produce.py` | From a scene file to finished files: checks the arguments against the scene, renders, normalizes and limits, writes master, stems, report and plot, prints the summary. `make`: bake, then the same with loudness and limiter on. |
 | `console.py` | Tables, counts, progress line, `warning:` and `hint:` lines. |
 | `preview.py` | Muxes a mix with the shot's frame sequence or a video into an MP4 through ffmpeg, aligned by frame number (gap-free sequence of links to the images, whole-sample audio offset). No DSP. |
+
+### The Blender extension
+
+`extension/` is not part of the Python package; `tools/build_extension.py` packs it with the package and
+its dependencies as wheels. In Blender's own process it uses the modules of `soundstage` that need
+numpy at most. Its modules and its behaviour: [spec/extension.md](spec/extension.md).
 
 ## Data flow inside a render
 
@@ -168,6 +179,9 @@ the total ([E16](../research/experiments/E16-culling.md)).
   seam continuity, no clicks at cuts or when a source passes through the camera.
 - **End-to-end** (`-m blender`): build a small scene from a script, bake headless, render, check
   the onset of a one-shot against its frame and distance, and the pan direction over a flyby.
+- **Extension** (`tests/test_extension.py`, `-m blender`): install the built zip into a user folder of its
+  own; compare what the panel shows with what the bake reads, the button's mix with the command
+  line's, and a mixdown of the sequencer with the mix; draw every panel.
 - **Golden files** are avoided (float noise across library versions); tests assert measured
   quantities with tolerances.
 

@@ -49,6 +49,7 @@ def take_again(scene) -> None:
 def place(scene, path: str, first: int, last: int):
     """Put the mix of the frames ``first`` to ``last`` into the sequencer. Returns its strip."""
     editor = scene.sequence_editor or scene.sequence_editor_create()
+    show(scene)
     old = strip_of(scene)
     if old is not None and old.content_start == first and old.content_duration == last - first + 1 and old.sound:
         if not _same_file(old.sound.filepath, path):
@@ -68,6 +69,14 @@ def place(scene, path: str, first: int, last: int):
     strip.sound.filepath = access.relative(path)
     strip[MIX_PROP] = True
     return strip
+
+
+def show(scene) -> None:
+    """Have the sequencer of every workspace that shows no scene show this one: each has a scene of its own,
+    and none at first."""
+    for workspace in bpy.data.workspaces:
+        if workspace.sequencer_scene is None:
+            workspace.sequencer_scene = scene
 
 
 def _same_file(a: str, b: str) -> bool:

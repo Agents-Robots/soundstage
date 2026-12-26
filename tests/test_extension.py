@@ -241,10 +241,13 @@ bpy.ops.object.speaker_add(location=(0, 5, 0))
 radio = bpy.context.object
 ops.add_sound(**file({hum!r}), plays="loop")
 other = s.sequence_editor_create().strips.new_sound("Voice", {hum!r}, 1, 1)
+film = bpy.data.scenes.new("Film")
+bpy.data.workspaces["Rendering"].sequencer_scene = film
 assert ops.render() == {{"FINISHED"}}
+assert {{w.name for w in bpy.data.workspaces if w.sequencer_scene != s}} == {{"Rendering"}}  # chosen by the user
 strip = place.strip_of(s)
 assert (strip.name, strip.channel, strip.content_start, strip.content_duration) == ("SoundStage Mix", 2, 1, 60)
-assert strip.sound.filepath == "//shot.wav"
+assert strip.sound.filepath == "//shot_Scene.wav"  # the file has two scenes
 assert radio.data.muted and not access.read(access.active(radio), "muted")  # quiet in Blender, there in the mix
 s.sequence_editor.strips.remove(other)
 bpy.ops.sound.mixdown(filepath={str(tmp_path / "playback.wav")!r}, container="WAV", codec="PCM", format="F32")

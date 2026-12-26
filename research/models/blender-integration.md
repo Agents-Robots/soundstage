@@ -32,6 +32,7 @@ neither should have to learn the other's way.
 ```mermaid
 flowchart LR
     subgraph hand["by hand, in the UI"]
+        PA["panel of the extension"]
         SP["Speaker objects<br/>sound, volume, cone, NLA strips"]
         OV["sfx_loop, sfx_group … (optional)<br/>one custom property per setting"]
     end
@@ -39,6 +40,8 @@ flowchart LR
         TG["obj['sfx'] tags<br/>tag.add_sound(...)"]
         TI["tags inside instanced assets"]
     end
+    PA -- "writes" --> TG
+    PA -- "writes" --> SP
     SP --> M["one resolved source entry each<br/>(same schema, same defaults)"]
     OV --> M
     TG --> M
@@ -49,7 +52,8 @@ flowchart LR
 
 | Question | Choice | Alternatives and why not |
 |---|---|---|
-| Manual workflow | Read Speaker objects as sources ([ADR 0012](../../docs/adr/0012-speakers-and-instanced-tags-as-sources.md)) | A custom panel or add-on UI: another thing to install and maintain, while Speakers already have UI, viewport preview and tutorials. Typing tag dictionaries into custom properties: error-prone. |
+| Manual workflow | Read Speaker objects as sources ([ADR 0012](../../docs/adr/0012-speakers-and-instanced-tags-as-sources.md)) | Only a panel of our own: Speakers already have UI, viewport preview and tutorials, and a scene that has them should work as it is. Typing tag dictionaries into custom properties: error-prone. |
+| Panel | An extension that writes the same tags, speaker fields and scene settings, and runs `soundstage make` ([ADR 0016](../../docs/adr/0016-extension-runs-the-command-line.md)) | None, as in the first versions: it kept Blender free of another thing to install, but a loop needed a custom property typed by name, and most of what the engine can do was out of reach without a script. A data model of its own: scenes made by hand and by script would drift apart. |
 | Speaker timing | Each unmuted NLA sound strip is a trigger (`mode = once`) | Strip length as play length: Blender itself plays the whole file. Loops: Speakers cannot express them; the custom property `sfx_loop` does. |
 | Speaker parameters | Mapped one to one (volume → dB, distances, attenuation, cone, scene distance model) | Own defaults: a scene that already sounds right in Blender's preview should keep its levels and distances. |
 | What Speakers cannot say | One custom property per tag key, `sfx_<key>`, and `sfx_loop` | A dict of tag keys in one property (`sfx_speaker`, the first form, still read): by hand it is JSON typed into a text field, and Blender creates a new property as a number. Separate tag on another object: the speaker's position and the tag would drift apart. |
@@ -113,8 +117,37 @@ Found while building the bake; they matter for anything that walks a large scene
   `bpy_extras.anim_utils.action_get_channelbag_for_slot(...).fcurves`, as `examples/flyby.py` and
   `examples/showcase/build.py` do, and check the speed from `matrix_world` per frame.
 
+## Notes from the extension (5.1 to 5.3)
+
+Found while building the panel and the render from within Blender.
+
+- **Wheels are unpacked for all extensions together**, into `extensions/.local/lib/python3.13/site-packages`
+  of the user folder. Installing the same version again keeps the old wheel: for a test, remove the extension
+  first. `permissions` texts in the manifest hold at most 64 characters.
+- **numpy is Blender's own** and must not be among the wheels; the others must accept its version.
+- **Heavy libraries stay out of Blender's process.** The render runs Blender's Python as a program of its own
+  with the extension's `site-packages` on its path: an error or a full memory there does not take the
+  user's scene along, it can be cancelled, and the window stays responsive.
+- **A sound strip plays its file at the file's level** (volume 1): the mixdown of a scene with only the
+  mix in it equals the mix, sample for sample. Speakers in the scene are mixed in, so they are muted.
+- **A sound file that is being played is open.** On Windows it cannot be replaced then. The strip's sound is held
+  in memory (`use_memory_cache`), and `sound.reload()` takes the new content.
+- **Each workspace has its own `sequencer_scene`**, empty in a new file, and no strip is seen or heard in the
+  sequencer until it is set.
+- **Custom properties written from a timer do not redraw the panel**; `region.tag_redraw()` does.
+- **New custom properties on a library override are lost when the file is saved**, without a message.
+- **The texts of a dynamic enum must stay referenced in Python**, or the menu shows garbage: the list
+  that the `items` callback returns is kept in a module variable.
+- **A file dropped on the 3D view** goes to an operator through `bpy.types.FileHandler`; which object lies
+  under the pointer is found with a ray cast from the pointer's position.
+- **A window can be tested without a display**: `xvfb-run`, `--gpu-backend opengl` and a timer that calls the
+  operators; software OpenGL draws the interface (`tools/make_tutorial_images.py`).
+
 ## Verification
 
+- `tests/test_extension.py`: the zip installed into an empty user folder; a scene made with the panel's
+  operators gives the same mix as the command line; values written and read back for every key of the schema;
+  strip, speakers and result after a render, a second one and a removal.
 - `tests/test_blender_sources.py`: a Speaker (volume 0.5, reference distance 2 m, one strip at frame
   10) renders the same level (within 0.01 dB) as a tagged empty with the equivalent tag; a tagged
   object inside three collection instances and two geometry-nodes instances gives five sources at

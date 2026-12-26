@@ -1,8 +1,9 @@
-# Tutorial: your first shot with sound
+# Tutorial: sound for a shot, on the command line
 
 From an animation without sound to a file for the video editor. You need the animation (a .blend in
 which something moves) and a sound file for the thing that moves. No scripts: everything in Blender
-is done with its own Speaker objects.
+is done with its own Speaker objects. With Blender 5.1 or newer there is also a
+[panel in Blender](tutorial-extension.md), which needs no terminal.
 
 The idea in one sentence: you put sounds where they belong in the scene, and SoundStage works out
 what a microphone at the camera would record. Volume curves, pan curves and pitch bends are not

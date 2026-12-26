@@ -109,6 +109,17 @@ Decisions taken with the user (2026-10-25):
 | FR-70 | FLAC, MP3 and OGG as well as WAV; every format keeps the exact length and the start of the shot. | 4 |
 | FR-71 | A run says what it ignored, what is missing and why a source is not heard, in words of the scene (object, setting, what to change). Faults (warnings) and advice (hints) are kept apart, in the output and in the report. | 4 |
 
+### Blender extension
+
+| ID | Requirement | Phase |
+|---|---|---|
+| FR-80 | A panel in Blender puts sounds on objects, sets the environment and renders the mix, without a terminal, a script or a custom property typed by hand. | 5 |
+| FR-81 | The panel reads and writes the data of FR-1 to FR-10; the same file gives the same mix on the command line. | 5 |
+| FR-82 | Every setting of the engine can be reached in the panel, under a plain name with an explanation; the few that a first shot needs come first. | 5 |
+| FR-83 | A render from the panel runs beside Blender, shows its progress, can be cancelled, and leaves the open file and an earlier mix as they are if it fails. | 5 |
+| FR-84 | The finished mix plays with the animation in Blender, in place and at its own level, and goes into rendered videos. A further render replaces it and keeps what the user changed on the strip. | 5 |
+| FR-85 | The extension contains what it needs: no installation besides its own, no network. | 5 |
+
 | ID | Requirement | Phase |
 |---|---|---|
 | NFR-1 | **Reproducible from scripts**: the .blend is a build artifact; generator scripts plus samples rebuild the tags, and bake plus render rebuild the audio. | 1 |
@@ -121,12 +132,13 @@ Decisions taken with the user (2026-10-25):
 | NFR-8 | **Documented defaults**: every constant has a documented default in the specs, and the code takes defaults from one place. | 1 |
 | NFR-9 | **Precision**: positions in float64; arrival time error below one sample; output level error of known-answer tests below 0.1 dB. | 1 |
 | NFR-10 | **Formats**: input samples at any sample rate and bit depth, mono or stereo; the engine reads WAV, FLAC, OGG, MP3 and AIFF itself (others: FR-32). | 1 |
-| NFR-11 | **Versions**: Blender from the oldest supported LTS release on (4.5), Python from 3.11 on. | 4 |
+| NFR-11 | **Versions**: Blender from the oldest supported LTS release on (4.5), Python from 3.11 on. The extension: Blender from 5.1 on ([ADR 0016](adr/0016-extension-runs-the-command-line.md)). | 4 |
 | NFR-12 | **Systems**: Linux, macOS and Windows, with any characters in file names and names of objects. | 4 |
 
 ## Out of scope
 
-- Real-time playback or live preview inside Blender.
+- Live preview inside Blender, that is, sound computed while the timeline plays. (The finished mix
+  plays there: FR-84.)
 - Geometric room acoustics (image sources, ray-traced reflections, diffraction around edges). The
   reverb send and occlusion are perceptual approximations.
 - Music composition or sound design (samples come from libraries or are made elsewhere).
