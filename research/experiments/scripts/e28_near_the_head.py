@@ -14,6 +14,7 @@ import numpy as np
 from scipy.signal import butter, sosfilt
 from scipy.special import eval_legendre, spherical_jn, spherical_yn
 
+from soundstage.blender import schema
 from soundstage.engine import panning
 
 from common import RATE, render, sample, save, scene, sine, table
@@ -26,6 +27,8 @@ FAR = 100.0
 """A distant source (m): the head adds 0.02 dB there."""
 DISTANCES = (0.12, 0.15, 0.2, 0.25, 0.35, 0.5, 1.0, 2.0, 5.0, 10.0)
 OCTAVES = (125, 500, 1000, 2000, 4000)
+HALF = schema.SCENE_SETTINGS["near_ild"].default
+"""How much of the sphere's difference the engine takes unless told otherwise."""
 SOUND, PAPER, WARM, MUTED, GRID = "#2a78d6", "#1baf7a", "#eb6834", "#6b6a65", "#e4e3de"
 
 
@@ -62,10 +65,10 @@ def by_distance() -> None:
     print("\nLevel difference between the ears of a sphere, source straight to the side: distant source (dB)\n")
     print(table([f"{f} Hz" for f in OCTAVES], [[f"{ears_db(f, FAR, 1.0):.1f}" for f in OCTAVES]]))
     print("\nWhat the distance adds to it (dB)\n")
-    now = ear_model()
-    print(table(["distance (m)", *(f"{f} Hz" for f in OCTAVES), "0 Hz (engine)", "pan with it"],
+    now, whole = ear_model(), ear_model(near_ild=1.0)
+    print(table(["distance (m)", *(f"{f} Hz" for f in OCTAVES), "0 Hz (engine)", "pan with half of it", "with all of it"],
                 [[r, *(f"{added_db(f, r):.1f}" for f in OCTAVES), f"{panning.near_ild_db(np.array(r), A):.1f}",
-                  f"{pan_db(now, 1.0, r):.1f}"] for r in DISTANCES]))
+                  f"{pan_db(now, 1.0, r):.1f}", f"{pan_db(whole, 1.0, r):.1f}"] for r in DISTANCES]))
 
 
 def power_db(f: float, r: float) -> float:
@@ -82,7 +85,7 @@ def louder() -> None:
 
 
 def ear_model(**settings) -> panning.HybridPanner:
-    return panning.HybridPanner({"pan_law": "sine", "ild_limit_db": 12.0, "screen_edge_deg": 16.5, "near_ild": 1.0,
+    return panning.HybridPanner({"pan_law": "sine", "ild_limit_db": 12.0, "screen_edge_deg": 16.5, "near_ild": HALF,
                                  "head_radius": A, **settings})
 
 
@@ -115,11 +118,11 @@ def difference(r: float, **settings) -> list[float]:
 
 
 def rendered() -> dict:
-    print("\nRendered, noise straight to the side: before / now / sphere, right ear over left (dB)\n")
+    print("\nRendered, noise straight to the side: before / half / all / sphere, right ear over left (dB)\n")
     rows, out = [], {}
     for r in DISTANCES:
-        out[r] = [difference(r, near_ild=0.0), difference(r), [ears_db(f, r, 1.0) for f in OCTAVES]]
-        rows.append([r, *(f"{b:.1f} / {n:.1f} / {s:.1f}" for b, n, s in zip(*out[r]))])
+        out[r] = [*(difference(r, near_ild=share) for share in (0.0, HALF, 1.0)), [ears_db(f, r, 1.0) for f in OCTAVES]]
+        rows.append([r, *(" / ".join(f"{v:.1f}" for v in octave) for octave in zip(*out[r]))])
     print(table(["distance (m)", *(f"{f} Hz" for f in OCTAVES)], rows))
     return out
 
@@ -165,7 +168,7 @@ def through(speed: float, near_ild: float) -> tuple[float, float]:
 def passing() -> None:
     print("\nA tone carried through the head: steepest change of level (dB per ms) / power beside the tone (dB)\n")
     rows = []
-    for (name, form), near in zip(FORMS.items(), (0.0, 1.0, 1.0)):
+    for (name, form), near in zip(FORMS.items(), (0.0, HALF, HALF)):
         with direction(form):
             rows.append([name, *("{:.2f} / {:.1f}".format(*through(v, near)) for v in (2, 10, 30))])
     print(table(["", "2 m/s", "10 m/s", "30 m/s"], rows))
@@ -189,8 +192,9 @@ def figure(measured: dict) -> None:
     fig, axes = plt.subplots(1, 3, figsize=(12.4, 3.9), layout="constrained")
     r = np.array(DISTANCES)
     for ax, j in zip(axes, (0, 2, 4)):
-        for k, color, name in ((2, "#0b0b0b", "sphere"), (0, WARM, "before"), (1, SOUND, "now")):
-            ax.plot(r, [measured[d][k][j] for d in DISTANCES], color=color, lw=0.9 if k == 2 else 2, label=name)
+        for k, color, name, style in ((3, "#0b0b0b", "sphere", "-"), (0, WARM, "before", "-"), (1, SOUND, "half (default)", "-"),
+                                      (2, SOUND, "all", ":")):
+            ax.plot(r, [measured[d][k][j] for d in DISTANCES], style, color=color, lw=0.9 if k == 3 else 2, label=name)
         ax.set(xscale="log", ylim=(0, 36), xlabel="distance of a source at the side (m)", title=f"{OCTAVES[j]} Hz octave")
         ax.set_xticks([0.12, 0.25, 0.5, 1, 2, 5, 10], ["0.12", "0.25", "0.5", "1", "2", "5", "10"])
         ax.minorticks_off()

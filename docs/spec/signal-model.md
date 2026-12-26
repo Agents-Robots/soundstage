@@ -362,8 +362,8 @@ e    = near_ild · ( sqrt(L² + D²) − L ) · sign λ · max(0, |λ| − λ_S)
 ```
 
 the right gain is raised and the left one lowered by `e / 2` dB each, and both are scaled back to `g_L² + g_R² = 1`. At
-±90° the pan's difference is 12.0 dB for a distant source, 12.2 dB at 1 m, 12.8 dB at 0.5 m, 15.3 dB at 0.25 m and 25.8 dB
-at 0.12 m; sources in the frame keep their pan. Beyond `50 a` (4.4 m) it is left out. The level of a close
+±90° the pan's difference is 12.0 dB for a distant source, 12.1 dB at 1 m, 12.4 dB at 0.5 m, 13.6 dB at 0.25 m and 18.9 dB
+at 0.12 m with the default of 0.5, which was chosen by ear, and 25.8 dB there with 1; sources in the frame keep their pan. Beyond `50 a` (4.4 m) it is left out. The level of a close
 source follows the distance law alone.
 
 Head shadow (Brown & Duda 1998 spherical-head model), per ear, with `θ_e` the angle between that
@@ -804,7 +804,7 @@ by ear.
 | Head radius `a` | 0.0875 m | scene `head_radius` |
 | ITD scale (hybrid) | 0.5 (tuned) | scene `itd_scale` |
 | Level-difference limit (hybrid) | 12 dB at ±90° (tuned) | scene `ild_limit_db` |
-| Growth of the level difference close to the head (hybrid) | 1 (rigid sphere), no more than at 1.25 head radii | scene `near_ild`; engine constant `panning.NEAREST` |
+| Growth of the level difference close to the head (hybrid) | 0.5 (half of a rigid sphere's), no more than at 1.25 head radii | scene `near_ild`; engine constant `panning.NEAREST` |
 | Head shadow (hybrid) | 0.5 (tuned) | scene `head_shadow` |
 | Air absorption scale | 1 (ISO 9613-1) | scene/source `air_absorption` |
 | Air absorption filter | 2 sections with zeros; fit to ISO below 60 dB, at least 60 dB beyond | engine constants `filters.AIR_*` |

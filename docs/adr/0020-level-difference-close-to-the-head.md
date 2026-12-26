@@ -18,13 +18,14 @@ passing through the camera does not click, which moved a sound half a metre besi
 This refines ADR 0007.
 
 1. **The level difference is `sqrt(L² + D²)`**: `L` the limit chosen by ear (`ild_limit_db`), `D` what nearness adds to a rigid
-   sphere at 0 Hz, in closed form. Beyond arm's reach the limit decides, at the ear the sphere.
+   sphere at 0 Hz, in closed form. Beyond arm's reach the limit decides, at the ear the sphere. `near_ild` says how much of the growth over `L` is taken.
 2. **One gain for all frequencies**, spread over the lateral sine from the screen edge to the side, with the power of the two channels
    unchanged.
 3. **Directions are exact from two head radii on** (17.5 cm) and fade out within them, for pan, delay between the ears, head shadow and
    rear cue alike.
-4. **It is the default** (`near_ild = 1`) and also holds for scene files baked earlier: nothing in them has to be measured
-   for it.
+4. **Half of the growth is the default** (`near_ild = 0.5`): 19 dB at 12 cm. All of it (26 dB) was too much by ear, on headphones. The
+   head shadow comes on top of the pan, and with all of it the treble exceeds the sphere's by 3 to 5 dB.
+5. It also holds for scene files baked earlier: nothing in them has to be measured for it.
 
 ## Alternatives considered
 
@@ -43,6 +44,6 @@ This refines ADR 0007.
 - Sounds within about 1 m beside the camera are wider than before, hardly any farther away. `near_ild = 0` brings the old
   difference back.
 - Sources close to the camera sit where they are seen instead of nearer to the middle, also in the frame. One that passes
-  through the camera at 30 m/s changes sides within 6 ms, and spills 13 dB more beside a tone than with the old softening.
+  through the camera at 30 m/s changes sides within 6 ms, and spills 12 dB more beside a tone than with the old softening.
 - On loudspeakers a source at the ear is heard at the loudspeaker at most: stereo has no way to put it closer.
 - With `ild_limit_db = null` nothing changes close to the head, since the pan law is one-sided at any distance.

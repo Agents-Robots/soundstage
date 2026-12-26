@@ -59,15 +59,16 @@ nearness adds; from the sphere's exact solution it is 0 to 2.7 dB less in the oc
 The limit above is a value for the ear's comfort and larger than a sphere's difference for distant sources. `hybrid` therefore joins
 the two as the root of the sum of squares, `sqrt(L² + D²)` with `L = ild_limit_db`: 12 dB for everything beyond arm's reach,
 the sphere's for what is at the ear. The growth is spread over the lateral sine from the screen edge to the side, so that sources in
-the frame stay on the picture, and leaves the power of the two channels as it was. `near_ild` scales it.
+the frame stay on the picture, and leaves the power of the two channels as it was. `near_ild` says how much of it is taken: half.
+All of it was too much by ear, on headphones, and with the head shadow on top it exceeds the sphere's treble by 3 to 5 dB at 0.12 m.
 
-| Distance at the side | Sphere, 0 Hz | Sphere, 4 kHz | `hybrid`'s pan |
-|---|---|---|---|
-| 0.12 m | 22.8 dB | 25.9 dB | 25.8 dB |
-| 0.25 m | 9.4 dB | 13.2 dB | 15.3 dB |
-| 0.5 m | 4.6 dB | 8.8 dB | 12.8 dB |
-| 1 m | 2.3 dB | 6.7 dB | 12.2 dB |
-| 10 m | 0.2 dB | 4.9 dB | 12.0 dB |
+| Distance at the side | Sphere, 0 Hz | Sphere, 4 kHz | `hybrid`'s pan | with `near_ild = 1` |
+|---|---|---|---|---|
+| 0.12 m | 22.8 dB | 25.9 dB | 18.9 dB | 25.8 dB |
+| 0.25 m | 9.4 dB | 13.2 dB | 13.6 dB | 15.3 dB |
+| 0.5 m | 4.6 dB | 8.8 dB | 12.4 dB | 12.8 dB |
+| 1 m | 2.3 dB | 6.7 dB | 12.1 dB | 12.2 dB |
+| 10 m | 0.2 dB | 4.9 dB | 12.0 dB | 12.0 dB |
 
 ![level difference by distance](../figures/e28_near_the_head.png)
 
