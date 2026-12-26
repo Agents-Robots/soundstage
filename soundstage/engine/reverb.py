@@ -30,6 +30,7 @@ import numpy as np
 from scipy.fft import next_fast_len
 from scipy.signal import oaconvolve, sosfilt
 
+from soundstage.engine.signals import resample
 from soundstage.presets import is_file, preset
 
 MAX_SECONDS = 15.0
@@ -209,7 +210,6 @@ def environment(spec: str, rate: int, room_rolloff: float | None = None) -> Envi
     """A preset name (``hangar``, ``city``, ``spacestation_hall`` ...) or an impulse-response file."""
     if is_file(spec):
         import soundfile as sf
-        import soxr
 
         path = Path(spec).expanduser()
         try:
@@ -218,7 +218,7 @@ def environment(spec: str, rate: int, room_rolloff: float | None = None) -> Envi
             raise ValueError(f"reverb: impulse response {path} not readable: {e.error_string}") from None
         data = data[:, :2] if data.shape[1] >= 2 else np.repeat(data, 2, axis=1)
         if file_rate != rate:
-            data = soxr.resample(data, file_rate, rate, quality="VHQ")
+            data = resample(data, file_rate, rate)
         try:
             decay = rt60(data, rate, band=(500.0, 2000.0))
         except (ValueError, TypeError, np.linalg.LinAlgError):  # too short or no decay to measure

@@ -19,6 +19,7 @@ from __future__ import annotations
 import copy
 import hashlib
 import os
+import threading
 from functools import lru_cache
 
 import numpy as np
@@ -33,6 +34,15 @@ STATS_BLOCK_S = 0.010
 """Block length of the peak mean square in ``sample_stats``."""
 BANDS_PER_OCTAVE = 3
 """Resolution of ``sample_bands``, the spectrum the culling estimate weights filter responses with."""
+_soxr_lock = threading.Lock()
+
+
+def resample(x: np.ndarray, src_rate: float, target: float) -> np.ndarray:
+    """``x`` at another rate. One thread at a time: libsoxr keeps the tables of its general FFT (the one
+    in use on ARM processors) for the whole process, and its wheels are built without the locks for
+    them, so that a second thread can read tables that the first is still making."""
+    with _soxr_lock:
+        return soxr.resample(x, src_rate, target, quality="VHQ")
 
 
 @lru_cache(maxsize=64)
@@ -57,7 +67,7 @@ def _resample_cycle(x: np.ndarray, src_rate: float, target: float) -> np.ndarray
     m = max(1, round(n * target / src_rate))
     step = n // np.gcd(n, m)  # so that the wrapped part is a whole number of output samples
     pad = int(step * -(-RESAMPLE_WRAP // step))
-    y = soxr.resample(np.take(x, np.arange(-pad, n + pad), axis=0, mode="wrap"), n, m, quality="VHQ")
+    y = resample(np.take(x, np.arange(-pad, n + pad), axis=0, mode="wrap"), n, m)
     start = pad * m // n
     return y[start: start + m]
 
@@ -79,8 +89,7 @@ def load_sample(path: str, rate: int, *, pitch: float = 1.0, stereo: bool = Fals
         data = data.mean(axis=1)
     target = rate / pitch
     if abs(target - src_rate) > 1e-9:
-        data = _resample_cycle(data, src_rate, target) if cyclic and len(data) else \
-            soxr.resample(data, src_rate, target, quality="VHQ")
+        data = _resample_cycle(data, src_rate, target) if cyclic and len(data) else resample(data, src_rate, target)
     return np.ascontiguousarray(data, dtype=np.float64)
 
 

@@ -301,12 +301,15 @@ def test_a_render_that_is_stopped_leaves_nothing(run, hum):
     run(f"""
 import time
 from pathlib import Path
+s.frame_end = 2400  # long enough to be caught at each step
 save()
 empty("Thing")
 ops.add_sound(**file({hum!r}), plays="loop")
-for wait in (0.0, 0.5, 2.5):
+for reached in (lambda r: True, lambda r: r.share > 0, lambda r: r.step == 1):
     render = job.start(s, Path(BLEND).with_suffix(".wav"), [], True, print)
-    time.sleep(wait)
+    while not reached(render):
+        assert not render.listen(), render.log
+        time.sleep(0.01)
     assert render.running and render.folder.exists()
     job.stop()
     assert render.cancelled and not render.running and render.process.poll() is not None

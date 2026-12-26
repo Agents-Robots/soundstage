@@ -158,9 +158,10 @@ sample a later read in its segment may still need.
 Per source and output sample: the emission chain at the 2× rate (63-tap pre-emphasis, two
 state-variable sections for air absorption, the rear shelf), one 6-point read per ear, one
 first-order section per ear, gains. Geometry at 1 kHz is negligible. Sources render in parallel
-(numba kernels release the GIL). Measured with `tools/benchmark.py`: 50 sources × 5 minutes in 42 s
-on a 16-core desktop CPU, 63 s with occlusion on every source, a reverb and stems; a single thread
-1.6× real time for 50 sources ([E10](../research/experiments/E10-performance.md)).
+(numba kernels release the GIL); only the resampling of samples takes turns, because the libsoxr in
+its wheels is not safe with threads on ARM processors. Measured with `tools/benchmark.py`:
+50 sources × 5 minutes in 42 s on a 16-core desktop CPU, 63 s with occlusion on every source, a
+reverb and stems; a single thread 1.6× real time for 50 sources ([E10](../research/experiments/E10-performance.md)).
 
 Bake cost: a sample costs one depsgraph evaluation for the frame plus, every `occlusion_rate`-th
 of a second, 25 ray casts per occluding source against the box BVH and a rebuild of the moving

@@ -39,12 +39,12 @@ def main() -> None:
     if not zips:
         sys.exit("run tools/build_extension.py --platform linux-x64 first")
     with tempfile.TemporaryDirectory(prefix="tutorial-") as tmp:
-        work, shots = Path(tmp) / "harbour", Path(tmp) / "shots"
-        work.mkdir()
-        shots.mkdir()
+        work, shots, user = Path(tmp) / "harbour", Path(tmp) / "shots", Path(tmp) / "user"
+        for folder in (work, shots, user):  # without a user folder Blender takes the user's own one
+            folder.mkdir()
         for name, sample in SOUNDS.items():
             shutil.copy(REPO / "samples" / sample, work / name)
-        env = {**os.environ, "BLENDER_USER_RESOURCES": str(Path(tmp) / "user")}
+        env = {**os.environ, "BLENDER_USER_RESOURCES": str(user)}
         subprocess.run(["blender", "--command", "extension", "install-file", "-r", "user_default", "-e", str(zips[-1])],
                        check=True, env=env, stdout=subprocess.DEVNULL)
         w, h = SIZE

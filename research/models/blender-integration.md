@@ -124,6 +124,8 @@ Found while building the panel and the render from within Blender.
 - **Wheels are unpacked for all extensions together**, into `extensions/.local/lib/python3.13/site-packages`
   of the user folder. Installing the same version again keeps the old wheel: for a test, remove the extension
   first. `permissions` texts in the manifest hold at most 64 characters.
+- **`BLENDER_USER_RESOURCES` must name a folder that exists.** Otherwise Blender silently takes the user's own
+  folder, with their add-ons and preferences.
 - **numpy is Blender's own** and must not be among the wheels; the others must accept its version.
 - **Heavy libraries stay out of Blender's process.** The render runs Blender's Python as a program of its own
   with the extension's `site-packages` on its path: an error or a full memory there does not take the

@@ -57,7 +57,9 @@ def main() -> None:
     if not zips:
         sys.exit("run tools/build_extension.py for this system first")
     with tempfile.TemporaryDirectory(prefix="soundstage window ü ") as tmp:
-        env = {**os.environ, "BLENDER_USER_RESOURCES": str(Path(tmp) / "user"), "PYTHONUTF8": "1"}
+        user = Path(tmp) / "user"
+        user.mkdir()  # without the folder Blender takes the user's own one
+        env = {**os.environ, "BLENDER_USER_RESOURCES": str(user), "PYTHONUTF8": "1"}
         subprocess.run(["blender", "--command", "extension", "install-file", "-r", "user_default", "-e", str(zips[-1])],
                        check=True, env=env, stdout=subprocess.DEVNULL)
         opengl = ["--gpu-backend", "opengl"] if sys.platform == "linux" else []

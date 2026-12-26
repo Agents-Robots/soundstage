@@ -1,9 +1,13 @@
 """Samples and dry timelines."""
 
+import time
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
+import soxr
 
 from soundstage.blender import schema
-from soundstage.engine import signals
+from soundstage.engine import reverb, signals
 
 from conftest import RATE
 
@@ -15,6 +19,25 @@ def params(**kw):
 def test_resampling_keeps_duration(wav):
     path = wav("s44.wav", np.sin(np.arange(44100) / 10), rate=44100)
     assert abs(len(signals.load_sample(path, RATE)) - RATE) <= 2
+
+
+def test_one_thread_at_a_time_is_in_the_resampler(wav, monkeypatch):
+    path = wav("s44.wav", np.sin(np.arange(4410) / 10), rate=44100)
+    resample, inside, most = soxr.resample, [], []
+
+    def watched(*args, **kwargs):
+        inside.append(1)
+        most.append(len(inside))
+        time.sleep(0.005)
+        inside.pop()
+        return resample(*args, **kwargs)
+
+    monkeypatch.setattr(soxr, "resample", watched)
+    with ThreadPoolExecutor(8) as pool:
+        calls = [pool.submit(signals.load_sample, path, RATE, pitch=1 + k / 10, cyclic=k % 2 == 0) for k in range(12)]
+        calls += [pool.submit(reverb.environment, path, RATE) for _ in range(4)]
+        assert all(len(c.result().ir if k >= 12 else c.result()) for k, c in enumerate(calls))
+    assert len(most) == 16 and max(most) == 1
 
 
 def test_pitch_shortens(wav):

@@ -379,8 +379,8 @@ class SOUNDSTAGE_PT_render(Sidebar, bpy.types.Panel):
             row.progress(factor=job.current.share, text=f"{step}, {100 * job.current.share:.0f} %")
             row.operator("soundstage.cancel", text="", icon="X")
             if job.current.first_time:
-                wrapped(context, layout, "The first render prepares the engine for this computer, which takes about a minute. "
-                        "Later ones start at once.", "INFO")
+                wrapped(context, layout, "The first render also prepares the engine for this computer. "
+                        "Later ones are quicker.", "INFO")
             elif job.current.detail:
                 layout.label(text=job.current.detail)
         else:
