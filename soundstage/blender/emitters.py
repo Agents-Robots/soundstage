@@ -150,6 +150,18 @@ def strip_frames(obj) -> tuple[list[float], bool]:
     return sorted(float(s.frame_start) for s in strips), any(s.repeat != 1.0 or abs(s.scale - 1.0) > 1e-3 for s in strips)
 
 
+def speaker_plays(obj, scene, overrides: dict) -> dict:
+    """The tag keys that say when a speaker plays, from its strips: once at each of them or, with ``mode``
+    "loop" in ``overrides`` (its custom properties), all the time or from the first strip on."""
+    frames, _ = strip_frames(obj)
+    if overrides.get("mode") != "loop":
+        return {"mode": "once", "frame": frames or None}
+    # Blender puts the strip of a new speaker at the current frame: at the start, it means "always"
+    if not frames or frames[0] <= scene.frame_start:
+        return {"mode": "loop", "frame": None}
+    return {"mode": "loop", "frame": frames[0], "loop_phase": 0.0}
+
+
 def speaker_data(obj, scene) -> dict:
     """The tag keys that Blender's own fields of a Speaker object stand for, without its sound and times."""
     spk = obj.data
@@ -193,16 +205,11 @@ def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], 
         path.write_bytes(sound.packed_file.data)
     else:
         path = Path(bpy.path.abspath(sound.filepath))
-    entry = {"sample": str(path), "mode": "once", "frame": frames or None, **speaker_data(obj, scene)}
+    entry = {"sample": str(path), **speaker_plays(obj, scene, overrides), **speaker_data(obj, scene)}
     if "max_distance" not in entry and scene.audio_distance_model.startswith("LINEAR"):
         warnings.append(f"speaker {obj.name}: linear distance model without a maximum distance; inverse used")
-    if looped:  # Blender puts the strip of a new speaker at the current frame: at the start, it means "always"
-        later = frames and frames[0] > scene.frame_start
-        entry["frame"] = frames[0] if later else None
-        if later:
-            entry["loop_phase"] = 0.0
-        if isinstance(overrides.get("frame"), list) and overrides["frame"]:  # one-shot frames: it starts at the first
-            overrides["frame"] = overrides["frame"][0]
+    if looped and isinstance(overrides.get("frame"), list) and overrides["frame"]:
+        overrides["frame"] = overrides["frame"][0]  # one-shot frames: it starts at the first
     if spk.volume_min > 0 or spk.volume_max < 1:
         warnings.append(f"speaker {obj.name}: volume_min/volume_max are not used")
     if stretched:

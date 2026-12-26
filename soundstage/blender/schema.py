@@ -236,13 +236,17 @@ def resolve_settings(settings: dict) -> dict:
     return {key: settings.get(key, field.default) for key, field in SCENE_SETTINGS.items()}
 
 
+def implemented(key: str, field: Field) -> bool:
+    """Whether the engine does something with a key."""
+    return field.phase <= IMPLEMENTED_PHASE or key in IMPLEMENTED_LATER
+
+
 def unimplemented(entry: dict, fields: dict[str, Field]) -> list[str]:
     """Keys set to a non-default value that the engine does not implement yet."""
     return [
         key
         for key, field in fields.items()
-        if field.phase > IMPLEMENTED_PHASE and key not in IMPLEMENTED_LATER
-        and key in entry and entry[key] != field.default
+        if not implemented(key, field) and key in entry and entry[key] != field.default
         and not (isinstance(field.default, tuple) and list(field.default) == entry[key])
     ]
 
