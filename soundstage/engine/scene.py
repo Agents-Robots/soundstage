@@ -256,5 +256,5 @@ def write_scene(directory: str | Path, manifest: dict, arrays: dict[str, np.ndar
     directory.mkdir(parents=True, exist_ok=True)
     np.savez_compressed(directory / manifest.get("arrays", "scene.npz"), **arrays)
     out = directory / "scene.json"
-    out.write_text(json.dumps(manifest, indent=2) + "\n")
+    out.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
     return out

@@ -153,6 +153,27 @@ def checkout(package: Path = BLENDER_DIR.parent) -> dict | None:
     return project if project.get("name") == "soundstage" else None
 
 
+def cache_folder() -> Path:
+    """The user's folder for files that can be made again."""
+    if sys.platform == "win32":
+        root = os.environ.get("LOCALAPPDATA") or Path.home() / "AppData" / "Local"
+    else:
+        default = Path.home() / ("Library/Caches" if sys.platform == "darwin" else ".cache")
+        root = os.environ.get("XDG_CACHE_HOME") or default
+    return Path(root) / "soundstage"
+
+
+def link_folder(link: Path, target: Path) -> None:
+    """Make ``link`` lead to the folder ``target``. On Windows a junction: symbolic links need special
+    rights there."""
+    if sys.platform == "win32":
+        import _winapi
+
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
 def blender_path(package: Path = BLENDER_DIR.parent, cache: Path | None = None) -> Path:
     """The folder to put on Blender's ``sys.path`` so that ``import soundstage`` finds ``package`` and
     nothing else. In a checkout that is the checkout. An installed package sits in site-packages
@@ -161,13 +182,11 @@ def blender_path(package: Path = BLENDER_DIR.parent, cache: Path | None = None) 
     package = package.resolve()
     if checkout(package):
         return package.parent
-    if cache is None:
-        cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache") / "soundstage" / "blender-path"
-    folder = cache / hashlib.sha1(str(package).encode()).hexdigest()[:12]
+    folder = (cache or cache_folder() / "blender-path") / hashlib.sha1(str(package).encode()).hexdigest()[:12]
     link = folder / "soundstage"
-    if not (link.is_symlink() and link.resolve() == package):
+    if link.resolve() != package:
         folder.mkdir(parents=True, exist_ok=True)
-        if link.is_symlink():
+        if os.path.lexists(link):  # it leads elsewhere, or nowhere
             link.unlink()
-        link.symlink_to(package, target_is_directory=True)
+        link_folder(link, package)
     return folder

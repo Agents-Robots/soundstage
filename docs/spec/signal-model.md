@@ -645,7 +645,7 @@ by ear.
 | Cut crossfade | 10 ms | engine constant |
 | Loop seam crossfade | 50 ms, correlation-adaptive | source `loop_crossfade` |
 | Far field | `detail_voices` 64 per group; hysteresis 1.5; tier crossfade 100 ms; geometry every 4 control points; 20 distance bands (√2 apart) | scene `detail_voices`; engine constants in `farfield.py` |
-| Culling | budget −40 dB per group; 0.4 s decision blocks, 4 s chunks; upper bounds 20 dB below; fades 10 ms, warm-up 50 ms | scene `cull_db`; engine constants `cull.BLOCK_S`, `render.CHUNK_BLOCKS`, `levels.BOUND_MARGIN_DB`, `render.CULL_FADE_S`, `source.WARMUP_S` |
+| Culling | budget −40 dB per group; 0.4 s decision blocks, 4 s chunks; upper bounds 20 dB below; fades 10 ms, warm-up 50 ms | scene `cull_db`; engine constants `cull.BLOCK_S`, `output.CHUNK_BLOCKS`, `levels.BOUND_MARGIN_DB`, `schedule.CULL_FADE_S`, `source.WARMUP_S` |
 
 ## References
 

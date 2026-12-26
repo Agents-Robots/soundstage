@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 from scipy.signal import correlate, resample_poly
 
-from soundstage.engine import propagation, render
+from soundstage.engine import output, propagation, render
 
 from conftest import RATE, frequency, listener_at, peak_index, rms_db
 
@@ -161,7 +161,7 @@ def test_threads_do_not_change_the_output_and_chunks_only_round(make_scene, sine
     scene = _flyby(make_scene, sine, settings={"panner": "hybrid", "air_absorption": 1.0})
     reference = render.render(scene, workers=1).audio
     assert np.array_equal(render.render(scene, workers=8).audio, reference)  # bit-identical (NFR-2)
-    monkeypatch.setattr(render, "CHUNK_BLOCKS", 377)  # other window alignment: float rounding only
+    monkeypatch.setattr(output, "CHUNK_BLOCKS", 377)  # other window alignment: float rounding only
     assert np.abs(render.render(scene, workers=4).audio - reference).max() < 1e-12
 
 

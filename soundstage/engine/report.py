@@ -100,5 +100,5 @@ def build_report(scene: Scene, result: RenderResult, output: Path, settings_over
 
 def write_report(path: str | Path, report: dict) -> Path:
     path = Path(path)
-    path.write_text(json.dumps(report, indent=2) + "\n")
+    path.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     return path

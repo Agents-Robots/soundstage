@@ -19,6 +19,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 from dataclasses import dataclass
 from fractions import Fraction
@@ -102,8 +103,20 @@ def find_sequence(spec: str | Path) -> list[tuple[int, Path]]:
     return items
 
 
+def link_file(target: Path, link: Path) -> None:
+    """Let ``link`` stand for a file. Windows needs special rights for symbolic links: there it is a hard
+    link, or a copy where that cannot be (another drive, a file system without links)."""
+    if sys.platform != "win32":
+        link.symlink_to(target)
+        return
+    try:
+        os.link(target, link)
+    except OSError:
+        shutil.copyfile(target, link)
+
+
 def link_sequence(items: list[tuple[int, Path]], directory: Path) -> int:
-    """Symlink images as 000000.ext, 000001.ext, ... with no gaps; return the number of held frames."""
+    """Link images as 000000.ext, 000001.ext, ... with no gaps; return the number of held frames."""
     ext = items[0][1].suffix.lower()
     by_frame = dict(items)
     held, current = 0, items[0][1]
@@ -112,7 +125,7 @@ def link_sequence(items: list[tuple[int, Path]], directory: Path) -> int:
             current = by_frame[frame]
         else:
             held += 1
-        os.symlink(current.resolve(), directory / f"{k:06d}{ext}")
+        link_file(current.resolve(), directory / f"{k:06d}{ext}")
     return held
 
 
@@ -177,7 +190,7 @@ def preview(wav: str | Path, output: str | Path, *, frames: str | Path | None = 
                "-map", "0:v:0", "-map", "1:a:0", *encode, "-frames:v", str(n_frames),
                "-af", audio_filter(offset, length), "-c:a", "aac", "-b:a", "192k", "-ar", str(sample_rate),
                "-movflags", "+faststart", str(output)]
-        proc = subprocess.run(cmd, capture_output=True, text=True)
+        proc = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:
             raise PreviewError(f"ffmpeg failed ({proc.returncode}): {proc.stderr.strip()[-2000:]}")
     return PreviewResult(output, rate_fps, (first, last), held, offset)
@@ -185,13 +198,13 @@ def preview(wav: str | Path, output: str | Path, *, frames: str | Path | None = 
 
 def probe_video(ffmpeg: str, path: Path) -> tuple[int, Fraction]:
     """Frame count and frame rate of a video (ffprobe next to ffmpeg, or on PATH)."""
-    ffprobe = Path(ffmpeg).with_name("ffprobe")
+    ffprobe = Path(ffmpeg).with_name("ffprobe" + Path(ffmpeg).suffix)  # .exe on Windows
     ffprobe = str(ffprobe) if ffprobe.is_file() else shutil.which("ffprobe")
     if not ffprobe:
         raise PreviewError("ffprobe not found next to ffmpeg or on PATH")
     proc = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-count_packets", "-show_entries",
                            "stream=nb_read_packets,r_frame_rate", "-of", "json", str(path)],
-                          capture_output=True, text=True)
+                          capture_output=True, encoding="utf-8", errors="replace")
     streams = json.loads(proc.stdout or "{}").get("streams") if proc.returncode == 0 else None
     if not streams:
         raise PreviewError(f"no video stream in {path}: {proc.stderr.strip()}")

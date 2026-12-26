@@ -25,7 +25,7 @@ decisions behind the structure are in [adr/](adr/README.md).
 │ source.py     the processing chain of one source (emission → delay line → ears)     │
 │ farfield.py   sources beyond detail_voices: shared buffers, distance-band buses      │
 │ reverb.py     EFX presets → synthetic IR, or IR file; send bus convolution          │
-│ render.py     orchestrates per source and per chunk; group buses, reverb bus        │
+│ render.py     orchestrates: schedule.py per source and chunk, output.py, stats.py   │
 │ mix.py        normalize, true-peak limiter, stems, sound file writing               │
 │ report.py     metrics per master/group/source; advice.py hints; plot.py debug plot  │
 └──────────────────────────────────────────────────────┬──────────────────────────────┘
@@ -92,7 +92,10 @@ decisions behind the structure are in [adr/](adr/README.md).
 | `plot.py` | Debug plot: distance, level, pan, delay, playback rate and visibility per source over frames (matplotlib, optional). |
 | `cull.py` | Culling in the render: the level estimate and upper bound per source and decision block from the baked positions (also used to rank sources for the far field), the skip before setup, the per-voice energy per decision block after setup, and the plan of which voice renders in which chunk. |
 | `farfield.py` | The far field (FR-56, ADR 0013): tiers per source and chunk (the `detail_voices` loudest of each group near), dry buffers shared per sample file, per-chunk geometry from the baked positions for many voices at once, per-group buses by distance band and occlusion with their filters, the reverb send per distance band, the crossfade law between tiers. |
-| `render.py` | Orchestrates a render: control grid, scene geometry, reverb environment, culling, tiers, renderers per source (near sources: per run of near chunks, on a part of the grid), the far field, chunked rendering in a thread pool, summed in source and group order into group buses (deterministic), reverb bus per chunk, statistics. |
+| `render.py` | Orchestrates a render: selects the sources, warns about settings the scene file cannot serve, sets up what the sources share (control grid, scene geometry, reverb environment), culls before the setup, and hands over to the schedule, the output and the statistics. |
+| `schedule.py` | Which renderer runs when, chunk by chunk in a thread pool: every source near for the whole window (with the culling plan), or tiers (renderers per run of near chunks, on a part of the grid, and the far field for the rest). Contributions are added in source and group order (deterministic). |
+| `output.py` | The output window (chunks, decision blocks, reverb pre-roll) and what is collected for it: master, group buses, reverb bus per chunk, each source's peak per frame; at the end the master gain and the check for non-finite samples and overload. |
+| `stats.py` | Per-source statistics after a render (active frames, distance, delay and rate ranges, visibility, culled time) with their warnings, and the culling summary. |
 
 ### The command line
 

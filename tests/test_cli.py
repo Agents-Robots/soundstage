@@ -1,13 +1,17 @@
 """Command-line checks: argument validation, file names, warnings and summaries (no Blender)."""
 
 import json
+import os
 import shutil
+import subprocess
+import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from soundstage.cli import blender_path, main
+from soundstage.launch import link_folder
 
 from conftest import static_listener
 
@@ -95,3 +99,17 @@ def test_blender_path_is_the_checkout_or_a_folder_with_only_the_package(tmp_path
     assert blender_path(site / "soundstage", cache=tmp_path / "cache") == folder
     shutil.copytree(site, tmp_path / "other")
     assert blender_path(tmp_path / "other" / "soundstage", cache=tmp_path / "cache") != folder
+    link = folder / "soundstage"
+    link.unlink()
+    link_folder(link, tmp_path / "other" / "soundstage")  # leads elsewhere: made anew
+    assert blender_path(site / "soundstage", cache=tmp_path / "cache") == folder
+    assert link.resolve() == (site / "soundstage").resolve() and (tmp_path / "other" / "soundstage" / "cli.py").exists()
+
+
+def test_a_name_the_output_cannot_hold_does_not_stop_a_command(make_scene, sine):
+    """A pipe on Windows has the system's code page."""
+    scene = make_scene([{"id": "Möwe\u2192\u732b", "sample": sine}], [[0, 10, 0]])
+    r = subprocess.run([sys.executable, "-m", "soundstage", "inspect", str(scene.path)], capture_output=True,
+                       env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+    assert r.returncode == 0, r.stderr
+    assert "Möwe\\u2192\\u732b" in r.stdout.decode("cp1252")

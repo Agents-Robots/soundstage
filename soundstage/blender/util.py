@@ -116,7 +116,7 @@ def listener_object(scene, name: str | None):
 
 def write_json(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(data, indent=2) + "\n")
+    path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def hide_unneeded(scene, needed: list) -> list:

@@ -6,7 +6,7 @@ import numpy as np
 import pytest
 import soundfile as sf
 
-from soundstage.engine import mix, render, source
+from soundstage.engine import mix, output, render, source
 from soundstage.engine.report import metrics
 from soundstage.engine.scene import load_scene
 
@@ -145,7 +145,7 @@ def test_one_shots_render_only_their_span(make_scene, wav, monkeypatch, doppler)
     scene = make_scene([{"sample": burst, "mode": "once", "frame": [40, 290, 520], "doppler": doppler}], pos,
                        frame_end=600, listener=listener_at(cam), cuts=[300], visibility=vis,
                        settings={"reverb": "room", "cull_db": None})  # culling would skip silent chunks too
-    monkeypatch.setattr(render, "CHUNK_BLOCKS", 50)  # 50 ms chunks: the span's edges are not rounded to 4 s
+    monkeypatch.setattr(output, "CHUNK_BLOCKS", 50)  # 50 ms chunks: the span's edges are not rounded to 4 s
     rendered = []
     main = source.SpatialRenderer._main
     monkeypatch.setattr(source.SpatialRenderer, "_main", lambda r, a, b: rendered.append(b - a) or main(r, a, b))
