@@ -13,7 +13,7 @@ from pathlib import Path
 
 import bpy
 
-from soundstage import presets
+from soundstage import changes, presets
 from soundstage.blender import animated, contacts, emitters, samples, schema, tag, util
 from soundstage.blender.tracks import Shot
 from soundstage.blender.util import log
@@ -33,15 +33,15 @@ def give_up(errors: list[str]) -> None:
         raise SystemExit(1)
 
 
-def read_settings(scene, changes: list[str]) -> dict:
-    """The scene's settings with ``changes`` (``KEY=VALUE``) and the defaults."""
-    settings = tag.get_scene_settings(scene)
+def read_settings(scene, given: list[str]) -> tuple[dict, list[changes.Change]]:
+    """The scene's settings with those of ``--set`` and the defaults, and the changes of sounds among them."""
     try:
-        settings.update(schema.parse_settings(changes))
+        overrides, sounds = changes.parse_set(given)
     except ValueError as e:
         raise SystemExit(str(e)) from None
+    settings = {**tag.get_scene_settings(scene), **overrides}
     give_up([f"scene settings: {e}" for e in schema.validate_settings(settings)])
-    return schema.resolve_settings(settings)
+    return schema.resolve_settings(settings), sounds
 
 
 def resolve_sample_path(sample: str, samples_root: str, base: str | None = None) -> str:
@@ -102,30 +102,43 @@ def find_sounds(source: dict, settings: dict, base: str | None, sound_dir: Path,
     return problems
 
 
-def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_range: tuple[int, int],
-                    scale: float, base: str | None = None) -> tuple[list[dict], list[emitters.Emitter], list[str]]:
+def resolved(entry: dict, default_id: str, sounds: list[changes.Change], label: str) -> tuple[dict, list[str]]:
+    """An entry with the changes that name it and the defaults, or what is wrong with it."""
+    if problems := schema.validate_source(entry):
+        return entry, problems
+    source = schema.resolve_source(entry, default_id=default_id)
+    entry = changes.apply(entry, sounds, source["id"], source["group"], label)
+    if problems := schema.validate_source(entry):
+        return entry, problems
+    return schema.resolve_source(entry, default_id=default_id), []
+
+
+def collect_sources(scene, settings: dict, sounds: list[changes.Change], skip_invalid: bool, out: Path,
+                    frame_range: tuple[int, int], scale: float,
+                    base: str | None = None) -> tuple[list[dict], list[emitters.Emitter], list[str]]:
     """Validated, resolved sources with their emitters, and warnings; muted ones are left out. Exits listing
-    all fatal errors, which with ``skip_invalid`` are warnings and cost only their source. ``base``: see
-    ``resolve_sample_path``."""
+    all fatal errors, which with ``skip_invalid`` are warnings and cost only their source. ``sounds``: changes
+    to make to them; ``base``: see ``resolve_sample_path``."""
     found, warnings = emitters.tagged_objects(scene), []
     if settings["read_speakers"]:
-        speakers, w = emitters.speakers(scene, out / "sounds")
+        speakers, w = emitters.speakers(scene, out / "sounds", sounds)
         found += speakers
         warnings += w
     inside, w = emitters.instances(scene, int(settings["instance_limit"]), emitters.sample_frames(*frame_range), scale)
     found += inside
     warnings += w
-    sources, owners, errors, seen, converted = [], [], [], set(), set()
+    sources, owners, errors, seen, converted, names = [], [], [], set(), set(), []
     faults = warnings if skip_invalid else errors
     for em in found:
         is_speaker = em.instancer is None and em.obj.type == "SPEAKER" and tag.PROP not in em.obj
         faults.extend(f"speaker {em.label}: {m}" for m in em.problems)
         for index, entry in em.entries:
             where = f"speaker {em.label}" if is_speaker else f"{em.label}[{index}]"
-            if problems := schema.validate_source(entry):
+            source, problems = resolved(entry, f"{em.label}:{index}", sounds, em.label)
+            if problems:
                 faults.extend(f"{where}: {m}" for m in problems)
                 continue
-            source = schema.resolve_source(entry, default_id=f"{em.label}:{index}")
+            names.append((source["id"], source["group"], em.label))
             if source["muted"]:
                 continue
             problems = find_sounds(source, settings, base, out / "sounds", converted) + animated.curves(em, source)[1] \
@@ -139,6 +152,7 @@ def collect_sources(scene, settings: dict, skip_invalid: bool, out: Path, frame_
             sources.append({"object": em.label, "index": index, **source})
             owners.append(em)
     give_up(errors)
+    warnings += filter(None, (changes.unknown(str(c), c.sounds, names) for c in sounds))
     return sources, owners, warnings
 
 

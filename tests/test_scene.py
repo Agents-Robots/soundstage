@@ -5,8 +5,9 @@ import json
 import numpy as np
 import pytest
 
+from soundstage.changes import parse_set
 from soundstage.engine import render
-from soundstage.engine.scene import SceneError, load_scene, parse_overrides
+from soundstage.engine.scene import SceneError, load_scene
 
 
 def test_round_trip(make_scene, sine):
@@ -43,11 +44,11 @@ def test_listener_frame_shape_is_checked(make_scene, sine):
 
 def test_overrides_are_typed_and_validated(make_scene, sine):
     scene = make_scene([{"sample": sine}])
-    assert load_scene(scene.path, parse_overrides(["master_gain_db=-6"])).settings["master_gain_db"] == -6.0
+    assert load_scene(scene.path, *parse_set(["master_gain_db=-6"])).settings["master_gain_db"] == -6.0
+    with pytest.raises(ValueError, match="nonsense"):
+        parse_set(["nonsense=1"])
     with pytest.raises(SceneError):
-        parse_overrides(["nonsense=1"])
-    with pytest.raises(SceneError):
-        load_scene(scene.path, parse_overrides(["panner=surround"]))
+        load_scene(scene.path, *parse_set(["panner=surround"]))
 
 
 def test_frame_120_at_30fps_is_sample_190400(make_scene, sine):

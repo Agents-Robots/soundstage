@@ -45,6 +45,16 @@ file, the report, the plot. To try another environment without Blender:
 soundstage render shot.wav.soundstage -o try.wav --set reverb=hangar --normalize -16 --limit -1
 ```
 
+The balance of the sounds can be tried the same way, by the names of their objects:
+
+```bash
+soundstage render shot.wav.soundstage -o try.wav --gain 'Fan*=-6' --gain Bell=3 --normalize -16 --limit -1
+```
+
+`make` takes `--gain` as well, and `--set 'Fan*.ref_distance=5'` changes any other parameter of a sound
+([all of it](spec/cli.md#changing-sounds)). What sounds right goes into the speaker or the tag in the end, so
+that the next `make` has it.
+
 The separate steps leave levels as they are and put every file where you say. They are the way for a
 mix that goes on in Fairlight or another audio editor, with stems, and for scenes that take long to
 bake.
@@ -289,7 +299,14 @@ Iterate quickly on one part:
 # only frames 200-260, only the engines, with stronger Doppler
 .venv/bin/soundstage render …/scene.json -o out/test.wav --frames 200-260 \
     --solo group:engines --set doppler_factor=2
+# the balance between sounds, and another file for one of them
+.venv/bin/soundstage render …/scene.json -o out/test.wav --gain group:engines=-3 --gain Beacon=6 \
+    --set Crate.sample=other_impact.wav
 ```
+
+`--solo`, `--mute`, `--gain` and `--set SOUNDS.KEY=VALUE` name sounds by object, id or group
+([spec/cli.md](spec/cli.md#changing-sounds)). Only what the bake works out (positions, visibility, contacts,
+animated values) needs a new bake.
 
 **Many sources.** Culling (`cull_db`, −40 dB by default) skips, per group, the sources that add
 less than that to the group where they do not matter: a car 800 m away while a ship passes the
@@ -391,6 +408,7 @@ Things that differ from a person's workflow:
 | "the mix is quiet" | Real distances make real levels; nothing raises them unasked | `make` instead of `render`, or `--normalize -16 --limit -1`; in Fairlight, raise the track |
 | Sudden pitch jump or warble | Bad keyframes, a jump slower than `teleport_speed` (not recognized as a teleport), or sub-frames too coarse for very fast motion | `inspect` for speed spikes; lower `teleport_speed`; raise `--substeps` |
 | "playback rate clamped" warning | Source above Mach 0.75 (257 m/s) towards the camera, or a jump not recognized as a teleport | Accept it (the approach is heard early by at most the time in the warning, the pass on time), or lower `doppler` for that source |
+| "cannot change after the bake" | `render --set` on a parameter of a sound that the bake has worked out (`offset`, `bone`, contacts, …) | Give it to `bake` or `make` |
 | "a bake setting, it has no effect on a render" warning | `--set` on a setting the bake uses (`substeps`, `pad_seconds`, `occlusion_rate`, `listener`, …) | Give it to the bake (`bake --set`), or set it in the scene settings or a `--run` script, and bake again |
 | A quiet source is missing (`culled_s` in the report) | Culling skipped it: it adds less than `cull_db` to its group at that time | Put it in its own group (each group has its own budget), or lower `cull_db` (−60) or set it to null |
 | Clicks at a camera cut | Cut not detected: the camera jumps without a camera switch, slower than `teleport_speed` | The engine treats a listener jump faster than `teleport_speed` as a cut: lower `teleport_speed`, or switch cameras with markers |

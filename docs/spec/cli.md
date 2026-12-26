@@ -37,7 +37,9 @@ without modifying it, and how scenes built from scripts are rebuilt (NFR-1). A s
 soundstage make <file.blend>
     [-o <output>]            .wav, .flac, .mp3 or .ogg (default: the .blend's name with .wav, next to it)
     [--loudness LUFS|off]    loudness of the result (default -16); off: the level as it comes from the scene
-    [--set KEY=VALUE ...]    scene settings, for example reverb=forest
+    [--set KEY=VALUE ...]    scene settings, for example reverb=forest, or
+                             parameters of single sounds: 'Fan*.ref_distance=5'  (see Changing sounds)
+    [--gain SOUNDS=DB ...]   single sounds louder or quieter by so much: 'Fan*=-6'
     [--frames A-B] [--scene NAME] [--run SCRIPT.py ...] [--skip-invalid] [--copy-of FILE]                as for bake
     [--blender PATH] [--no-scripts] [--verbose]
     [--stems] [--pcm24] [--strict]                                                                       as for render
@@ -57,6 +59,47 @@ A scene without sounds is an error here, and the message says what to do. An out
 of the scene's sounds is read from is refused, and so is the default output name if a file of that name
 exists that no earlier `make` wrote.
 
+## Changing sounds
+
+`make`, `bake` and `render` can change single sounds without touching the .blend:
+
+```
+--set SOUNDS.KEY=VALUE       give a parameter another value       (make, bake, render)
+--gain SOUNDS=DB             add decibels to the level they have  (make, render)
+```
+
+`KEY` is any [key of an object tag](tagging.md#object-tag-objsfx), for Speaker objects too, and `SOUNDS`
+says which sounds are meant, as it does for `--solo` and `--mute` of a render:
+
+| `SOUNDS` | Which |
+|---|---|
+| `Fan` | those of the object `Fan`; inside an instance `Instancer/Fan` |
+| `Ship:0` | the one with this id, as reports and `inspect` list it |
+| `group:engines` | the group |
+| `Fan*`, `group:eng*`, `*` | `*` stands for any characters, `?` for one, `[12]` for one of these; in quotes, or the shell takes them for file names |
+
+```
+soundstage make shot.blend --gain 'Fan*=-6' --gain Bell=3
+soundstage make shot.blend --set Bell.muted=false --set '*.doppler=0.5'
+soundstage render shot.wav.soundstage -o try.wav --set 'group:engines.sample=other_engine.wav' --normalize -16 --limit -1
+```
+
+- `--set` replaces a value, and of several for the same sound the last one counts. `--gain` adds to the level
+  that this leaves, and several add up. The value is written as in a tag: `null`, `false`,
+  `[1, 31, 61]`, text without quotes. A sound file that exists as seen from the current folder is that one;
+  other names are looked up as in the scene.
+- A `--set` of `bake` or `make` goes into the scene file, as if the scene said so, and later renders keep it.
+  One of `render`, and a `--gain`, hold for this output alone.
+- A render refuses what is already worked out in the scene file: `id`, `bone`, `offset`, `forward_axis`,
+  `occlusion_radius`, `gain_prop`, `pitch_prop`, the keys of contacts, `mode=contact`, `spatial=true` for a
+  sound baked without a place, `occlusion=true` for one baked without it. Give these to `make` or `bake`.
+- A pattern that names no sound is a warning. The report lists what was changed (`changes`) and the level that
+  every sound has after it (`gain_db`).
+- The bake leaves out visibility rays of sounds that lie far below the rest of their group
+  ([culling](signal-model.md#culling)) and fills the gaps by interpolation. A sound that a render raises by
+  20 dB or more, or that it solos, may have been one of them and then goes behind objects less exactly;
+  with the change given to `make` or `bake`, or baked with `cull_db=null`, it does not.
+
 ## Warnings and hints
 
 A **warning** says that something is wrong or was ignored: a speaker without a sound, a setting that
@@ -72,7 +115,8 @@ Warnings:
   [at contacts](tagging.md#sounds-at-contacts) that touch nothing in the shot, or only more slowly than
   `contact_min_speed`, with how close they came (left out); an animated pitch below 0; padding
   shorter than the way of the sound at the start of the shot;
-- of the settings: bake settings given to `render --set`;
+- of the options: bake settings given to `render --set`; names in `--set`, `--gain`, `--solo` and `--mute`
+  that [no sound has](#changing-sounds);
 - of the render: an empty `--solo`/`--mute` selection; a group named `reverb`, which shares the
   reverb's stem; sound emitted before the baked range; playback rate clamped (near- or supersonic
   motion); samples that are not finite numbers (replaced by silence) and a master peak above +20
@@ -155,7 +199,8 @@ soundstage bake <file.blend> --out <dir>
     [--substeps N]           default: scene setting (4)
     [--pad SECONDS]          default: scene setting (3.0)
     [--run SCRIPT.py ...]    tagging or generator scripts to run first
-    [--set KEY=VALUE ...]    scene settings for this bake; they win over the scene's own
+    [--set KEY=VALUE ...]    scene settings for this bake; they win over the scene's own.
+                             SOUNDS.KEY=VALUE for single sounds  (see Changing sounds)
     [--skip-invalid]         drop invalid tags with a warning instead of failing
     [--copy-of FILE]         the .blend that this one is a copy of
     [--blender PATH] [--verbose]
@@ -201,9 +246,11 @@ renders nothing. `--json` for machine use.
 soundstage render <scene.json|dir>
     [-o <output>]            .wav, .flac, .mp3 or .ogg (default: mix.wav next to scene.json)
     [--frames A-B]           sub-range within the scene's frames (output sample 0 = frame A)
-    [--solo ID|GROUP ...]    render only these (globs allowed: "Ship:*", "group:engines")
-    [--mute ID|GROUP ...]
-    [--set KEY=VALUE ...]    override scene settings, e.g. --set master_gain_db=-6 (bake settings: warning)
+    [--solo SOUNDS ...]      render only these: 'Ship:0', Ship, group:engines  (see Changing sounds)
+    [--mute SOUNDS ...]      all but these
+    [--set KEY=VALUE ...]    override scene settings, e.g. --set master_gain_db=-6 (bake settings: warning);
+                             SOUNDS.KEY=VALUE for single sounds
+    [--gain SOUNDS=DB ...]   single sounds louder or quieter by so much
     [--pcm24]                24-bit PCM with TPDF dither instead of 32-bit float in a WAV
     [--report]               write <mix>.report.json
     [--strict]               warnings become errors (exit 1)
@@ -224,6 +271,7 @@ soundstage render shot/scene.json -o out/shot.wav --report --plot               
 soundstage render shot/scene.json -o out/shot.wav --stems --set reverb=city        # for Fairlight
 soundstage render shot/scene.json -o out/shot.wav --normalize -23 --limit -1       # standalone mix
 soundstage render shot/scene.json -o out/preview.wav --set cull_db=-20             # faster, less exact
+soundstage render shot/scene.json -o out/shot.wav --gain group:engines=-3          # the engines 3 dB quieter
 ```
 
 Where culling left something out, the render prints a line (flyby example:
@@ -315,6 +363,7 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
   "overrides": {
     "reverb": "city"
   },
+  "changes": [],
   "master": {
     "peak_dbfs": -6.33,
     "true_peak_dbtp": -6.33,
@@ -344,6 +393,7 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
       "group": "ambience",
       "sample": "ambience_stereo.wav",
       "mode": "loop",
+      "gain_db": -6,
       "spatial": false,
       "active_frames": [
         1,
@@ -358,6 +408,7 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
       "group": "sfx",
       "sample": "impact.wav",
       "mode": "once",
+      "gain_db": 0.0,
       "spatial": true,
       "active_frames": [
         180.0,
@@ -393,6 +444,7 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
       "group": "engines",
       "sample": "engine_hum.wav",
       "mode": "loop",
+      "gain_db": -3,
       "spatial": true,
       "active_frames": [
         1,
@@ -446,6 +498,9 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
 
 Fields:
 
+- `overrides`: the scene settings given to the render; `changes`: the [changes of single
+  sounds](#changing-sounds) (`sounds`, `key`, `value`, and `added` for `--gain`). What `make` hands to its bake
+  is in the scene file instead.
 - `master` and each entry of `groups` (one per group, and `reverb` for the reverb return): sample
   peak (dBFS), true peak (dBTP, 4× oversampled, BS.1770-4), integrated loudness (LUFS, BS.1770;
   null for silence or clips shorter than 0.4 s), loudness range (LU, EBU Tech 3342; null for clips
@@ -460,8 +515,9 @@ Fields:
 - `far_field` (null when no group has more than `detail_voices` voices): the limit, the sources and
   voices that were rendered in the far field, their share of the source time and the most voices
   rendered in full at a time.
-- Per source: `active_frames` [first, last] within the rendered range, `peak_dbfs` of its
-  contribution (with the master gain and the gain of the normalization, before the limiter),
+- Per source: `gain_db`, its own level with `--set` and `--gain`; `active_frames` [first, last] within the
+  rendered range, `peak_dbfs` of its contribution (with the master gain and the gain of the normalization,
+  before the limiter),
   `audible_frames` (frames whose peak is above −60 dBFS); spatial sources also `distance_m` [min,
   max] (propagation distance), `delay_ms` [min, max] (propagation delay as read, after the Doppler
   factor), `rate` [min, max] (playback rate: above 1 approaching, below 1 receding), `motion_db`

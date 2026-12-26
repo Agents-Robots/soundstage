@@ -140,6 +140,10 @@ BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_sp
                  "occluder_min_size", "instance_limit")
 """Scene settings used only by the bake; overriding them at render time changes nothing."""
 
+BAKED_KEYS = ("id", "contact_with", "contact_level", "contact_speed", "contact_min_speed", "contact_reach", "bone",
+              "offset", "forward_axis", "occlusion_radius", "gain_prop", "pitch_prop")
+"""Source keys whose effect is in the scene file's arrays and frames: a render cannot change them."""
+
 
 def _is_number(v: object) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
@@ -277,17 +281,6 @@ def unimplemented(entry: dict, fields: dict[str, Field]) -> list[str]:
         if not implemented(key, field) and key in entry and entry[key] != field.default
         and not (isinstance(field.default, tuple) and list(field.default) == entry[key])
     ]
-
-
-def parse_settings(pairs: list[str]) -> dict:
-    """``["key=value", ...]`` from the command line into typed scene settings (not validated yet)."""
-    out = {}
-    for pair in pairs:
-        key, sep, value = pair.partition("=")
-        if not sep:
-            raise ValueError(f"--set expects KEY=VALUE, got {pair!r}")
-        out[key.strip()] = parse_value(key.strip(), value.strip())
-    return out
 
 
 def switch(text: str) -> bool | None:

@@ -17,7 +17,7 @@ decisions behind the structure are in [adr/](adr/README.md).
 └──────────────────────────────────────────────────────┬──────────────────────────────┘
                                                        │ files (versioned contract)
 ┌──────────────────────────── engine (venv: numpy, scipy, numba) ─────────────────────┐
-│ scene.py      load + validate + resolve settings (--set)                            │
+│ scene.py      load + validate + resolve settings and changes (--set, --gain)        │
 │ signals.py    samples → dry timelines (resample, pitch, loops, one-shots, fades)    │
 │ emission.py   what plays when: takes (takes.py), animated volume and pitch          │
 │ geometry.py   splines per segment, retarded time, control-rate paths (control.py)   │
@@ -86,6 +86,7 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 |---|---|
 | `levels.py` | The distance models, the level of moving sources, and the culling rule `skip_mask` (per group, skip the quietest entries while their summed energy stays within the budget). numpy only. |
 | `takes.py` | What each trigger of a source plays: file, level and pitch, with the seeded variation. numpy only. |
+| `changes.py` | `--set` and `--gain`: scene settings and changes of single sounds, and the patterns that name sounds (also for `--solo` and `--mute`). Stdlib only. |
 | `presets.py` | The reverb presets by name and description, the search among them, and the closest known name for one that does not exist. Stdlib only. |
 | `blender/labels.py` | Name, explanation and usual range of every key in the schema, the reverb presets in groups, and the engine's messages in these words, for the extension. Stdlib only. |
 
@@ -93,7 +94,7 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 
 | Module | Responsibility |
 |---|---|
-| `scene.py` | Load `scene.json` + `scene.npz`, check format/version, apply `--set` overrides and resolve the settings (a dict), build the `Scene` and `Source` dataclasses; `build_manifest` and `write_scene` for tests and hand-made scenes. |
+| `scene.py` | Load `scene.json` + `scene.npz`, check format/version, apply the overrides of settings (a dict) and the changes of single sounds, build the `Scene` and `Source` dataclasses; `build_manifest` and `write_scene` for tests and hand-made scenes. |
 | `emission.py` | `Automation`: animated volume and pitch over emission time, and the position in the material that follows from the pitch. `sounding`: from when to when each take is heard at its source, and how loud. |
 | `signals.py` | Decode and cache samples (soundfile), downmix, limit to the band of the output, resample (soxr) to the emission rate, pitch; `DryGenerator` builds each source's dry timeline window by window over emission time: loop tiling with seam crossfade and seeded phase, one-shot placement per take, animated pitch and volume, fades; sample levels, band spectra and the dry signal's energy over intervals, for culling. |
 | `control.py` | The control grid (1 kHz) and interpolation of control-rate tracks to audio samples (linear for gains and filter parameters, Catmull-Rom for delays), never across a jump. |

@@ -31,10 +31,12 @@ def descriptions() -> dict[str, str]:
 
 def closest(name: str, names: Iterable[str], n: int = 3) -> list[str]:
     """The names most like ``name``: those that contain it or are contained in it, then those spelt alike."""
-    names, key = list(names), name.lower()
-    alike = difflib.get_close_matches(key, names, n=n)
-    parts = [x for x in names if len(key) > 3 and (key in x or (len(x) > 3 and x in key))]
-    return list(dict.fromkeys(parts + alike))[:n]
+    key, spelt = name.lower(), {}
+    for x in names:
+        spelt.setdefault(x.lower(), []).append(x)
+    alike = difflib.get_close_matches(key, spelt, n=n)
+    parts = [x for x in spelt if x == key or len(key) > 3 and (key in x or (len(x) > 3 and x in key))]
+    return [x for low in dict.fromkeys(parts + alike) for x in spelt[low]][:n]
 
 
 def did_you_mean(name: str, names: Iterable[str], n: int = 3) -> str:

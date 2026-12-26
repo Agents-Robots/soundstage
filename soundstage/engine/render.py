@@ -11,13 +11,13 @@ Supports frame sub-ranges and solo/mute (FR-67). Data flow: docs/architecture.md
 
 from __future__ import annotations
 
-import fnmatch
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
 
+from soundstage import changes
 from soundstage.blender import schema
 from soundstage.engine import advice, cull, filters, kernels, panning, propagation, reverb, schedule, stats
 from soundstage.engine.control import ControlGrid
@@ -46,10 +46,8 @@ class RenderResult:
 
 
 def matches(source: Source, pattern: str) -> bool:
-    """``group:NAME`` matches a group, anything else is a glob on the source id."""
-    if pattern.startswith("group:"):
-        return fnmatch.fnmatchcase(source.group, pattern[6:])
-    return fnmatch.fnmatchcase(source.id, pattern)
+    """Whether a pattern names a source (``changes.matches``)."""
+    return changes.matches(pattern, source.id, source.group, source.object)
 
 
 def select(sources: list[Source], solo: list[str], mute: list[str]) -> list[Source]:
@@ -66,6 +64,8 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
     frames = frames or (scene.frame_start, scene.frame_end)
     warnings = scene.warnings + setting_warnings(scene)
     selected = select(scene.sources, list(solo), list(mute))
+    for option, patterns in (("--solo", solo), ("--mute", mute)):
+        warnings += filter(None, (changes.unknown(f"{option} {p}", p, scene.names) for p in patterns))
     if not scene.sources:
         warnings.append("the scene file has no sources: the render is silent")
     elif not selected:

@@ -125,7 +125,7 @@ def cmd_bake(a: argparse.Namespace) -> int:
 def cmd_make(a: argparse.Namespace) -> int:
     return produce.make(Path(a.blend), Path(a.output) if a.output else None, bake_args(a), loudness=a.loudness,
                         blender=a.blender, scripts=not a.no_scripts, verbose=a.verbose, plot=a.plot, stems=a.stems,
-                        pcm24=a.pcm24, strict=a.strict)
+                        pcm24=a.pcm24, strict=a.strict, gains=a.gain)
 
 
 def cmd_inspect(a: argparse.Namespace) -> int:
@@ -193,7 +193,7 @@ def cmd_inspect(a: argparse.Namespace) -> int:
 def cmd_render(a: argparse.Namespace) -> int:
     out = Path(a.output) if a.output else (Path(a.scene) if Path(a.scene).is_dir() else Path(a.scene).parent) / "mix.wav"
     return produce.produce(produce.Job(
-        Path(a.scene), out, a.set, quality=a.quality, frames=a.frames, solo=a.solo, mute=a.mute, stems=a.stems,
+        Path(a.scene), out, a.set, a.gain, quality=a.quality, frames=a.frames, solo=a.solo, mute=a.mute, stems=a.stems,
         pcm24=a.pcm24, normalize=a.normalize, limit=a.limit, strict=a.strict,
         report=out.with_suffix(".report.json") if a.report else None,
         plot=out.with_suffix(".plot.png") if a.plot else None))
@@ -279,11 +279,13 @@ def build_parser() -> argparse.ArgumentParser:
     in_blender.add_argument("--verbose", action="store_true", help="also print counts and timings of the steps in Blender")
     for_bake = argparse.ArgumentParser(add_help=False)
     for_bake.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
-                          help="scene setting, for example reverb=forest")
+                          help="scene setting, for example reverb=forest, or one of single sounds: 'Fan*.ref_distance=5'")
     for_bake.add_argument("--skip-invalid", action="store_true", help="drop sounds with errors instead of stopping")
     for_bake.add_argument("--copy-of", metavar="FILE",
                           help="the .blend that this one is a copy of; // in sounds and settings stands for its folder")
     writes = argparse.ArgumentParser(add_help=False)
+    writes.add_argument("--gain", action="append", default=[], metavar="SOUNDS=DB",
+                        help="louder or quieter by so much: 'Fan*=-6', group:engines=3")
     writes.add_argument("--stems", action="store_true", help="also write <output>_stem_<group> files (and _stem_reverb)")
     writes.add_argument("--pcm24", action="store_true", help="24-bit PCM instead of 32-bit float in a WAV")
     writes.add_argument("--plot", action="store_true",
@@ -321,9 +323,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("scene", help="scene.json, or the folder that holds it")
     r.add_argument("-o", "--output", help="sound file; .wav, .flac, .mp3 or .ogg (default: mix.wav next to scene.json)")
     r.add_argument("--frames", help="sub-range A-B (sample 0 = frame A)")
-    r.add_argument("--solo", action="append", default=[], help="source id glob or group:NAME")
-    r.add_argument("--mute", action="append", default=[], help="source id glob or group:NAME")
-    r.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="override a scene setting")
+    r.add_argument("--solo", action="append", default=[], metavar="SOUNDS", help="only these: an id, an object or "
+                   "group:NAME, with * for any characters")
+    r.add_argument("--mute", action="append", default=[], metavar="SOUNDS", help="all but these")
+    r.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                   help="change a scene setting, or single sounds: 'Fan*.ref_distance=5'")
     r.add_argument("--quality", choices=("standard", "high"), help="interpolation quality (same as --set quality=)")
     r.add_argument("--report", action="store_true", help="write <output>.report.json")
     r.add_argument("--normalize", type=loudness, metavar="LUFS", help="bring the mix to this loudness, for example -16")

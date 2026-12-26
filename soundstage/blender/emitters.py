@@ -25,7 +25,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix
 
-from soundstage import presets
+from soundstage import changes, presets
 from soundstage.blender import schema, tag, util
 
 NO_ID = 2 ** 31 - 1  # unused persistent-id component
@@ -249,13 +249,17 @@ def speaker_animated(obj, overrides: dict) -> list[str]:
     return [name for name, key in ANIMATED_FIELDS.items() if key not in overrides and util.animation_of(obj.data, name)]
 
 
-def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], list[str]]:
+def speaker_entry(obj, scene, sound_dir: Path,
+                  sounds: list[changes.Change]) -> tuple[dict | None, list[str], list[str]]:
     """Tag entry for a Speaker object (None if it plays nothing), the problems of its custom properties,
-    and warnings."""
+    and warnings. Of a muted one that ``sounds`` does not turn on, only its names."""
     spk, warnings = obj.data, []
     overrides, problems = speaker_properties(obj)
-    if overrides.get("muted", spk.muted):
-        return None, [], warnings
+    names = {"id": f"{obj.name}:speaker", "group": schema.SOURCE_KEYS["group"].default,
+             **{k: v for k, v in overrides.items() if k in ("id", "group")}}
+    muted = {"muted": overrides.pop("muted", spk.muted)}
+    if changes.apply(muted, sounds, names["id"], names["group"], obj.name)["muted"]:
+        return {**names, "sample": "-", "muted": True}, [], warnings
     if spk.sound is None:
         return None, [], [f"speaker {obj.name} has no sound (choose one in its Object Data properties), skipped"]
     frames, stretched = strip_frames(obj)
@@ -288,18 +292,20 @@ def speaker_entry(obj, scene, sound_dir: Path) -> tuple[dict | None, list[str], 
         elif util.animation_of(spk, name):
             warnings.append(f"speaker {obj.name}: its {name} is animated, but its custom property sfx_{key} takes the place "
                             "of the animation")
-    return {**entry, **overrides}, problems, warnings
+    return {**names, **entry, **overrides}, problems, warnings
 
 
-def speakers(scene, sound_dir: Path) -> tuple[list[Emitter], list[str]]:
+def speakers(scene, sound_dir: Path, sounds: list[changes.Change] = ()) -> tuple[list[Emitter], list[str]]:
+    """The Speaker objects, with their packed sounds written to ``sound_dir``. ``sounds``: changes that may
+    turn on muted ones."""
     out, warnings = [], []
     for obj in view_layer_objects(scene):
         if obj.type != "SPEAKER":
             continue
-        entry, problems, w = speaker_entry(obj, scene, sound_dir)
+        entry, problems, w = speaker_entry(obj, scene, sound_dir, sounds)
         warnings += w
         if entry is not None or problems:
-            entries = [] if entry is None else [(0, {"id": f"{obj.name}:speaker", **entry})]
+            entries = [] if entry is None else [(0, entry)]
             out.append(Emitter(obj.name, obj, entries=entries, problems=problems,
                                animated=speaker_animated(obj, speaker_properties(obj)[0])))
     return out, warnings

@@ -170,8 +170,13 @@ Add `--stems` when the user mixes in Fairlight (one file per group plus the reve
 to the master). Do not normalize or limit unless the user asks for a finished file
 (`--normalize -23 --limit -1`).
 
-To check one source or group in isolation: `--solo 'Ship:*'`, `--solo group:engines`; to drop one:
-`--mute 'Beacon:0'`; a part of the shot: `--frames 100-180`.
+To check one source or group in isolation: `--solo Ship` (the object), `--solo 'Beacon:0'` (an id),
+`--solo group:engines`; to drop one: `--mute Beacon`; a part of the shot: `--frames 100-180`.
+
+To answer "the ship is too loud": `render … --gain Ship=-6`, and `--set Ship.KEY=VALUE` for any other
+parameter ([which ones](spec/cli.md#changing-sounds)), both without a new bake. Quote patterns with `*`. Then
+write the value that the user settles on into the tagging script or the scene, where the next bake reads
+it; the report's `gain_db` per source is the level to write.
 
 Culling is on by default (`cull_db` −40): per group, sources that add less than −40 dB to the group
 are skipped where they do not matter. `--set cull_db=-20` for a quicker preview; `--set

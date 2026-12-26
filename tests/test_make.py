@@ -73,6 +73,26 @@ def test_from_a_blend_to_a_file_ready_to_be_heard(shot, hum, tmp_path, capsys):
     assert sf.info(tmp_path / "part.mp3").frames == round(20 / 24 * RATE)
 
 
+def test_changes_of_single_sounds(shot, hum, tmp_path, capsys):
+    """What --set gives goes into the scene file, --gain only into the mix."""
+    blend = shot(f"speaker('Fan', {hum!r}, sfx_loop=True, sfx_gain_db=-3.0)\nspeaker('Bell', {hum!r}, x=3, sfx_muted=True)")
+    assert main(["make", str(blend), "--set", "Fan.ref_distance=5", "--set", "Bell.muted=false", "--set",
+                 "Bell:speaker.id=ring", "--set", "reverb=forest", "--gain", "F*=-6", "--set", "Fam.pitch=2"]) == 0
+    work = tmp_path / "shot.wav.soundstage"
+    sources = {s["id"]: s for s in manifest(work)["sources"]}
+    assert set(sources) == {"Fan:speaker", "ring"} and sources["Fan:speaker"]["ref_distance"] == 5.0
+    assert sources["Fan:speaker"]["gain_db"] == -3.0 and sources["ring"]["ref_distance"] == 1.0
+    assert not sources["ring"]["muted"]
+    rep = json.loads((work / "report.json").read_text())
+    assert {s["id"]: s["gain_db"] for s in rep["sources"]} == {"Fan:speaker": -9.0, "ring": 0.0}
+    assert "--set Fam.pitch: no sound has that name; did you mean Fan?" in capsys.readouterr().err
+
+    assert main(["make", str(blend), "--set", "Fan.gain_db=90"]) == 1
+    assert "gain_db" in capsys.readouterr().err
+    assert main(["make", str(blend), "--gain", "Fan"]) == 1
+    assert "--gain expects" in capsys.readouterr().err
+
+
 def test_make_keeps_what_it_did_not_write(shot, hum, tmp_path, capsys):
     blend = shot(f"speaker('Fan', {hum!r}, sfx_loop=True)")
     (tmp_path / "shot.wav").write_bytes(b"a recording")

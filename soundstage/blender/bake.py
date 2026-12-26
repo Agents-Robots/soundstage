@@ -69,7 +69,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--pad", type=float, help="padding in seconds before and after (default: scene setting)")
     p.add_argument("--run", action="append", default=[], help="script to run before baking")
     p.add_argument("--scene", help="scene name (default: the active scene)")
-    p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="scene setting for this bake")
+    p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
+                   help="scene setting for this bake, or SOUNDS.KEY=VALUE for the sounds that a pattern names")
     p.add_argument("--skip-invalid", action="store_true", help="drop invalid tags instead of failing")
     p.add_argument("--copy-of", metavar="FILE", help="the .blend that this one is a copy of: // in sounds and settings "
                    "is its folder, and the scene file names it")
@@ -121,7 +122,7 @@ def bake(args: argparse.Namespace) -> None:
     util.activate_scene(args.scene)
     util.run_scripts(args.run)
     scene = bpy.context.scene
-    settings = collect.read_settings(scene, args.set)
+    settings, sounds = collect.read_settings(scene, args.set)
     if args.substeps is not None:
         settings["substeps"] = args.substeps
     if args.pad is not None:
@@ -141,8 +142,8 @@ def bake(args: argparse.Namespace) -> None:
             log(f"WARNING {message}")
             warnings.append(message)
 
-    sources, owners, doubts = collect.collect_sources(scene, settings, args.skip_invalid, out, (shot.start, shot.end),
-                                                      shot.scale, base)
+    sources, owners, doubts = collect.collect_sources(scene, settings, sounds, args.skip_invalid, out,
+                                                      (shot.start, shot.end), shot.scale, base)
     for w in doubts:
         warn(w)
     if not sources:

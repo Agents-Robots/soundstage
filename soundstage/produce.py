@@ -14,6 +14,7 @@ import sys
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from soundstage import changes
 from soundstage.console import Progress, show, span, table
 
 MAKE_LUFS = -16.0
@@ -28,7 +29,8 @@ class Job:
 
     scene: Path
     output: Path | None = None  # None: mix.wav next to the scene file
-    overrides: list[str] = field(default_factory=list)  # KEY=VALUE scene settings
+    overrides: list[str] = field(default_factory=list)  # KEY=VALUE scene settings, SOUNDS.KEY=VALUE for sounds
+    gains: list[str] = field(default_factory=list)  # SOUNDS=DB on top of their levels
     quality: str | None = None
     frames: str | None = None
     solo: list[str] = field(default_factory=list)
@@ -84,13 +86,13 @@ def produce(job: Job) -> int:
     """Render ``job`` and write its files. Returns the exit code."""
     from soundstage.blender import schema
     from soundstage.engine import advice, mix, render, report
-    from soundstage.engine.scene import SceneError, load_scene, parse_overrides
+    from soundstage.engine.scene import SceneError, load_scene
 
     try:
-        overrides = parse_overrides(job.overrides)
+        overrides, sounds = changes.parse_set(job.overrides)
         if job.quality:
             overrides["quality"] = job.quality
-        scene = load_scene(job.scene, overrides)
+        scene = load_scene(job.scene, overrides, sounds + changes.parse_gains(job.gains))
         frames = frame_range(job.frames, scene)
         out = job.output or scene.path.parent / "mix.wav"
         mix.check_output(out, scene.sample_rate)
@@ -196,8 +198,9 @@ def make(blend: Path, output: Path | None, bake_args: list[str], *, loudness: fl
     out = output or blend.with_suffix(".wav")
     try:
         mix.check_output(out, mix.MP3_RATES[-1])  # the name; the rate once the scene file has it
+        changes.parse_gains(job.get("gains", ()))  # like the plot, said before the bake, which may take long
         if plot:
-            plot_module()  # said before the bake, which may take long
+            plot_module()
     except ValueError as e:
         show("error", str(e))
         return 1

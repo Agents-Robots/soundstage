@@ -131,7 +131,8 @@ tag.add_sound(car, "engine.wav", pitch_prop="rpm", gain_prop="load")     # load:
 
 ## Scene settings: `scene["sfx_settings"]`
 
-A dict on the scene. Missing keys take the default. Command-line `--set key=value` overrides it.
+A dict on the scene. Missing keys take the default. Command-line `--set key=value` overrides it
+(`--set sounds.key=value` a key of [single sounds](cli.md#changing-sounds)).
 
 | Key | Default | Meaning |
 |---|---|---|

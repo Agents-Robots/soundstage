@@ -3,7 +3,8 @@
 - Check ``format`` and ``version``; refuse unknown versions (ADR 0004). Version 1 files (without
   the listener's frame edges) still load. Check the arrays' shapes,
   so a hand-made scene file fails with a message instead of deep inside a render.
-- Apply ``--set`` overrides to the scene settings and validate them with ``blender.schema``.
+- Apply overrides of the scene settings and changes of single sounds (``soundstage.changes``) and
+  validate them with ``blender.schema``.
 - ``Scene`` and ``Source`` dataclasses with time-base helpers (frame -> seconds -> samples with
   ``fps / fps_base``, exact for 29.97).
 - ``build_manifest`` and ``write_scene`` for tests and hand-made scenes without Blender.
@@ -19,6 +20,7 @@ from pathlib import Path
 
 import numpy as np
 
+from soundstage import changes
 from soundstage.blender import schema
 
 FORMAT = "soundstage.scene"
@@ -36,6 +38,7 @@ class Source:
     track: int | None
     params: dict  # resolved tag parameters (docs/spec/tagging.md)
     automation: int | None = None  # column in Scene.src_gain and Scene.src_pitch
+    object: str | None = None  # the Blender object it sits on
 
     @property
     def spatial(self) -> bool:
@@ -64,7 +67,13 @@ class Scene:
     src_visibility: np.ndarray | None = None  # (M, S, bands) open share of each band
     src_gain: np.ndarray | None = None  # (N, G) animated volume, linear, relative to gain_db
     src_pitch: np.ndarray | None = None  # (N, G) animated playback speed, relative to pitch
+    changes: list[changes.Change] = field(default_factory=list)  # made to the sounds after the bake
     warnings: list[str] = field(default_factory=list)
+
+    @property
+    def names(self) -> list[tuple[str, str, str | None]]:
+        """What patterns are matched with: id, group and object of every source."""
+        return [(s.id, s.group, s.object) for s in self.sources]
 
     @property
     def fps(self) -> float:
@@ -101,14 +110,6 @@ class Scene:
         a = self.frame_start if frame_a is None else frame_a
         b = self.frame_end if frame_b is None else frame_b
         return self.sample_of(b + 1) - self.sample_of(a)
-
-
-def parse_overrides(pairs: list[str]) -> dict:
-    """``["key=value", ...]`` from the command line into typed settings."""
-    try:
-        return schema.parse_settings(pairs)
-    except ValueError as e:
-        raise SceneError(str(e)) from None
 
 
 def check_arrays(arrays: dict[str, np.ndarray], manifest: dict, where: Path) -> None:
@@ -152,7 +153,27 @@ def check_arrays(arrays: dict[str, np.ndarray], manifest: dict, where: Path) -> 
             raise SceneError(f"{where}: 'src_gain' must be 0 or more and 'src_pitch' more than 0 everywhere")
 
 
-def load_scene(path: str | Path, overrides: dict | None = None) -> Scene:
+def changed(raw: dict, params: dict, sounds: list[changes.Change]) -> dict:
+    """The parameters ``params`` of the source ``raw`` with the changes ``sounds``. SceneError for values
+    that are invalid or that only a bake can give effect to."""
+    where = f"source {params['id']}"
+    new = changes.apply(params, sounds, params["id"], params["group"], raw.get("object"))
+    if new == params:
+        return params
+    if errors := schema.validate_source(new):
+        raise SceneError(f"{where}: " + "; ".join(errors))
+    baked = [key for key in schema.BAKED_KEYS if new[key] != params[key]]
+    baked += ["mode"] if new["mode"] == "contact" else []
+    baked += ["spatial"] if new["spatial"] and raw.get("track") is None else []
+    baked += ["occlusion"] if new["occlusion"] and not params["occlusion"] else []
+    if baked:
+        raise SceneError(f"{where}: {', '.join(baked)} cannot change after the bake: give it to 'soundstage bake' or "
+                         "'soundstage make' instead")
+    return schema.resolve_source(new)
+
+
+def load_scene(path: str | Path, overrides: dict | None = None, sounds: list[changes.Change] = ()) -> Scene:
+    """The scene file at ``path`` with ``overrides`` of its settings and changes of its sounds."""
     path = Path(path)
     if path.suffix.lower() == ".blend":
         raise SceneError(f"{path} is a Blender file, not a baked scene: 'soundstage make {path.name}' goes from it to "
@@ -185,8 +206,8 @@ def load_scene(path: str | Path, overrides: dict | None = None) -> Scene:
         errors = schema.validate_source(params)
         if errors:
             raise SceneError(f"source {raw.get('id')}: " + "; ".join(errors))
-        params = schema.resolve_source(params, default_id=raw.get("id"))
-        sources.append(Source(params["id"], raw.get("track"), params, raw.get("automation")))
+        params = changed(raw, schema.resolve_source(params, default_id=raw.get("id")), sounds)
+        sources.append(Source(params["id"], raw.get("track"), params, raw.get("automation"), raw.get("object")))
 
     arrays_path = path.parent / manifest.get("arrays", "scene.npz")
     try:
@@ -203,7 +224,7 @@ def load_scene(path: str | Path, overrides: dict | None = None) -> Scene:
             raise SceneError(f"source {s.id}: track {s.track} not in scene.npz")
         if s.automation is not None and not 0 <= s.automation < animated:
             raise SceneError(f"source {s.id}: automation {s.automation} not in scene.npz")
-    return Scene(
+    scene = Scene(
         path=path,
         manifest=manifest,
         settings=settings,
@@ -221,8 +242,11 @@ def load_scene(path: str | Path, overrides: dict | None = None) -> Scene:
         src_visibility=arrays["src_visibility"].astype(np.float64) if "src_visibility" in arrays else None,
         src_gain=arrays["src_gain"].astype(np.float64) if animated else None,
         src_pitch=arrays["src_pitch"].astype(np.float64) if animated else None,
+        changes=list(sounds),
         warnings=list(manifest.get("warnings", [])),
     )
+    scene.warnings += filter(None, (changes.unknown(str(c), c.sounds, scene.names) for c in sounds))
+    return scene
 
 
 def build_manifest(
@@ -236,19 +260,18 @@ def build_manifest(
     settings: dict | None = None,
 ) -> dict:
     """A complete manifest from partial source entries; spatial sources get tracks in order. An entry may
-    name its column in ``src_gain`` and ``src_pitch`` as ``automation``."""
+    name its column in ``src_gain`` and ``src_pitch`` as ``automation``, and its ``object``."""
     resolved, track = [], 0
     for i, given in enumerate(sources):
-        entry = {k: v for k, v in given.items() if k != "automation"}
+        more = {k: given[k] for k in ("automation", "object") if k in given}
+        entry = {k: v for k, v in given.items() if k not in more}
         errors = schema.validate_source(entry)
         if errors:
             raise SceneError(f"source {i}: " + "; ".join(errors))
         r = schema.resolve_source(entry, default_id=f"source:{i}")
         r["track"] = track if r["spatial"] else None
         track += 1 if r["spatial"] else 0
-        if "automation" in given:
-            r["automation"] = given["automation"]
-        resolved.append(r)
+        resolved.append({**r, **more})
     return {
         "format": FORMAT,
         "version": VERSION,

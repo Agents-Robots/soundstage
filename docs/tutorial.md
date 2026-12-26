@@ -127,7 +127,7 @@ quieter and duller.
 
 | What you hear | What to change |
 |---|---|
-| A sound is too quiet against the others | Distance Reference larger, or Volume higher |
+| A sound is too quiet against the others | Distance Reference larger, or Volume higher. To try it first: `--gain Speaker=6` makes the speaker of that name 6 dB louder |
 | It fades too fast as it moves away | Distance Reference larger, and Volume lower to match |
 | The bang comes after the flash | That is the way of the sound: 343 m take one second. For a bang on the frame: custom property `sfx_sync_to_picture` on the speaker |
 | The pitch bends too much as it passes | `--set doppler_factor=0.5` (0 = not at all) |

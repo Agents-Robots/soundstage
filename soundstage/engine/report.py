@@ -10,6 +10,7 @@ Format: docs/spec/cli.md#report-mixreportjson.
 from __future__ import annotations
 
 import json
+from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
@@ -84,6 +85,7 @@ def build_report(scene: Scene, result: RenderResult, output: Path, settings_over
         "length_samples": len(result.audio),
         "settings": scene.settings,
         "overrides": settings_overrides,
+        "changes": [asdict(c) for c in scene.changes],
         "master": master,
         "processing": processing,
         "reverb": result.reverb,

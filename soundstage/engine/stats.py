@@ -84,6 +84,7 @@ def _entry(src: Source, scene: Scene, window: Window) -> dict:
         "group": src.group,
         "sample": os.path.basename(src.params["sample"]),
         "mode": src.params["mode"],
+        "gain_db": src.params["gain_db"],
         "spatial": src.spatial,
         "active_frames": _active_frames(src, scene, *window.frames),
         "peak_dbfs": None,  # these two: render.measure_sources

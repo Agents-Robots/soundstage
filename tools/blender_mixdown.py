@@ -170,7 +170,7 @@ def main(args: argparse.Namespace) -> None:
     settings = schema.resolve_settings(tag.get_scene_settings(scene))
     frame_start, frame_end = util.parse_frames(args.frames, scene)
     settings["read_speakers"] = False  # this tool makes its own speakers
-    sources, owners, warnings = collect_sources(scene, settings, False, Path(tempfile.mkdtemp()),
+    sources, owners, warnings = collect_sources(scene, settings, [], False, Path(tempfile.mkdtemp()),
                                                 (frame_start, frame_end), scene.unit_settings.scale_length or 1.0)
     keep = [s for s, em in zip(sources, owners) if em.instancer is None]
     if len(keep) < len(sources):
