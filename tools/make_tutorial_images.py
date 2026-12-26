@@ -206,11 +206,11 @@ def film(work: Path, shots: Path):
 
     ops("add_sound", **file("engine.wav"), plays="loop", distance="8")
     yield 1
-    picture("panel-loop", 402)
+    picture("panel-loop", 500)
     select("Lighthouse")
     ops("add_sound", **file("horn.wav"), plays="once", distance="30")
     yield 1
-    picture("panel-once", 402)
+    picture("panel-once", 500)
     ops("add_ambience", **file("waves.wav"))
     ops("set_environment", name="outdoors_valley")
     select(None)
