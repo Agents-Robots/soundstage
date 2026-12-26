@@ -118,7 +118,8 @@ volume, file or environment, **Render with Last Motion** is quicker: it does not
 | The bang comes after the flash | That is the way of the sound: 343 m take one second. *Timing and Pitch* → **Sync to Picture** |
 | The pitch bends too much as it passes | *Environment* → *Air and Motion* → **Doppler** 0.5, or 0 for none |
 | Too much echo | *Environment* → **Echo** −6 dB |
-| A sound is muffled although it is in view | An invisible or open object stands in the way (a helper mesh, a fence). Select it; *Environment* → *Obstacles* → **Blocks Sound** → *Never* |
+| A sound is muffled although it is in view | An invisible or open object stands in the way (a helper mesh, a fence). Select it; *Environment* → *Obstacles and Ground* → **Blocks Sound** → *Never* |
+| A car on a road sounds thin | Outdoors the road adds weight: *Environment* → **Ground** → *Asphalt*, or what your ground is made of |
 | It should come from everywhere | Switch off **Has a Place** |
 | A click where the loop starts again | *Timing and Pitch* → **Crossfade** 0.5 s |
 | Everything is too loud or too quiet for its purpose | *Render Sound* → **Loudness** |

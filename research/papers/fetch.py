@@ -60,6 +60,11 @@ PAPERS = {
     "neilsen2013": "https://physics.byu.edu/docs/publication/618",
     "cabell2016": "https://ntrs.nasa.gov/api/citations/20160010139/downloads/20160010139.pdf",
     "traer2016": "https://mcdermottlab.mit.edu/papers/Traer_McDermott_2016_reverberation.pdf",
+    # Ground reflection
+    "groundclasses2025": "https://dael.euracoustics.org/confs/fa2025/data/articles/000462.pdf",
+    "lincke2023": "https://elib.dlr.de/194540/2/10.0016847.pdf",
+    "nord2000validation": "http://www.magasbakony.hu/Val/Nord2000_validation.pdf",
+    "epa2025cnossos": "https://www.epa.ie/publications/monitoring--assessment/noise/Part-2-Calculation-Methodology-(May-2025).pdf",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

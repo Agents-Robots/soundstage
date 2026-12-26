@@ -116,7 +116,7 @@ SOUND = {
     "fade_out": 0.3, "sync_to_picture": True, "distance_model": "linear_clamped", "rolloff": 0.5, "ref_distance": 2.5,
     "max_distance": 80.0, "offset": [0.0, 0.5, 1.0], "cone_inner_deg": 90.0, "cone_outer_deg": 180.0,
     "cone_outer_gain_db": -20.0, "forward_axis": "Y", "doppler": 0.5, "air_absorption": 2.0, "occlusion": False,
-    "occlusion_mode": "occlusion", "occlusion_radius": 1.5, "reverb_send_db": -7.0, "group": "engines", "frame": 10.0,
+    "occlusion_mode": "occlusion", "occlusion_radius": 1.5, "ground_reflection": False, "reverb_send_db": -7.0, "group": "engines", "frame": 10.0,
     "gain_jitter_db": 2.5, "pitch_jitter": 0.05, "contact_level": 0.5, "contact_speed": 1.5, "contact_min_speed": 0.25,
     "contact_reach": 0.05}
 SCENE = {
@@ -126,7 +126,7 @@ SCENE = {
     "rear_cutoff_hz": 5000.0, "rear_gain_db": -3.0, "master_gain_db": -1.0, "substeps": 2, "pad_seconds": 1.5,
     "quality": "high", "occlusion_gain_db": -20.0, "occlusion_cutoff_hz": 900.0, "reverb_send_db": -3.0,
     "reverb_room_rolloff": 0.5, "reverb_send_law": "efx", "reverb_critical_m": 12.0, "reverb_radius_m": 40.0, "occlusion_rate": 5.0,
-    "occluder_min_size": 3.0, "instance_limit": 8, "cull_db": None, "detail_voices": 16}
+    "occluder_min_size": 3.0, "ground": "gravel", "instance_limit": 8, "cull_db": None, "detail_voices": 16}
 
 
 def test_values_of_the_panels_are_those_of_the_engine(run, hum, tmp_path):
@@ -162,6 +162,30 @@ save()
             assert source[key] == value, (source["id"], key)
     assert {key: baked["settings"][key] for key in SCENE} == SCENE
     assert baked["settings"]["reverb"] == "city_streets"
+
+
+def test_the_kind_of_ground(run):
+    run("""
+floor, settings = empty("Floor"), s.soundstage.settings
+for holder, group, start, read in (
+        (floor, floor.soundstage, "AUTO", lambda: floor.get("sfx_ground")),
+        (s, settings, "OFF", lambda: s["sfx_settings"].to_dict().get("ground") if "sfx_settings" in s else None)):
+    assert group.ground == start and read() is None
+    group.ground = "asphalt"
+    assert group.ground == read() == "asphalt"
+    group.ground = "NUMBER"
+    assert group.ground == "NUMBER" and read() == group.ground_number == 200
+    group.ground_number = 350
+    assert read() == 350 and group.ground == "NUMBER"
+    group.ground = start
+    assert group.ground == start and read() is None
+floor["sfx_ground"] = " Water "
+assert floor.soundstage.ground == "water"
+floor["sfx_ground"] = 0
+assert floor.soundstage.ground == "OFF"
+floor.soundstage.ground = "OFF"
+assert floor["sfx_ground"] == "off"
+""")
 
 
 def test_a_setting_that_is_switched_off_is_gone(run, hum):

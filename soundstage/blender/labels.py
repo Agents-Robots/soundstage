@@ -100,6 +100,8 @@ SOURCE: dict[str, Label] = {
     "occlusion_mode": Label("Muffles", "What an obstacle takes away", choices={
         "obstruction": ("Direct Sound Only", "Same room: the echo is still heard, as of a car behind a pillar"),
         "occlusion": ("Echo as Well", "Another room: as of a radio behind a closed door")}),
+    "ground_reflection": Label("Off the Ground", "The sound also reaches the camera by way of the ground, where the scene has "
+                               "one that reflects. Off for a recording from the open, which contains it already"),
     "reverb_send_db": Label("Echo", "More or less echo of the environment for this sound alone; off: the "
                             "usual share, and none for a sound without a place", "dB", (-24, 12), 0.0),
     "variants": Label("Variants", "Further sound files, separated by semicolons. One is drawn at random each time that "
@@ -179,6 +181,17 @@ SCENE: dict[str, Label] = {
     "occlusion_rate": Label("Check Rate", "How often per second the way from each sound to the camera is checked for "
                             "obstacles; 0: never", "Hz", (0, 30)),
     "occluder_min_size": Label("Smallest Size", "Smaller objects do not stand in the way of a sound", "m", (0, 20)),
+    "ground": Label("Ground", "What the ground is made of: it mirrors the sound, which gives weight on hard ground and a duller "
+                    "sound over grass. Counts for all wide, flat meshes; an object can be set apart", choices={
+        "snow": ("Snow", "Fresh snow or thick moss, the softest"),
+        "moss": ("Forest Floor", "Moss, dense heather, a soft forest floor"),
+        "soil": ("Loose Soil", "Loose ground: a dug field, litter in a wood"),
+        "grass": ("Grass", "Lawn, pasture, usual ground outdoors"),
+        "gravel": ("Gravel", "Gravel, a trodden field"),
+        "dirt": ("Dirt Road", "Dense ground: a dirt road, a gravel car park"),
+        "asphalt": ("Asphalt", "Roads and squares"),
+        "concrete": ("Concrete", "Concrete, stone, the floor of a hall"),
+        "water": ("Water", "Water, polished stone: mirrors nearly all of the sound")}),
     "instance_limit": Label("Copies Heard", "Of an object with a sound that is instanced many times, this many copies "
                             "are heard, those that come closest; 0: all", "", (0, 256)),
     "cull_db": Label("Cull Below", "Sounds that lie this far below the others, all together, are left out where nobody "

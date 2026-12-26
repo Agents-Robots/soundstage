@@ -16,16 +16,17 @@ from soundstage.blender import animated, contacts, emitters, schema
 SHOT = {"scene": "it was of another scene", "blend_file": "it was of another file",
         "time": "the frames, the frame rate or the sampling have changed", "units": "the unit scale has changed"}
 """Entries of the scene file that have to be the same, and what to say if they are not."""
-SETTINGS = ("listener", "speed_of_sound", "occlusion_rate", "occluder_min_size", "cull_db", "detail_voices")
-"""Scene settings that positions and visibility depend on."""
+SETTINGS = ("listener", "speed_of_sound", "occlusion_rate", "occluder_min_size", "ground", "cull_db", "detail_voices")
+"""Scene settings that positions, visibility and the ground depend on."""
 LEVELS = ("contact_level", "contact_speed")
 """Baked source keys that need no new pass: the scene file has the speeds of the contacts."""
 
 
 def motion(folder: Path, manifest: dict, sources: list[dict], owners: list[emitters.Emitter]) -> tuple[dict | None, str]:
-    """What the scene file in ``folder`` says about its motion (``listener``, ``occlusion``, ``motion``), if it
-    fits the start ``manifest`` of a new one and the new ``sources``; otherwise None and why not. The sources
-    get their tracks and contacts from it; those without contacts leave ``sources`` and ``owners``."""
+    """What the scene file in ``folder`` says about its motion (``listener``, ``occlusion``, ``ground``,
+    ``motion``), if it fits the start ``manifest`` of a new one and the new ``sources``; otherwise None and
+    why not. The sources get their tracks and contacts from it; those without contacts leave ``sources`` and
+    ``owners``."""
     try:
         old = json.loads((folder / "scene.json").read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -41,12 +42,12 @@ def motion(folder: Path, manifest: dict, sources: list[dict], owners: list[emitt
     for i in reversed(range(len(sources))):
         if not _take(sources[i], before[sources[i]["id"]]):
             del sources[i], owners[i]
-    return {"listener": old["listener"], "occlusion": old["occlusion"],
+    return {"listener": old["listener"], "occlusion": old["occlusion"], "ground": old["ground"],
             "motion": {**old["motion"], "sources": list(before.values())}}, ""
 
 
 def _another_shot(old: dict, manifest: dict, folder: Path) -> str | None:
-    known = "motion" in old and all(schema.SOURCE_KEYS.keys() <= s.keys() for s in old["sources"])
+    known = "motion" in old and "ground" in old and all(schema.SOURCE_KEYS.keys() <= s.keys() for s in old["sources"])
     if not known or any(old[key] != manifest[key] for key in ("format", "version", "generator")) \
             or not (folder / old["arrays"]).is_file():
         return "the earlier bake was made by another version"

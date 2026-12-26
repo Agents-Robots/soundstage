@@ -49,6 +49,7 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `occlusion` | bool | true | Bake visibility for this source and apply occlusion ([model](../../research/models/occlusion.md)). |
 | `occlusion_radius` | float m | 0.25 | Size of the source: the smallest radius of the visibility points around the path (soft edges for large sources). |
 | `occlusion_mode` | `"obstruction"` \| `"occlusion"` | `"obstruction"` | `obstruction`: only the direct sound is occluded, the reverb send stays (a car behind a pillar, same space). `occlusion`: the send is occluded too (behind a closed door, another space). |
+| `ground_reflection` | bool | true | The sound also arrives by way of the [ground](#ground), where there is one. false for a recording from the open that contains it. |
 | `reverb_send_db` | float \| null | null | Send level to the scene reverb, added to the scene's `reverb_send_db`; null = 0 dB for spatial sources, no send for beds. |
 | `contact_with` | str \| null | null | Contact: the object or collection that is touched; null = whatever is below. |
 | `contact_level` | float | 1.0 | Contact: how much the speed changes the level. 1 = in proportion to the speed, 6 dB per doubling; 0 = all alike. |
@@ -164,6 +165,7 @@ A dict on the scene. Missing keys take the default. Command-line `--set key=valu
 | `occlusion_cutoff_hz` | 1500 | Transmission low-pass: a fully occluded source is a further −3 dB here. |
 | `occlusion_rate` | 10.0 | Visibility samples per second in the bake; 0 = no visibility (bake). |
 | `occluder_min_size` | 2.0 m | Objects whose bounding-box diagonal is smaller do not occlude (bake). |
+| `ground` | null | What the ground is made of: `snow`, `moss`, `soil`, `grass`, `gravel`, `dirt`, `asphalt`, `concrete`, `water`, or a flow resistivity in kPa·s/m². All wide, flat meshes then [reflect sound](#ground). null = only objects with `sfx_ground` do (bake). |
 | `reverb` | null | Environment: an EFX preset name (`hangar`, `city`, `forest`, `spacestation_hall`, … 113 in all, `soundstage presets`) or an impulse-response file (WAV/FLAC, used as recorded). null = no reverb. |
 | `reverb_send_db` | 0.0 | Send level of all sources (added to each source's `reverb_send_db`). |
 | `reverb_room_rolloff` | null | Distance rolloff of the send (EFX); null = the preset's room rolloff (0 for nearly all presets). |
@@ -261,6 +263,44 @@ property `sfx_occluder` on the object, or on the collection that is instanced, o
 | missing | as above |
 | `False` or `"off"` | never occludes: foliage, fences, nets, grilles, scaffolding and other open structures, helper meshes that render |
 | `"mesh"` | uses the object's real triangles (arches, gates, L-shaped or hollow buildings: parts whose box closes an opening); static objects only |
+
+## Ground
+
+Sound also reaches the camera by way of the ground: with more weight over asphalt, duller over grass
+([model](../../research/models/ground-reflection.md)). Nothing reflects until the scene says what is ground, in one of
+two ways:
+
+- the scene setting `ground` names the kind of ground for every rendered mesh object, mesh instance and surface of a
+  curve that is at least 3.5 m wide, not higher than 0.45 of its width, and does not consist of materials that only emit
+  or pass light: roads, fields, decks, flat roofs;
+- the custom property `sfx_ground` on an object, or on the collection that is instanced, counts more, whatever the
+  object's size and shape:
+
+| `sfx_ground` | Effect |
+|---|---|
+| missing | as the scene setting says |
+| a kind of ground, or its flow resistivity in kPa·s/m² | is ground of that kind |
+| `False` or `"off"` | reflects nothing |
+
+| Kind | kPa·s/m² | |
+|---|---|---|
+| `snow` | 12.5 | fresh snow |
+| `moss` | 31.5 | moss, dense heather |
+| `soil` | 80 | loose ground, a forest floor |
+| `grass` | 200 | lawn, pasture |
+| `gravel` | 500 | gravel, a trodden field |
+| `dirt` | 2000 | a dirt road, a gravelled yard |
+| `asphalt`, `concrete` | 20 000 | hard and dense |
+| `water` | 200 000 | |
+
+- Ten times per second the bake looks for the ground between each sound and the camera, where the sound would be
+  reflected. On a landscape it takes the mean plane around that point.
+- Objects hidden from rendering are no ground; objects disabled in viewports are. What makes the sound is not its own
+  ground: the object, what is parented to it, and for a speaker the object that it is parented to. Ground may move, as
+  the deck of a ship.
+- The height above the ground decides what is heard. A sound comes from the origin of its object: on hard ground, one
+  that lies in the ground is 6 dB louder than in the open. Put it where the sound is made (`offset`).
+- Instances that geometry nodes scatter over the ground count if they do not move.
 
 ## Helper API (`soundstage/blender/tag.py`)
 

@@ -107,7 +107,7 @@ Three decisions behind the script:
   one of the objects, and the box around a hilly tile reaches over the flat ground beside it, which
   hid the racer in 136 of the shot's 288 frames. Where buildings do stand in the way, keep occlusion
   on and mark such objects `sfx_occluder = "mesh"`
-  ([usage](usage.md#4-environment-occluders-and-reverb)).
+  ([usage](usage.md#4-environment-occluders-ground-and-reverb)).
 
 ## Check it without listening
 

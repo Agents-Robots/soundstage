@@ -73,7 +73,7 @@ def parts_of(obj, bone: str | None = None) -> list[Part]:
 
 
 def _family(obj) -> set:
-    """What moves with a body and is no ground for it: what is parented to it, and a whole character."""
+    """What is parented to an object, and the whole of a character."""
     rig = emitters.rig_of(obj)
     out = {obj, *obj.children_recursive}
     if rig is not None:
@@ -83,6 +83,11 @@ def _family(obj) -> set:
     if obj.instance_type == "COLLECTION" and obj.instance_collection is not None:
         out |= set(obj.instance_collection.all_objects)
     return out
+
+
+def family_of(obj, parts: list[Part]) -> set:
+    """What moves with the body of a sound on ``obj``, and so is no ground for it."""
+    return _family(obj).union(*(_family(part.obj) for part in parts))
 
 
 def _outermost(points: np.ndarray) -> np.ndarray:
@@ -116,7 +121,7 @@ class Body:
 
     def __init__(self, em: emitters.Emitter, bone: str | None):
         self.em, self.bone, self.parts = em, bone, parts_of(em.obj, bone)
-        self.family = _family(em.obj).union(*(_family(part.obj) for part in self.parts))
+        self.family = family_of(em.obj, self.parts)
         self.kept: dict[Part, np.ndarray] = {}  # points of parts that keep their shape
         self.chosen: dict[Part, tuple[int, np.ndarray]] = {}  # vertices of the others, for a mesh of so many
 

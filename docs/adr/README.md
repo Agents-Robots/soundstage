@@ -27,3 +27,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0015](0015-level-of-moving-sources.md) | The level of a moving source: the field of a moving monopole, on by default | Accepted |
 | [0016](0016-extension-runs-the-command-line.md) | The Blender extension edits the tags and runs the command line | Accepted |
 | [0017](0017-reverb-send-by-sound-power.md) | A source feeds the reverb by its sound power, environments are given by their critical distance | Accepted |
+| [0018](0018-ground-reflection.md) | The ground reflects: a plane per source found in the bake, a spherical-wave coefficient in the render | Accepted |

@@ -23,7 +23,7 @@ REQUIRED = object()
 
 @dataclass(frozen=True)
 class Field:
-    kind: str  # "str", "float", "bool", "int", "vec3", "phase", "str_list", "choice", "frames", "db_list"
+    kind: str  # "str", "float", "bool", "int", "vec3", "phase", "str_list", "choice", "frames", "db_list", "ground"
     default: object
     choices: tuple[str, ...] | None = None
     min: float | None = None
@@ -41,6 +41,12 @@ QUALITIES = ("standard", "high")
 OCCLUSION_MODES = ("obstruction", "occlusion")
 PAN_REFERENCES = ("camera", "screen")
 REVERB_SEND_LAWS = ("power", "revised", "efx")
+GROUNDS = {"snow": 12.5, "moss": 31.5, "soil": 80.0, "grass": 200.0, "gravel": 500.0, "dirt": 2000.0, "asphalt": 20000.0,
+           "concrete": 20000.0, "water": 200000.0}
+"""Kinds of ground and their effective flow resistivity in kPa s/m2, after the classes A to H of Nordtest ACOU 104
+(research/models/ground-reflection.md)."""
+RESISTIVITIES = (1.0, 1e6)
+"""Limits of a flow resistivity given as a number, kPa s/m2."""
 
 SOURCE_KEYS: dict[str, Field] = {
     "sample": Field("str", REQUIRED),
@@ -79,6 +85,7 @@ SOURCE_KEYS: dict[str, Field] = {
     "occlusion": Field("bool", True, phase=3),
     "occlusion_radius": Field("float", 0.25, min=0.0, phase=3),  # source size: least Fresnel radius
     "occlusion_mode": Field("choice", "obstruction", choices=OCCLUSION_MODES, phase=3),
+    "ground_reflection": Field("bool", True, phase=4),
     "reverb_send_db": Field("float", None, nullable=True, phase=3),  # None: 0 dB spatial, no send for beds
     "variants": Field("str_list", (), phase=4),
     "gain_jitter_db": Field("float", 0.0, min=0.0, phase=4),
@@ -123,6 +130,7 @@ SCENE_SETTINGS: dict[str, Field] = {
     "read_speakers": Field("bool", True, phase=3),
     "occlusion_rate": Field("float", 10.0, min=0.0, phase=3),  # visibility samples per second; 0: none
     "occluder_min_size": Field("float", 2.0, min=0.0, phase=3),  # m: smaller objects do not occlude
+    "ground": Field("ground", None, choices=tuple(GROUNDS), nullable=True, phase=4),  # what wide, flat meshes are
     "instance_limit": Field("int", 32, min=0, phase=3),
     "cull_db": Field("float", -40.0, max=-1.0, nullable=True, phase=4),  # culling budget per group; None: off
     "detail_voices": Field("int", 64, min=1, nullable=True, phase=4),  # full chain per group; others far field
@@ -134,11 +142,11 @@ IMPLEMENTED_PHASE = 3
 IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "detail_voices", "doppler_level",
                                "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db", "gain_prop", "pitch_prop",
                                "bone", "contact_with", "contact_level", "contact_speed", "contact_min_speed",
-                               "contact_reach"})
+                               "contact_reach", "ground", "ground_reflection"})
 """Phase 4 keys that are implemented (Phase 4 items are picked by need, in any order)."""
 
 BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_speakers", "occlusion_rate",
-                 "occluder_min_size", "instance_limit")
+                 "occluder_min_size", "ground", "instance_limit")
 """Scene settings used only by the bake; overriding them at render time changes nothing."""
 
 BAKED_KEYS = ("id", "contact_with", "contact_level", "contact_speed", "contact_min_speed", "contact_reach", "bone",
@@ -148,6 +156,29 @@ BAKED_KEYS = ("id", "contact_with", "contact_level", "contact_speed", "contact_m
 
 def _is_number(v: object) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def resistivity(ground: object) -> float | None:
+    """Flow resistivity in kPa s/m2 of a kind of ground, or of one given by that number; None for what is no
+    ground (null, false, 0, "off", ""). ValueError for anything else."""
+    if isinstance(ground, str):
+        name = ground.strip().lower()
+        if name in GROUNDS:
+            return GROUNDS[name]
+        if name in ("", "off", "none", "null") or switch(name) is False:
+            return None
+        try:
+            ground = float(name)
+        except ValueError:
+            raise ValueError(f"{ground!r} is neither a kind of ground ({', '.join(GROUNDS)}) nor a flow resistivity in "
+                             f"kPa s/m2{presets.did_you_mean(name, GROUNDS)}") from None
+    if ground is None or (isinstance(ground, (bool, int, float)) and not ground):
+        return None
+    low, high = RESISTIVITIES
+    if not _is_number(ground) or not low <= ground <= high:
+        raise ValueError(f"expected a kind of ground ({', '.join(GROUNDS)}) or a flow resistivity from {low:g} to {high:g} "
+                         f"kPa s/m2, got {ground!r}")
+    return float(ground)
 
 
 def _check(key: str, field: Field, value: object) -> str | None:
@@ -161,6 +192,11 @@ def _check(key: str, field: Field, value: object) -> str | None:
         return f"{key}: expected true/false, got {value!r}"
     if kind == "choice" and value not in field.choices:
         return f"{key}: {value!r} is not one of {', '.join(field.choices)}"
+    if kind == "ground":
+        try:
+            resistivity(value)
+        except ValueError as e:
+            return f"{key}: {e}"
     if kind in ("float", "int"):
         if not _is_number(value):
             return f"{key}: expected a number, got {value!r}"
@@ -306,11 +342,11 @@ def parse_value(key: str, text: str, fields: dict[str, Field] = SCENE_SETTINGS) 
         if switch(text) is None:
             raise ValueError(f"{key}: expected true/false, got {text!r}")
         return switch(text)
-    if field.kind in ("frames", "db_list", "vec3", "str_list", "phase"):
+    if field.kind in ("frames", "db_list", "vec3", "str_list", "phase", "ground"):
         try:
             return json.loads(text)
         except ValueError:
             if field.kind == "str_list":  # as the panel shows it: "step 1.wav; step 2.wav"
                 return [part.strip() for part in text.split(";") if part.strip()]
-            return text  # "random"; anything else fails the validation
+            return text  # "random", "grass"; anything else fails the validation
     return text

@@ -10,9 +10,9 @@ Run headless (or through ``soundstage bake``)::
 Steps: run tagging scripts (``--run``, not saved to the .blend), read the settings and the sources with
 their sound files (collect.py), step through frames and sub-frames over the shot plus padding, note the
 listener (active camera per frame) and every source's place (tracks.py), its volume and pitch where they
-change (animated.py) and how much of its sound arrives (visibility.py), write the scene file
-(docs/spec/scene-format.md). With ``--keep-motion`` all that takes the steps comes from the scene file of the
-last bake, if it still fits (earlier.py).
+change (animated.py) and how much of its sound arrives (visibility.py), find the ground that reflects it
+(ground.py), write the scene file (docs/spec/scene-format.md). With ``--keep-motion`` all that takes the
+steps comes from the scene file of the last bake, if it still fits (earlier.py).
 
 Uses bpy, stdlib and Blender's bundled numpy only.
 """
@@ -46,10 +46,11 @@ _import_package()
 import bpy  # noqa: E402
 import numpy as np  # noqa: E402
 
-from soundstage.blender import collect, earlier, physics, util, viewport  # noqa: E402
+from soundstage.blender import collect, earlier, ground, physics, util, viewport  # noqa: E402
 from soundstage.blender.animated import Animated  # noqa: E402
 from soundstage.blender.contacts import Contacts  # noqa: E402
 from soundstage.blender.emitters import Emitter, Places  # noqa: E402
+from soundstage.blender.ground import Ground  # noqa: E402
 from soundstage.blender.tracks import Shot, Tracks, padding_warning, shot_of  # noqa: E402
 from soundstage.blender.util import detail, log  # noqa: E402
 from soundstage.blender.visibility import Visibility  # noqa: E402
@@ -82,16 +83,17 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, contacts: Contacts, visibility: Visibility | None,
-           listener: str | None) -> None:
+           below: Ground | None, listener: str | None) -> None:
     """Step through the shot and note every sample. Objects that nothing baked depends on are hidden
     meanwhile, and the scene is left at the frame it was at."""
     original_frame = scene.frame_current
-    needed = [obj for em in [*tracks.owners, *changes.owners] for obj in (em.obj, em.instancer)]
+    moving = below.owners if below is not None else []
+    needed = [obj for em in [*tracks.owners, *changes.owners, *moving] for obj in (em.obj, em.instancer)]
     needed += [*contacts.needed, util.listener_object(scene, listener)]
     if visibility is not None:
         needed += visibility.occluders.evaluated_objects()
     hidden = util.hide_unneeded(scene, needed)
-    n, sources, places = len(shot.frames), len(tracks.owners), Places([*tracks.owners, *contacts.owners])
+    n, sources, places = len(shot.frames), len(tracks.owners), Places([*tracks.owners, *contacts.owners, *moving])
     followed = f"{count(sources, 'sound source')} and the camera" if sources else "the camera"
     log(f"following {followed} over frames {shot.start} to {shot.end} "
         f"({(shot.end - shot.start + 1) / shot.fps:.1f} s at {shot.fps:g} fps)")
@@ -117,6 +119,8 @@ def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, contacts: Conta
         contacts.sample(places)
         if visibility is not None:
             visibility.sample(k, depsgraph, at, tracks.src_pos[:k + 1])
+        if below is not None:
+            below.sample(places)
     util.unhide(hidden)
     scene.frame_set(original_frame)
 
@@ -133,13 +137,15 @@ def measure(scene, shot: Shot, sources: list[dict], owners: list[Emitter], setti
     tracks = Tracks(shot, spatial, [em for em, s in zip(owners, sources) if s["spatial"]])
     changes, contacts = Animated(shot, sources, owners), Contacts(scene, shot, sources, owners)
     visibility = Visibility.of(scene, shot, spatial, settings, changes)
-    follow(scene, shot, tracks, changes, contacts, visibility, settings["listener"])
+    below = Ground.of(scene, shot, spatial, tracks.owners, settings, changes)
+    follow(scene, shot, tracks, changes, contacts, visibility, below, settings["listener"])
     seen, occlusion = visibility.finish() if visibility else ({}, None)
+    planes, reflecting = below.finish(tracks) if below else ({}, None)
     without_contacts, left_out = contacts.finish(sources, owners)
-    doubts = [visibility and visibility.problem, tracks.missing(), *changes.doubts(), *left_out,
+    doubts = [visibility and visibility.problem, tracks.missing(), *changes.doubts(), *left_out, below and below.problem(),
               padding_warning(shot, spatial, tracks, settings["speed_of_sound"])]
-    return {**tracks.arrays(), **changes.arrays(), **seen}, {
-        "listener": {"objects": tracks.listeners}, "occlusion": occlusion,
+    return {**tracks.arrays(), **changes.arrays(), **seen, **planes}, {
+        "listener": {"objects": tracks.listeners}, "occlusion": occlusion, "ground": reflecting,
         "motion": {"baked": now(), "warnings": [d for d in doubts if d], "sources": without_contacts}}
 
 
@@ -165,7 +171,7 @@ def bake(args: argparse.Namespace) -> None:
     base = str(Path(blend).parent) if blend else None
     settings["reverb"] = collect.resolve_reverb(settings["reverb"], settings["samples_root"], base)
     collect.check_listener(scene, settings["listener"])
-    viewport.enable(scene, [scene.objects[settings["listener"]]] if settings["listener"] else [])
+    viewport.enable(scene, [*ground.marked(), *([scene.objects[settings["listener"]]] if settings["listener"] else [])])
     manifest = {
         "format": FORMAT,
         "version": VERSION,

@@ -139,7 +139,9 @@ frames. The final check is by ear.
   and pitch follow keyframes, such as the throttle of an engine.
 - **Environment**: occlusion behind buildings and vehicles, baked by ray casting in Blender
   (quieter, duller, low frequencies bending around edges); reverb from 113 named environments
-  (hangar, city street, forest, space station …) or an impulse response. How much of it is
+  (hangar, city street, forest, space station …) or an impulse response; the reflection of the ground, from
+  snow to asphalt, with the interference that depends on heights and distance
+  ([E26](research/experiments/E26-ground-reflection.md)). How much of it is
   heard follows from the distance of a sound, calibrated against 270 measured places
   ([E25](research/experiments/E25-reverb-balance.md)); far traffic does not fill it.
 - **Scale**: thousands of sources. The loudest 64 of each group run the full chain, the rest a

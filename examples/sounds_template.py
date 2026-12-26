@@ -45,11 +45,12 @@ OCCLUDERS = {
     # "Trees": False,          # a collection
     # "Archway": "mesh",
 }
+GROUND = None  # what wide, flat meshes are made of: "asphalt", "grass", "gravel", "snow", "water" ...; None: no reflection
 
 scene = bpy.context.scene
 for obj in scene.objects:
     tag.clear_sounds(obj)
-tag.set_scene_settings(samples_root=str(SAMPLES) + "/", reverb=REVERB)
+tag.set_scene_settings(samples_root=str(SAMPLES) + "/", reverb=REVERB, ground=GROUND)
 for name, mode in OCCLUDERS.items():
     target = bpy.data.objects.get(name) or bpy.data.collections.get(name)
     if target is None:

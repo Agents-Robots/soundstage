@@ -68,7 +68,7 @@ def build_car(name, collection):
 - **Groups** become stems: use a few meaningful ones (`engines`, `traffic`, `crowd`, `sfx`,
   `ambience`, `music`) so the stems are useful in Fairlight.
 
-## 4. Mark what sound should pass through
+## 4. Mark what sound passes through and what reflects it
 
 Every rendered mesh of 2 m or more occludes by its bounding box, a merged mesh by the boxes of its
 parts. Fog and
@@ -86,6 +86,17 @@ Merged meshes are fine as long as their parts are separate islands (a district o
 mesh gives one box per building); a single connected part that wraps around open space (a ring of
 brackets joined by a band, a courtyard building) needs `"mesh"`. Hidden helper geometry that still
 renders (proxies, colliders) should be `hide_render = True` or `sfx_occluder = False`.
+
+Say in the same place what the ground is made of; without it the ground reflects nothing
+([rules and kinds](spec/tagging.md#ground)):
+
+```python
+road["sfx_ground"] = "asphalt"
+meadow["sfx_ground"] = "grass"
+```
+
+A sound comes from the origin of its object. Origins that lie on the ground need an `offset` up to where the sound is
+made.
 
 ## 5. Scene settings
 

@@ -29,6 +29,7 @@ The panel holds no values of its own. Reading and writing goes to where the engi
 | the sound of a Speaker object | the speaker's own field, if it has one that can hold the value; else the custom property `sfx_<key>` ([speakers](tagging.md#speaker-objects)). A gain above 0 dB, for example, exceeds a speaker's volume and becomes `sfx_gain_db`. |
 | Environment, Sources and Precision | `scene["sfx_settings"]` ([scene settings](tagging.md#scene-settings-scenesfx_settings)) |
 | Blocks Sound | the custom property `sfx_occluder` of the object |
+| Ground of the selected object | the custom property `sfx_ground` of the object |
 | Output, Loudness, Into the Sequencer, One File per Group, Preview Range Only | the extension's own properties of the scene; on the command line they are options |
 
 - A setting that was never touched is not stored and shows the engine's default. A setting that can

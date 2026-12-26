@@ -45,12 +45,14 @@ def make_scene(tmp_path):
     ``listener`` (N, 4, 4) replaces the static listener at the origin; ``cuts`` are frames where
     the listener changes (camera switches); ``src_fwd`` (N, S, 3) gives emitter forward vectors;
     ``visibility`` is (frames (M,), values (M, S, bands)) for occlusion (bands 250, 1000, 4000 Hz);
+    ``ground`` is (nx, ny, nz, height, flow resistivity) for all sources and the whole shot, or (frames (M,),
+    values (M, S, 5)), NaN where there is none;
     ``frame`` gives the listener's frame edges (x / -z left, right), constant (2,) or per sample (N, 2);
     ``gains`` and ``pitches`` (N, G) are what the sources' "automation" columns point to.
     """
 
     def make(sources, positions=None, *, frame_start=1, frame_end=60, fps=30, fps_base=1.0, settings=None,
-             substeps=1, listener=None, cuts=(), src_fwd=None, visibility=None, frame=None, gains=None, pitches=None):
+             substeps=1, listener=None, cuts=(), src_fwd=None, visibility=None, ground=None, frame=None, gains=None, pitches=None):
         manifest = build_manifest(sources=sources, frame_start=frame_start, frame_end=frame_end,
                                   fps=fps, fps_base=fps_base, substeps=substeps, settings=settings)
         frames = frame_start + np.arange((frame_end + 1 - frame_start) * substeps + 1) / substeps
@@ -77,6 +79,10 @@ def make_scene(tmp_path):
             arrays["vis_frames"] = np.asarray(visibility[0], dtype=np.float64)
             arrays["src_visibility"] = np.asarray(visibility[1], dtype=np.float32)
             manifest["occlusion"] = {"bands_hz": [250.0, 1000.0, 4000.0]}
+        if ground is not None:
+            at, planes = ground if len(ground) == 2 else (frames, np.tile(ground, (len(frames), n_tracks, 1)))
+            arrays["ground_frames"] = np.asarray(at, dtype=np.float64)
+            arrays["src_ground"] = np.asarray(planes, dtype=np.float32)
         return load_scene(write_scene(tmp_path / "scene", manifest, arrays))
 
     return make

@@ -238,7 +238,7 @@ on an object inside an asset collection gives one source per instance of that co
 (collection instances and geometry-nodes scatters), at most `instance_limit` (32) per tagged object,
 the ones that come closest to the camera.
 
-## 4. Environment: occluders and reverb
+## 4. Environment: occluders, ground and reverb
 
 **Occlusion** works without setup: every rendered mesh larger than 2 m blocks sound with its
 bounding box (a merged mesh with the boxes of its parts); a source behind it gets quieter and
@@ -255,6 +255,21 @@ an object or on the collection that is instanced:
 Per source: `occlusion=False` to switch it off, `occlusion_mode="occlusion"` for a source in another
 room (behind a closed door: its reverb is muffled too). Scene: `occlusion_gain_db`,
 `occlusion_cutoff_hz` set how much passes through walls (render-time, no new bake).
+
+**Ground**: outdoors, sound also comes off the ground, and that is part of what makes a car on a road or a
+plane over a field sound as if it were there: more weight over asphalt, a hollow middle over grass that moves as the
+source does. Say what the ground is made of, for the whole scene or for single objects:
+
+```python
+tag.set_scene_settings(ground="grass")                       # every wide, flat mesh: snow, moss, soil, grass, gravel,
+bpy.data.objects["Road"]["sfx_ground"] = "asphalt"           # dirt, asphalt, concrete, water
+bpy.data.objects["Glass Roof"]["sfx_ground"] = False         # this one reflects nothing
+```
+
+The bake finds the ground below every sound ([rules](spec/tagging.md#ground)), so a change needs a new bake.
+A sound comes from the origin of its object, and its height matters here: for a car whose origin lies on the road, give the
+height of the engine with `offset=(0, 0, 0.5)`. `ground_reflection=False` takes it from a single sound, such as a
+recording of a pass outdoors, which has the ground in it.
 
 **Reverb**: one environment per shot, by name, at render time or in the scene settings:
 
@@ -452,4 +467,6 @@ Things that differ from a person's workflow:
 | Source muffled though it is in view | An open or invisible object blocks it (foliage, a fence, a helper mesh that renders), or a connected part whose box covers open space | `soundstage inspect` lists the objects that block each source; mark them `sfx_occluder=False` (or `"mesh"`) |
 | Muffled through an arch or open structure | Its bounding box closes the opening | `sfx_occluder="mesh"` on that object |
 | Too many or too few engines in instanced traffic | `instance_limit` keeps the 32 closest per tagged object | Raise or lower `instance_limit` in the scene settings |
+| "no ground was found below any sound", or "no sound has ground below it" | The scene setting `ground` finds only wide, flat meshes; or the sounds belong to the object that is the ground | `sfx_ground` with the kind of ground on the object ([rules](spec/tagging.md#ground)) |
+| A pass sounds hollow or like a flanger | The reflection of a hard ground, with the source and the camera high above it: that is what it does outdoors | A softer `ground`, a source closer to the road, or `ground_reflection=False` |
 | Bake slow with occlusion | Many occluding sources or moving occluders | `tag.set_scene_settings(occlusion_rate=5)`; `occlusion=False` on distant sources that are never hidden |

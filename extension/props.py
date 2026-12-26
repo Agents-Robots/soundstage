@@ -121,6 +121,10 @@ def _properties(key: str, field: schema.Field, label: labels.Label, read: Callab
         return {key: EnumProperty(
             **words, items=items, set=lambda self, i: set_(self, field.choices[i]),
             get=lambda self: field.choices.index(v) if (v := read(self.id_data, key)) in field.choices else 0)}
+    if field.kind == "ground":
+        return _grounds(key, words, [("OFF", "None", "Sound comes to the camera on the straight way alone")],
+                        lambda owner: read(owner, key),
+                        lambda owner, value: write(owner, key, None if value == "off" else value))
     if field.kind == "vec3":
         return {key: FloatVectorProperty(**words, size=3, precision=2, get=get,
                                          set=lambda self, value: set_(self, [exact(v) for v in value]))}
@@ -168,6 +172,40 @@ def _properties(key: str, field: schema.Field, label: labels.Label, read: Callab
     raise NotImplementedError(f"{key}: no property for the kind {field.kind!r}")
 
 
+OWN_VALUE = 200.0
+"""What a ground starts with that is given by its number: that of grass."""
+
+
+def _grounds(key: str, words: dict, first: list[tuple[str, str, str]], read: Callable, write: Callable) -> dict:
+    """The properties for a kind of ground: the choice, and the number behind it for one that has no name.
+    ``first`` are the choices before the kinds: what stands for no value (None), and for no ground."""
+    kinds = labels.SCENE["ground"].choices
+    items = [*first, *((name, *kinds[name]) for name in schema.GROUNDS),
+             ("NUMBER", "By Its Number", "A ground given by its flow resistivity, as measured or from a table")]
+    names = [name for name, *_ in items]
+
+    def get(self):
+        value = read(self.id_data)
+        try:
+            flow = schema.resistivity(value)
+        except ValueError:
+            return 0
+        kind = value.strip().lower() if isinstance(value, str) else ""
+        return names.index("AUTO" if value is None and "AUTO" in names else "OFF" if flow is None else
+                           kind if kind in schema.GROUNDS else "NUMBER")
+
+    def set_(self, i):
+        write(self.id_data, {"AUTO": None, "OFF": "off", "NUMBER": OWN_VALUE}.get(names[i], names[i]))
+
+    low, high = schema.RESISTIVITIES
+    return {key: EnumProperty(**words, items=[(*item, i) for i, item in enumerate(items)], get=get, set=set_),
+            f"{key}_number": FloatProperty(
+                name="kPa s/m²", description="Flow resistivity of the ground: the higher, the harder. Grass about 200, "
+                "asphalt 20000", min=low, max=high, precision=0, step=1000,
+                get=lambda self: schema.resistivity(read(self.id_data)) or OWN_VALUE,
+                set=lambda self, value: write(self.id_data, exact(value)))}
+
+
 def settings_group(name: str, fields: dict, words: dict, read: Callable, write: Callable) -> type:
     """A property group with the settings that the engine implements."""
     found = {}
@@ -191,7 +229,7 @@ SoundSettings = settings_group("SOUNDSTAGE_PG_sound", schema.SOURCE_KEYS, labels
 SceneSettings = settings_group("SOUNDSTAGE_PG_scene", schema.SCENE_SETTINGS, labels.SCENE, access.read_scene,
                                access.write_scene)
 
-OCCLUDER = "sfx_occluder"
+OCCLUDER, GROUND = "sfx_occluder", "sfx_ground"
 _BLOCKS = (
     ("AUTO", "By Its Size", "Its bounding box, or the boxes of its parts, stand in the way of sound if it is large enough", 0),
     ("OFF", "Never", "Sound passes: foliage, fences, nets, scaffolding, helper objects", 1),
@@ -212,6 +250,13 @@ def _set_blocks(self, i: int) -> None:
         del self.id_data[OCCLUDER]
 
 
+def _write_ground(obj, value: object) -> None:
+    if value is not None:
+        obj[GROUND] = value
+    elif GROUND in obj:
+        del obj[GROUND]
+
+
 class ObjectSettings(bpy.types.PropertyGroup):
     """``object.soundstage``"""
 
@@ -219,6 +264,13 @@ class ObjectSettings(bpy.types.PropertyGroup):
     sound: PointerProperty(type=SoundSettings)
     blocks: EnumProperty(name="Blocks Sound", description="Whether this object muffles the sounds behind it.\n"
                          f"In scripts: {OCCLUDER}", items=_BLOCKS, get=_blocks, set=_set_blocks)
+
+
+ObjectSettings.__annotations__.update(_grounds("ground", {
+    "name": "Ground", "description": "Whether this object mirrors sound as the ground does, and what it is made of.\n"
+    f"In scripts: {GROUND}"}, [
+        ("AUTO", "As the Scene", "If it is wide and flat, it is what the ground of the scene is made of"),
+        ("OFF", "Never", "It mirrors no sound")], lambda obj: obj.get(GROUND), _write_ground))
 
 
 def _row(self) -> int:

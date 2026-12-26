@@ -113,14 +113,14 @@ soundstage make shot.blend --keep-motion
 
 | Kept | Read again |
 |---|---|
-| positions and directions, the camera, obstacles, keyframed volume and pitch, contacts with their speeds, the results of physics | which sounds there are and all their parameters, `contact_level` and `contact_speed` among them; the scene settings |
+| positions and directions, the camera, obstacles, the ground, keyframed volume and pitch, contacts with their speeds, the results of physics | which sounds there are and all their parameters, `contact_level` and `contact_speed` among them; the scene settings |
 
 - What the kept part depends on is compared, as far as it can be read without following the motion: frames, frame
   rate, `substeps` and `pad_seconds`, unit scale, Blender's version, the settings `listener`, `speed_of_sound`,
-  `occlusion_rate`, `occluder_min_size`, `cull_db` and `detail_voices`; per sound its object, `bone`, `offset`,
+  `occlusion_rate`, `occluder_min_size`, `ground`, `cull_db` and `detail_voices`; per sound its object, `bone`, `offset`,
   `forward_axis`, `occlusion_radius`, where its volume and pitch come from, and what it touches and how. If one of them
   has changed, or a sound is new, the motion is followed again and a hint says why.
-- **Something that moves in another way than before is not noticed**, nor a moved wall, another lens or
+- **Something that moves in another way than before is not noticed**, nor a moved wall, another `sfx_ground`, another lens or
   different values of keyframes on the volume. This is what the option says: only the sounds have changed.
 - A sound that was muted meanwhile keeps its place in the scene file and can come back.
 - The levels that decide which visibility rays are left out ([above](#changing-sounds)) are those of the
@@ -241,7 +241,7 @@ once from their start before the shot is sampled, which can take as long as in B
 fail the bake with object, entry index and reason, and so does a scene without a camera. A scene
 without sounds gives an empty scene file and a warning. The bake-time scene settings
 (`samples_root`, `substeps`, `pad_seconds`, `listener`, `read_speakers`, `occlusion_rate`,
-`occluder_min_size`, `instance_limit`) come from `scene["sfx_settings"]`, which a `--run` script can
+`occluder_min_size`, `ground`, `instance_limit`) come from `scene["sfx_settings"]`, which a `--run` script can
 set; `--set`, `--substeps` and `--pad` override them. All other settings given with `--set` go into
 the scene file, as the defaults of its renders.
 

@@ -50,7 +50,8 @@ emission side (mono, emission rate f_e = f_s · oversample):
         ─▶ animated pitch and volume ─▶ air absorption ─▶ rear low-pass ─▶ delay line (emission samples)
 
 reception side (per ear, f_s):
-  τ_read,L/R(t) (Doppler factor, sync, ITD, rate clamp) ─▶ fractional-delay read ─▶ occlusion low-pass
+  τ_read,L/R(t) (Doppler factor, sync, ITD, rate clamp) ─▶ fractional-delay read
+        [ + second read at τ_read + τ_g ─▶ ground filter ] ─▶ occlusion low-pass
         ─▶ head shadow (per ear) ─▶ × gain · g_dist · g_motion · g_cone · g_rear · G_occ ─▶ × pan gains ─▶ group bus
   centre read (no ITD) ─▶ × send gain ─▶ reverb bus
   at jumps: a second read with the parameters before the jump held, 10 ms equal-power crossfade
@@ -425,6 +426,64 @@ intermediate filter is stable and modulation does not zipper. The air absorption
 TPT state-variable filters ([air absorption](#air-absorption)), equally free of zipper noise when
 their parameters move.
 
+## Ground reflection
+
+Where the scene file has a ground for a source (`src_ground`,
+[scene-format.md](scene-format.md); found by the bake for objects with `sfx_ground` and with the scene setting
+`ground`), each ear hears it a second time, by way of the ground ([model](../../research/models/ground-reflection.md),
+measured in [E26](../../research/experiments/E26-ground-reflection.md)):
+
+```
+y(t) = x(t − τ_read) + h_g ∗ x(t − τ_read − τ_g)
+```
+
+**Geometry.** The ground at a sample is a plane `n · x = h` with a flow resistivity `σ` (kPa·s/m²). `r₁` is the length
+of the direct way, `r₂` the retarded distance to the listener mirrored in the plane, `p' = p − 2 (n·p − h) n`, solved
+like that to the listener itself; `h_s` and `h_l` are the heights of source (at emission) and listener above it:
+
+```
+τ_g   = (r₂ − r₁) / c + σ_τ · N(t)          cos θ = (h_s + h_l) / r₂
+```
+
+A source counts as at least 0.05 m above the ground; more than 0.5 m below it the reflection fades and is gone at 1 m.
+It also fades where the listener is less than 0.05 m above the plane. Both ears share `τ_g` and the filter, those of the
+middle of the head. Between baked samples `n`, `h` and `log σ` are linear, unless the reflection's delay would change by
+2 % of the time between them or more: then the ground is another one, and the reflection fades out towards the middle
+and in again with the plane of the nearer sample. Samples without a ground (NaN) count as weight 0. A `ground_reflection`
+of `false` takes the reflection from a source.
+
+**Filter.** `h_g` stands for `Q · r₁ / r₂` times the weight, with the reflection coefficient of a spherical wave over
+a locally reacting plane (time dependence `e^{+jωt}`, `w` the Faddeeva function):
+
+```
+β  = 1 / (1 + 0.070 X − j 0.107 X),     X = (f / 1000 σ)^−0.632                       (Miki)
+R  = (cos θ − β) / (cos θ + β)
+Q  = R + (1 − R) · (1 − j √π d w(−d)),   d = sqrt(−j π f r₂ / c) · (cos θ + β)          (Weyl, van der Pol)
+```
+
+It is a bank `g₀ x + Σ_k g_k LP_k(x)` of ten one-pole low-passes `y ← y + a_k (x − y)`,
+`a_k = 1 − e^{−2π f_k / f_s}`, with `f_k` from 30 Hz to 12 kHz in equal ratios. Its real gains are fitted to the
+response at 48 frequencies from 31.5 Hz to 18 kHz by least squares (Tikhonov term 10⁻⁶) every 8 control points and at
+every jump, and are linear per sample in between.
+
+**Turbulence** changes the travel times of the two ways separately. `N(t)` has unit variance: 16 sines of random direction and
+phase, seeded from the source id, in air that moves with 2 m/s (eddies of about 1 m), taken halfway between source and
+listener. The standard deviation is that of Kolmogorov turbulence between ways that part and meet:
+
+```
+σ_τ² = 0.273 · (C_T² / 288² + 22/3 · C_v² / c²) · r₂ · min(2 h_s h_l / (h_s + h_l), 10 m)^{5/3} / c²
+C_v² = 0.12 m^{4/3} s⁻²,   C_T² = 0.008 K² m^{−2/3}
+```
+
+**What both ways share**: everything on the emission side (air absorption, rear cue), directivity, level of motion,
+occlusion, head shadow and pan, all taken from the direct way. The reverb send does not get the reflection. The far
+field and the culling estimate use the power of both together instead of the filter, in the sample's 1/3-octave
+bands of width `Δf`:
+
+```
+P(f) / P_direct(f) = 1 + |H|² + 2 Re(H e^{−j2πf τ_g}) · sinc(Δf τ_g) · e^{−(2πf σ_τ)² / 2},     H = Q r₁ / r₂
+```
+
 ## Reverb send
 
 Each spatial source feeds a mono send, read from its delay line with the centre delay (no ITD), so
@@ -554,7 +613,8 @@ chunks, and a voice skips a chunk when every block of it allows that.
 
 1. Before setup, an upper bound per source and block from the baked positions: the straight-line
    distance at every baked sample, mapped to its reception time `t + d/c`;
-   `E ≤ 10^(gain_db/10) · g_dist(d)² · g_motion² · max(1, g_rear²) · ms_peak · T`, plus the reverb
+   `E ≤ 10^(gain_db/10) · g_dist(d)² · g_motion² · max(1, g_rear²) · ms_peak · T`, times 9 (the
+   most that a [ground](#ground-reflection) adds, `|Q| = 2`) where the source has one, plus the reverb
    send with its distance law, where `ms_peak` is the sample's highest 10 ms mean square and `T` the
    block length (one-shots only while they sound). Cone, occlusion, pan and filters only lower it.
    Group totals use the sample's mean square instead. Sources skipped in every block 20 dB below the
@@ -572,8 +632,8 @@ chunks, and a voice skips a chunk when every block of it allows that.
 
    `w_b` and `f_b` are the power shares and power-weighted centre frequencies of the sample's
    1/3-octave bands (mono downmix, at its own rate), `p` the pitch; the product runs over the
-   path's filters (air absorption and rear cue on the emission side, then occlusion low-pass and
-   head shadow per ear; the send's occlusion low-pass) with their parameters at that control
+   path's filters (air absorption and rear cue on the emission side, then the ground's reflection,
+   occlusion low-pass and head shadow per ear; the send's occlusion low-pass) with their parameters at that control
    point, evaluated every 16 control points and interpolated in between. `ms_dry` comes from 1 ms
    block sums of the sample or loop cycle before the interpolator's prefilter.
 3. A skipped chunk is not rendered. Leaving a rendered chunk, the voice renders the first 10 ms of
@@ -614,7 +674,8 @@ x     = optimal-2x read of the shared buffer at u     (prefiltered at 2 f_s, one
 y_L,R += x · g(t) · g_L,R(λ) · w_bus(t)               into the group's buses
 ```
 
-`g` is gain × distance law × level of motion × cone × rear level × fades; `g_L,R` the pan law on the
+`g` is gain × distance law × level of motion × cone × rear level × fades, for the direct sound also × the level
+that a [ground](#ground-reflection) gives the sample's spectrum, at the baked positions; `g_L,R` the pan law on the
 same lateral sine as the full chain (screen mode included). Geometry is evaluated every 4 control
 points from the baked positions, linear between baked samples, with Newton steps for the retarded
 delay, and interpolated (the delay with Catmull-Rom). The buses are a distance band (none, then 25 m
@@ -632,7 +693,7 @@ are not culled.
 
 Left out compared with the full chain: ITD, head shadow, the rear low-pass (the rear cue stays as
 its level), the per-band occlusion low-pass (also the send's, in occlusion mode; its gain stays),
-the playback-rate clamp. At a jump (cut, teleport) the
+the comb and tone of the ground's reflection (its level stays), the playback-rate clamp. At a jump (cut, teleport) the
 voice fades out and in over 8 control points instead of crossfading a held branch.
 
 **Visibility in the bake.** With `detail_voices` set, the bake ranks the sources of each group at
@@ -699,6 +760,10 @@ by ear.
 | Visibility | 10 Hz, bands 250 / 1000 / 4000 Hz, 4 points each + direct path | scene `occlusion_rate`; bake constants |
 | Occluders | bounding boxes ≥ 2 m diagonal | scene `occluder_min_size`; object `sfx_occluder` |
 | Source size for visibility | 0.25 m | source `occlusion_radius` |
+| Ground | none; objects with `sfx_ground` always count | scene `ground`; object `sfx_ground`; source `ground_reflection` |
+| Search for the ground | 10 Hz; 5 rays, of which 3 agree; unmarked meshes at least 3.5 m wide, height at most 0.45 of the width | bake constants in `blender/ground.py` |
+| Ground filter | 10 one-poles, 30 Hz to 12 kHz, gains every 8 ms | engine constants in `ground.py` |
+| Turbulence | C_v² 0.12 m^(4/3)/s², C_T² 0.008 K²/m^(2/3), ways at most 10 m apart, wind 2 m/s | engine constants in `ground.py` |
 | Reverb | none; send 0 dB, room rolloff from the preset, send law `power` with the preset's critical distance, 10 dB drier, and R = c T / ln(1000) | scene `reverb`, `reverb_send_db`, `reverb_room_rolloff`, `reverb_send_law`, `reverb_critical_m`, `reverb_radius_m`; source `reverb_send_db` |
 | Limiter | look-ahead 5 ms, release 80 ms, 8× true peak | `mix.true_peak_limiter` |
 | Instances per tagged object | 32 closest | scene `instance_limit` |
@@ -732,6 +797,9 @@ by ear.
   test signals), EBU Tech 3342 (loudness range).
 - N. Tsingos, J.-D. Gascuel, "Soundtracks for Computer Animation: Sound Rendering in Dynamic
   Environments with Occlusions", Graphics Interface 1997 (Fresnel-zone visibility).
+- Y. Miki, "Acoustical properties of porous materials – Modifications of Delany-Bazley models", J. Acoust. Soc. Jpn. (E) 11(1), 1990 (impedance of the ground).
+- D. Lincke, T. Schumacher, R. Pieren, J. Acoust. Soc. Am. 153(1), 2023 (coherence between two ways through turbulent
+  air).
 - EFX reverb presets (OpenAL Soft `efx-presets.h`); J. A. Moorer, "About This Reverberation
   Business", 1979 (decaying noise); V. Välimäki et al., "Late Reverberation Synthesis Using
   Filtered Velvet Noise", 2017.

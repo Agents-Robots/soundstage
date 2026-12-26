@@ -74,6 +74,23 @@ def test_settings_defaults_and_parse_value():
         schema.parse_value("no_such_key", "1")
 
 
+@pytest.mark.parametrize("ground, flow", [
+    ("grass", 200.0), (" Water ", 200000.0), (350, 350.0), ("350", 350.0), ("off", None), ("no", None), ("", None), (0, None),
+    (False, None), (None, None),
+])
+def test_ground_by_its_name_or_number(ground, flow):
+    assert schema.resistivity(ground) == flow
+    assert schema.validate_settings({"ground": ground}) == []
+
+
+@pytest.mark.parametrize("ground, fragment", [
+    ("gras", "neither a kind of ground"), ("gras", "did you mean grass"), (True, "expected a kind of ground"), (0.2, "from 1 to 1e+06"),
+    (float("nan"), "got nan"), ([200], "got [200]"),
+])
+def test_what_is_no_ground(ground, fragment):
+    assert fragment in schema.validate_settings({"ground": ground})[0]
+
+
 def test_unimplemented_reports_only_non_default_later_phase_keys(monkeypatch):
     monkeypatch.setattr(schema, "IMPLEMENTED_LATER", schema.IMPLEMENTED_LATER - {"gain_prop", "pitch_prop"})
     entry = schema.resolve_source({"sample": "a", "pitch_prop": "rpm", "occlusion": False, "gain_db": -3})

@@ -97,6 +97,7 @@ Decisions taken with the user (2026-10-25):
 | FR-57 | The level of a source changes with its own motion as the pitch does: louder ahead of it, quieter behind it, nearly unchanged in the reverb; on by default, with a strength factor (0 = off, 1 = physical), and less where the source's Doppler is reduced. | 4 |
 | FR-58 | Level and other parameters of single sounds, chosen by object, id or group, can be changed for a render without a new bake and without touching the .blend. What only a bake can change is refused. | 4 |
 | FR-59 | After a change that concerns the sounds alone, a bake can take positions, visibility, animated values and contacts from the last one. It follows the motion again, and says why, where something it can compare no longer fits. | 4 |
+| FR-72 | Sound reflected by the ground is heard with the direct sound, with the interference that depends on heights, distance and what the ground is made of; the ground is found in the scene, and may be uneven and move. Off unless the scene says what is ground. | 4 |
 
 ### Output and mixing
 
@@ -145,7 +146,7 @@ Decisions taken with the user (2026-10-25):
 
 - Live preview inside Blender, that is, sound computed while the timeline plays. (The finished mix
   plays there: FR-84.)
-- Geometric room acoustics (image sources, ray-traced reflections, diffraction around edges). The
-  reverb send and occlusion are perceptual approximations.
+- Geometric room acoustics (image sources in walls, ray-traced reflections, diffraction around edges). The
+  reverb send and occlusion are perceptual approximations; the one surface that is modelled is the ground (FR-72).
 - Music composition or sound design (samples come from libraries or are made elsewhere).
 - Writing back into Resolve projects (the output is files; placement in Resolve is manual).

@@ -149,7 +149,7 @@ to mark are found without guessing.
 | Moving occluders | Detected at three frames; a small BVH of the moving boxes rebuilt per sample | Snapshot and rebuild of all occluders per sample: about 2 s per sample on the city (one walk over all instances and 19 000 boxes). Ignoring them: a passing truck would not occlude. |
 | Rate | 10 Hz, smoothed in the engine | Per sub-frame: 12× the rays for changes smoothed over 60–150 ms anyway. |
 | Timing | Retarded source; moving occluders where they were when the sound passed them | Source and listener at the same instant: wrong by the propagation delay for moving sources (1.1 s at 380 m). Occluders at the sample: a fast source's own body blocks its retarded emission point. |
-| Ground and walls behind both | Reflect: a box beyond both endpoints does not block | Every box blocks: sources near the ground lose up to 3 dB at low frequencies. Image sources for ground reflection: interference patterns that depend on exact heights, more than the model can resolve. |
+| Ground and walls behind both | Reflect: a box beyond both endpoints does not block | Every box blocks: sources near the ground lose up to 3 dB at low frequencies. What the ground reflects is a model of its own: [ground reflection](ground-reflection.md). (This page said that the interference depends on exact heights, more than a model can resolve. It does, and turbulence outdoors evens out what cannot be resolved.) |
 | Transmission | Fixed gain and low-pass per scene | Per-material transmission (Steam Audio): needs acoustic material data the scenes do not have. |
 
 ## Limits

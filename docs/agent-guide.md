@@ -16,8 +16,8 @@ What the engine does: loudness by distance; sound travels at 343 m/s, so distant
 are heard late; Doppler from the motion of sources and camera; left/right panning with a small
 interaural delay and head shadow; air absorption (distant sounds lose treble); a mild treble cut and
 level drop for sources behind the camera; directivity cones; clean camera cuts; occlusion behind
-buildings and vehicles (quieter and duller, low frequencies bending around edges); a reverb
-environment by preset name; loops, one-shots and ambience beds; sounds that play when an object or a bone
+buildings and vehicles (quieter and duller, low frequencies bending around edges); the reflection of
+the ground, if told what it is made of; a reverb environment by preset name; loops, one-shots and ambience beds; sounds that play when an object or a bone
 touches something, louder the faster; random variation of repeated sounds; volume and pitch that follow
 keyframes; Speaker objects and tags inside
 instanced assets as sources; stems per group, loudness report, optional normalization and limiter;
@@ -125,6 +125,11 @@ Then decide the **environment**:
   render) `obj["sfx_occluder"] = False`; parts with openings `obj["sfx_occluder"] = "mesh"`.
   Instanced assets: set it on the collection
   (`bpy.data.collections["Trees"]["sfx_occluder"] = False`).
+- **Ground**: outdoors, say what the ground is made of: `tag.set_scene_settings(ground="asphalt")` for all wide,
+  flat meshes, `obj["sfx_ground"] = "grass"` for single objects, `False` for one that is none
+  ([rules](spec/tagging.md#ground)). The bake prints a warning if it finds none; `ground.under` in `scene.json` lists
+  what each sound had below it. The height of a source above the ground counts: use `offset` where an object's origin lies
+  on the ground. Recordings of a pass outdoors contain the ground already: `ground_reflection=False`.
 - A source in another room (behind a closed door): `occlusion_mode="occlusion"`.
 
 ## 4. Write the tagging script

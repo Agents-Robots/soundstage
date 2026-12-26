@@ -66,6 +66,8 @@ class Scene:
     listener_frame: np.ndarray | None = None  # (N, 2) x / -z of the left and right frame edges (NaN: none)
     vis_frames: np.ndarray | None = None  # (M,) frames of the visibility samples
     src_visibility: np.ndarray | None = None  # (M, S, bands) open share of each band
+    ground_frames: np.ndarray | None = None  # (M,) frames of the ground samples
+    src_ground: np.ndarray | None = None  # (M, S, 5) ground under the sound's way: normal, height, resistivity (NaN: none)
     src_gain: np.ndarray | None = None  # (N, G) animated volume, linear, relative to gain_db
     src_pitch: np.ndarray | None = None  # (N, G) animated playback speed, relative to pitch
     changes: list[changes.Change] = field(default_factory=list)  # made to the sounds after the bake
@@ -143,6 +145,17 @@ def check_arrays(arrays: dict[str, np.ndarray], manifest: dict, where: Path) -> 
         tracks = pos.shape[1] if pos.ndim == 3 else 0
         if vis.shape != (m, tracks, bands):
             raise SceneError(f"{where}: 'src_visibility' has shape {vis.shape}, expected ({m}, {tracks}, {bands})")
+    if ("ground_frames" in arrays) != ("src_ground" in arrays):
+        raise SceneError(f"{where}: 'ground_frames' and 'src_ground' go together")
+    if "src_ground" in arrays:
+        ground, m, tracks = arrays["src_ground"], len(arrays["ground_frames"]), pos.shape[1] if pos.ndim == 3 else 0
+        if ground.shape != (m, tracks, 5):
+            raise SceneError(f"{where}: 'src_ground' has shape {ground.shape}, expected ({m}, {tracks}, 5)")
+        there = ground[~np.isnan(ground).any(axis=2)]
+        if not (np.isfinite(there).all() and (there[:, 4] > 0.0).all()
+                and np.allclose(np.linalg.norm(there[:, :3], axis=1), 1.0, atol=1e-3)):
+            raise SceneError(f"{where}: 'src_ground' needs a unit normal, a height and a flow resistivity above 0 "
+                             "in every row, or NaN where there is no ground")
     if ("src_gain" in arrays) != ("src_pitch" in arrays):
         raise SceneError(f"{where}: 'src_gain' and 'src_pitch' go together")
     if "src_gain" in arrays:
@@ -218,6 +231,9 @@ def load_scene(path: str | Path, overrides: dict | None = None, sounds: list[cha
     except (OSError, ValueError) as e:
         raise SceneError(f"cannot read {arrays_path}: {e}") from None
     check_arrays(arrays, manifest, arrays_path)
+    if "src_ground" in arrays:
+        straight = [s.track for s in sources if s.spatial and not s.params["ground_reflection"]]
+        arrays["src_ground"][:, straight] = np.nan
 
     n_tracks = arrays["src_pos"].shape[1] if arrays["src_pos"].ndim == 3 else 0
     animated = arrays["src_gain"].shape[1] if "src_gain" in arrays else 0
@@ -242,6 +258,8 @@ def load_scene(path: str | Path, overrides: dict | None = None, sounds: list[cha
         src_cuts=arrays.get("src_cuts", np.zeros((0, 2))).reshape(-1, 2),
         vis_frames=arrays["vis_frames"].astype(np.float64) if "vis_frames" in arrays else None,
         src_visibility=arrays["src_visibility"].astype(np.float64) if "src_visibility" in arrays else None,
+        ground_frames=arrays["ground_frames"].astype(np.float64) if "ground_frames" in arrays else None,
+        src_ground=arrays["src_ground"].astype(np.float64) if "src_ground" in arrays else None,
         src_gain=arrays["src_gain"].astype(np.float64) if animated else None,
         src_pitch=arrays["src_pitch"].astype(np.float64) if animated else None,
         changes=list(sounds),

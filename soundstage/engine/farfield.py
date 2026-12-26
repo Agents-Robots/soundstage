@@ -12,8 +12,9 @@ of its band distance (and the occluded buses by the transmission low-pass). The 
 one mono bus per band, filtered by the band's air absorption as well.
 
 What the far field leaves out, compared with the full chain (``source.SpatialRenderer``): ITD, head
-shadow, the rear low-pass (the rear cue stays as a level), the per-band occlusion low-pass, and the
-occlusion low-pass of the send in ``occlusion`` mode (its gain stays). Geometry is computed per chunk
+shadow, the rear low-pass (the rear cue stays as a level), the per-band occlusion low-pass, the
+occlusion low-pass of the send in ``occlusion`` mode (its gain stays), and the comb and tone of the
+ground reflection (what it does to the level of the sample stays). Geometry is computed per chunk
 from the baked positions (linear between baked samples, retarded delay by Newton steps): nothing is
 kept per voice over the whole shot. Jumps (camera cuts, teleports) fade the voice out and in over
 ``JUMP_FADE_CTL`` control points instead of crossfading a held branch.
@@ -28,7 +29,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from soundstage.engine import emission, filters, geometry, kernels, panning, signals
+from soundstage.engine import emission, filters, geometry, ground, kernels, panning, signals
 from soundstage.engine.scene import Scene, Source
 from soundstage.levels import motion_gains, motion_strength
 from soundstage.takes import takes
@@ -462,6 +463,8 @@ class FarField:
         if self.rear_cue:
             g = g * filters.rear_gain(rear, s["rear_gain_db"])
         sounds = np.any(g != 0.0, axis=0)
+        if self.scene.src_ground is not None:
+            g = g * self._ground_gain(t, voices, sounds)
         open_w = np.ones((n, b))
         sc = self.scene
         if sc.src_visibility is not None and sc.vis_frames is not None and len(sc.vis_frames):
@@ -543,6 +546,26 @@ class FarField:
         to_listener = -rel / np.maximum(np.linalg.norm(rel, axis=1, keepdims=True), 1e-12)
         return filters.cone_gain(np.einsum("ni,ni->n", f, to_listener), prm["cone_inner_deg"],
                                  prm["cone_outer_deg"], prm["cone_outer_gain_db"])
+
+    def _ground_gain(self, t: np.ndarray, voices: list[Voice], sounds: np.ndarray) -> np.ndarray:
+        """What the ground does to the voices' levels (n, B) at times t: worked out at the baked samples."""
+        at = self.scene.seconds(self.scene.ground_frames)
+        a = max(int(np.searchsorted(at, t[0], side="right")) - 1, 0)
+        b = max(int(np.searchsorted(at, t[-1])) + 1, a + 1)
+        tracks = np.array([v.track for v in voices], dtype=np.int64)
+        planes = self.scene.src_ground[a:b, tracks]
+        out = np.ones((len(t), len(voices)))
+        grounded = np.nonzero(sounds & np.isfinite(planes[..., 0]).any(axis=0))[0]
+        if not len(grounded):
+            return out
+        ears = self.geo.listener.position(at[a:b])
+        _, emitted, _ = self.retarded(at[a:b], ears, tracks[grounded])
+        for k, col in enumerate(grounded):
+            prm = voices[col].params
+            f, share = signals.sample_bands(prm["sample"])
+            bounce = geometry.Bounce.over(planes[:, col], emitted[:, k], ears, self.c)
+            out[:, col] = np.interp(t, at[a:b], ground.broadband_gain(f * prm["pitch"], share, bounce, self.c))
+        return out
 
     def _follow(self, v: Voice, vis: np.ndarray) -> np.ndarray:
         """Visibility (n, bands) smoothed with the occlusion attack and release, state carried."""

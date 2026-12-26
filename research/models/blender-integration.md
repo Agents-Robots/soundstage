@@ -123,6 +123,9 @@ Found while building the bake; they matter for anything that walks a large scene
 - **Materials tell what is solid**: a volume-only material (fog, haze) or a surface made only of
   Emission/Transparent shaders (light beams, holograms) is not something sound bounces off; the
   occluder snapshot reads the material output's linked inputs.
+- **A curve or surface object appears twice in `depsgraph.object_instances`**: as itself, with a wrong bounding box, and
+  as an instance of type `MESH` whose `parent` is the object itself and whose `bound_box` is right. Inside a
+  collection copy the parent of that instance is the empty. `BVHTree.FromObject(curve, depsgraph)` takes the original.
 - **New keys are Bezier in a script**: `keyframe_insert` ignores the preference for new keys
   (`preferences.edit.keyframe_new_interpolation_type`) in background mode (5.3), so two keys ease
   in and out and a source meant to pass at 34.3 m/s peaks at about 1.5 times that, with the Doppler

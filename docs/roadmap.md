@@ -88,6 +88,7 @@ Picked when a shot needs them, in any order:
 - AmbiX ambisonic output (FR-53), after testing Fairlight's import conventions.
 - Sounds at contacts of objects and bones (FR-12, FR-33), simulations included (FR-34).
 - Random variation of one-shots (FR-54).
+- The reflection of the ground (FR-72), after a comparison by ear on a film scene.
 - Animated volume and pitch (FR-10).
 - Sounds to start with, computed (FR-13).
 - Culling (FR-68) and the far field (FR-56) for shots with thousands of sources (traffic, fleets).

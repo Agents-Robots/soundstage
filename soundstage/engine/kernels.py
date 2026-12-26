@@ -450,6 +450,31 @@ def first_order(x, b0, b1, a1, state, out):
 
 
 @_jit
+def pole_bank(x, a, coef, at, gains, jump, state, out):
+    """y = g[0] x + sum g[k + 1] LP_k(x) with one-pole low-passes s += coef (x - s) (``state``: one value
+    each) and gains (n, 1 + poles) given at the output samples ``at``, linear between them; samples between
+    a knot and the next one take the next one's gains where that has ``jump`` set. x[0] is sample ``a``."""
+    n, poles, last = x.shape[0], coef.shape[0], at.shape[0] - 2
+    j = min(max(np.searchsorted(at, a, side="right") - 1, 0), last)
+    i = 0
+    while i < n:
+        while j < last and at[j + 1] <= a + i:
+            j += 1
+        end = min(n, at[j + 1] - a) if j < last else n
+        width = float(at[j + 1] - at[j])
+        for ii in range(i, end):
+            f = 1.0 if jump[j + 1] else min(max((a + ii - at[j]) / width, 0.0), 1.0)
+            v = x[ii]
+            y = (gains[j, 0] + f * (gains[j + 1, 0] - gains[j, 0])) * v
+            for k in range(poles):
+                state[k] += coef[k] * (v - state[k])
+                y += (gains[j, k + 1] + f * (gains[j + 1, k + 1] - gains[j, k + 1])) * state[k]
+            out[ii] = y
+        i = end
+    return out
+
+
+@_jit
 def control_linear(values, jump, start, step, a, out):
     """Linear interpolation of control values to samples a, a+1, ...; never across a jump."""
     last = values.shape[0] - 2
@@ -535,6 +560,7 @@ def warmup() -> None:
     read_sinc(buf, pos, one, sinc_table(2, 4), 2, 4, SINC_CUTOFF, np.empty(2))
     onepole_cascade(buf[:2], np.ones((2, 1)), np.zeros(1), np.empty(2))
     first_order(buf[:2], one, one, 0.0, np.zeros(2), np.empty(2))
+    pole_bank(buf[:2], 0, one, np.arange(2), np.ones((2, 3)), np.zeros(2, np.uint8), np.zeros(2), np.empty(2))
     flags = np.zeros(4, dtype=np.uint8)
     control_linear(buf[:2], flags, 0, 48, 0, np.empty(2))
     control_cubic(buf[:2], flags, 0, 48, 0, np.empty(2))
@@ -658,4 +684,20 @@ def ref_first_order(x: np.ndarray, b0: np.ndarray, b1: np.ndarray, a1: float, st
     for i in range(len(x)):
         out[i] = b0[i] * x[i] + b1[i] * xp - a1 * yp
         xp, yp = x[i], out[i]
+    return out
+
+
+def ref_pole_bank(x: np.ndarray, a: int, coef: np.ndarray, at: np.ndarray, gains: np.ndarray, jump: np.ndarray,
+                  state: np.ndarray) -> np.ndarray:
+    """The gains per sample first, then every low-pass over the whole signal on its own."""
+    t = a + np.arange(len(x))
+    k = np.clip(np.searchsorted(at, t, side="right") - 1, 0, len(at) - 2)
+    f = np.where(jump[k + 1] > 0, 1.0, np.clip((t - at[k]) / (at[k + 1] - at[k]), 0.0, 1.0))[:, None]
+    g = gains[k] * (1.0 - f) + gains[k + 1] * f
+    out = g[:, 0] * x
+    for p, c in enumerate(coef):
+        s = state[p]
+        for i, v in enumerate(x):
+            s = c * v + (1.0 - c) * s
+            out[i] += g[i, p + 1] * s
     return out

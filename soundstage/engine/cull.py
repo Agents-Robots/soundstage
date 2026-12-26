@@ -7,10 +7,10 @@ there and not only on average over a 4 s chunk; a voice skips a chunk when every
 
 1. ``before_setup``: an upper bound per source and block from the baked positions alone: the
    straight-line distance at every baked sample, mapped to its reception time by the travel time,
-   the distance law, the level change of a moving source, gain (animated or not), send and the
-   sample's highest 10 ms mean square. Cone, occlusion, pan and filters can only lower it. Sources whose bounds stay
-   ``BOUND_MARGIN_DB`` below the budget in every block are not set up at all, which saves their setup
-   time and memory.
+   the distance law, the level change of a moving source, the most a ground can add, gain (animated or
+   not), send and the sample's highest 10 ms mean square. Cone, occlusion, pan and filters can only
+   lower it. Sources whose bounds stay ``BOUND_MARGIN_DB`` below the budget in every block are not set
+   up at all, which saves their setup time and memory.
 2. ``plan``: for the voices that were set up, the estimate from the renderers (gains on the control
    grid, the share of the sample's spectrum the filters pass, the dry signal's energy: ``power``),
    summed per block; True where a voice renders.
@@ -31,6 +31,9 @@ from soundstage.levels import BOUND_MARGIN_DB, distance_gain, motion_gains, moti
 
 BLOCK_S = 0.4
 """Length of the blocks the culling rule is applied to (EBU R 128 momentary-loudness window)."""
+GROUND_POWER = 9.0
+"""Most that a reflection from the ground raises the power of the direct sound (a factor): (1 + 2)^2. Its
+coefficient passes 1 for low sounds that graze soft ground, the surface wave, and reaches 1.94 (E26)."""
 
 
 def _emitted(src: Source, scene: Scene, t: np.ndarray, slack: float) -> tuple[np.ndarray, np.ndarray]:
@@ -94,7 +97,8 @@ def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, i
     from the baked positions alone (no setup): the straight-line distance mapped to its reception
     time, distance law, motion, gain, send (``send``: its distance law, None without a reverb), and the
     sample's highest 10 ms (bound) or mean (estimate) mean square, while the source sounds. Cone,
-    occlusion, pan and filters can only lower them."""
+    occlusion, pan and filters can only lower them. The ground is in the bound alone: what it does to
+    the mean depends on the sound, and soft ground takes power away."""
     s, rate = scene.settings, scene.sample_rate
     t = np.asarray(scene.seconds(scene.frames), dtype=np.float64)
     lpos = scene.listener_matrix[:, :3, 3]
@@ -119,13 +123,16 @@ def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, i
                                            motion_strength(s, p))
         pw = g2 * rear * (moving * distance_gain(d, p["distance_model"], p["ref_distance"], p["max_distance"],
                                                  p["rolloff"])) ** 2
+        grounded = scene.src_ground is not None and np.isfinite(scene.src_ground[:, src.track, 0]).any()
+        most = pw * GROUND_POWER if grounded else pw
         if send is not None:
             send_db = (p["reverb_send_db"] or 0.0) + s["reverb_send_db"]
-            pw = pw + 10.0 ** ((p["gain_db"] + send_db) / 10.0) * (moving_send * distance_gain(
+            sent = 10.0 ** ((p["gain_db"] + send_db) / 10.0) * (moving_send * distance_gain(
                 d, p["distance_model"], p["ref_distance"], p["max_distance"], send.room_rolloff)
                 * send.gain(d, send.reference(p))) ** 2
+            pw, most = pw + sent, most + sent
         r = t + d / c
-        bound[i] = _per_chunk(r, pw * peak, edges_s, "max") * lengths
+        bound[i] = _per_chunk(r, most * peak, edges_s, "max") * lengths
         estimate[i] = _per_chunk(r, pw * mean, edges_s, "mean") * lengths
     return bound, estimate
 

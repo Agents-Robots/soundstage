@@ -50,15 +50,16 @@ SOUND = {
         {"rolloff": ("distance_model", lambda v: v != "none"), "max_distance": ("distance_model", lambda v: v != "none"),
          "cone_outer_gain_db": ("cone_inner_deg", _directed), "forward_axis": ("cone_inner_deg", _directed)}),
     "surroundings": Section("Motion, Obstacles, Echo", (
-        "doppler", "air_absorption", "occlusion", "occlusion_mode", "occlusion_radius", "reverb_send_db"),
+        "doppler", "air_absorption", "occlusion", "occlusion_mode", "occlusion_radius", "ground_reflection",
+        "reverb_send_db"),
         {"doppler": _PLACED, "air_absorption": _PLACED, "occlusion": _PLACED, "occlusion_mode": ("occlusion", True),
-         "occlusion_radius": ("occlusion", True)}),
+         "occlusion_radius": ("occlusion", True), "ground_reflection": _PLACED}),
     "names": Section("Group and Name", ("group", "id", "muted")),
 }
 ONLY = {"distance": _PLACED, "contacts": ("mode", "contact")}
 """Sections that are only there for some sounds."""
 
-ENVIRONMENT_MAIN = ("reverb", "reverb_send_db")
+ENVIRONMENT_MAIN = ("reverb", "reverb_send_db", "ground")
 _HEAD = ("panner", "hybrid")
 ENVIRONMENT = {
     "echo": Section("Echo", ("reverb_send_law", "reverb_critical_m", "reverb_radius_m", "reverb_room_rolloff"),
@@ -67,7 +68,7 @@ ENVIRONMENT = {
     "air": Section("Air and Motion", (
         "doppler_factor", "doppler_level", "speed_of_sound", "air_absorption", "air_temperature_c", "air_humidity_pct",
         "teleport_speed")),
-    "obstacles": Section("Obstacles", (
+    "obstacles": Section("Obstacles and Ground", (
         "occlusion_gain_db", "occlusion_cutoff_hz", "occluder_min_size", "occlusion_rate")),
     "listener": Section("Listener and Stereo", (
         "listener", "pan_reference", "screen_edge_deg", "panner", "itd_scale", "ild_limit_db", "head_shadow", "head_radius",
@@ -125,6 +126,8 @@ def draw_key(layout, group, key: str, field_: schema.Field) -> None:
         sub = row.row(align=True)
         sub.active = on
         sub.prop(group, key, text="")
+    elif field_.kind == "ground":
+        draw_ground(layout, group, key)
     elif field_.kind == "str_list":
         row = layout.row(align=True)
         row.prop(group, key)
@@ -138,6 +141,13 @@ def draw_key(layout, group, key: str, field_: schema.Field) -> None:
             draw_changing(layout, *found)
     else:
         layout.prop(group, key)
+
+
+def draw_ground(layout, group, key: str) -> None:
+    """A kind of ground, with its number if it has no name."""
+    layout.prop(group, key)
+    if getattr(group, key) == "NUMBER":
+        layout.prop(group, f"{key}_number")
 
 
 def draw_changing(layout, holder, path: str) -> None:
@@ -412,17 +422,17 @@ class SOUNDSTAGE_PT_environment(Sidebar, bpy.types.Panel):
             alert = layout.row()
             alert.alert = True
             wrapped(context, alert, labels.in_words(problem), "ERROR")
-        if not reverb:
-            return
         if known:
             about = layout.row()
             about.active = False
             wrapped(context, about, labels.environment(reverb.lower()))
-        else:
+        elif reverb:
             layout.prop(scene.soundstage.settings, "reverb", text="")
         layout.use_property_split = True
         layout.use_property_decorate = False
-        layout.prop(scene.soundstage.settings, "reverb_send_db")
+        if reverb:
+            layout.prop(scene.soundstage.settings, "reverb_send_db")
+        draw_ground(layout, scene.soundstage.settings, "ground")
 
 
 def draw_blocks(layout, context) -> None:
@@ -432,6 +442,7 @@ def draw_blocks(layout, context) -> None:
         box.label(text=obj.name, icon="OBJECT_DATA")
         box.enabled = access.editable(obj)
         box.prop(obj.soundstage, "blocks")
+        draw_ground(box, obj.soundstage, "ground")
 
 
 class SOUNDSTAGE_PT_render(Sidebar, bpy.types.Panel):

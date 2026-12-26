@@ -75,6 +75,7 @@ changing the meaning of a key does, together with this spec.
     "read_speakers": true,
     "occlusion_rate": 10.0,
     "occluder_min_size": 2.0,
+    "ground": "asphalt",
     "instance_limit": 32,
     "cull_db": -40.0
   },
@@ -123,6 +124,7 @@ changing the meaning of a key does, together with this spec.
       "occlusion": true,
       "occlusion_radius": 0.25,
       "occlusion_mode": "obstruction",
+      "ground_reflection": true,
       "reverb_send_db": null
     }
   ],
@@ -136,6 +138,8 @@ changing the meaning of a key does, together with this spec.
     "direct_share": 0.0,
     "blockers": {"Ship.001:0": [["Hangar", 0.42], ["Crane", 0.05]]}
   },
+
+  "ground": {"samples": 402, "under": {"Ship.001:0": [["Road", 0.81], ["Bridge", 0.12]]}},
 
   "motion": {"baked": "2026-10-25T14:03:11Z", "warnings": [], "sources": []},
 
@@ -178,6 +182,9 @@ Rules:
   `direct_share`: the share computed from the direct path alone, for sources ranked beyond 2 ×
   `detail_voices` in their group (null with `detail_voices` null; absent in files baked before it).
   `null` when no source occludes or `occlusion_rate` is 0.
+- `ground` describes the search for the [ground](tagging.md#ground): the number of samples, and per source up to
+  three objects that were its ground, with their share of the samples. `null` if the scene asks for none. For people; the engine
+  reads the arrays.
 - `motion` is for a later bake that [keeps the motion](cli.md#keeping-the-motion); the engine does not read it. `baked`:
   when the arrays were made (`created` is the time of `scene.json`); `warnings`: those of `warnings` that came up on
   the way; `sources`: entries of sounds that were followed and stand in `sources` in another way or not at all
@@ -199,6 +206,8 @@ Let `N` = number of time samples = `(frame_end − frame_start + pad_before + pa
 | `src_fwd` | (N, S, 3) float32 | Unit vector of the emitter's `forward_axis` in world space (absent = omnidirectional). |
 | `vis_frames` | (M,) float64 | Frames of the visibility samples (every `round(fps · substeps / occlusion_rate)`-th time sample). |
 | `src_visibility` | (M, S, B) float32 | Visibility 0…1 per band (`occlusion.bands_hz`, B = 3): the open share of the first Fresnel zone of the path heard at that frame, from the source's retarded position to the listener ([model](../../research/models/occlusion.md)). Absent: fully visible. Sources with `occlusion: false` have 1. Samples culling skipped (sources far below the budget, [signal-model.md](signal-model.md#culling)) hold the value interpolated from the source's computed samples, 1 where none was computed. |
+| `ground_frames` | (P,) float64 | Frames of the ground samples, strictly increasing: 10 per second, and the samples on both sides of every cut. |
+| `src_ground` | (P, S, 5) float64 | The plane that reflects the sound heard at that frame, per track: its unit normal (3 values, upwards), its height `h` along the normal (`n · x = h`, metres) and its flow resistivity in kPa·s/m² ([model](../../research/models/ground-reflection.md)). NaN: no ground there. Always together with `ground_frames`; both are absent if the scene asks for no ground. |
 | `src_cuts` | (K, 2) float64 | `(track, frame)` pairs where a source teleports. Optional: the bake writes it empty, because the engine detects teleports itself from `src_pos` (speed above `teleport_speed`); other tools may fill it. |
 | `src_gain` | (N, G) float32 | Animated volume at the time of emission, as a linear factor on `gain_db`, ≥ 0. One column per source that names it as `automation`; linear between the samples. Optional: absent when nothing is animated. |
 | `src_pitch` | (N, G) float32 | Animated playback speed, as a factor on `pitch`, > 0. Always together with `src_gain`. |

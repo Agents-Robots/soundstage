@@ -9,13 +9,17 @@
 - Retarded delay: ``tau = |s(t - tau) - p(t)| / c``, two fixed-point steps then Newton steps
   (``f'(tau) = 1 + u.v / c``), with the source piece chosen by emission time. Points that do not
   converge (the gap after a source teleports away, supersonic ambiguity) are marked inaudible.
+- Ground (``Bounce``): the reflected path is the direct path to the listener mirrored in the ground,
+  with its own retarded delay. The planes baked per source are interpolated between samples; where
+  two neighbours are not the same ground any more (a roof edge, a bridge), the reflection fades out,
+  changes the plane and fades in again.
 - ``Path``: everything the models need for one source on the control grid (ADR 0009). With
   ``pan_reference = "screen"`` its lateral sine follows the frame through the lens
   (``panning.screen_lateral``, from the baked frame edges).
 
 Blender camera axes: +X right, +Y up, -Z forward.
 Spec: docs/spec/signal-model.md#coordinate-frames, #trajectories-and-control-rate,
-#propagation-delay-doppler-itd.
+#propagation-delay-doppler-itd, #ground-reflection.
 """
 
 from __future__ import annotations
@@ -41,6 +45,14 @@ MACH_POINTS = 11
 """Control points (about 10 ms) the Mach number is averaged over, so that a sudden stop does not click."""
 TELEPORT_FACTOR = 3.0
 """Default teleport speed as a multiple of the speed of sound."""
+
+GROUND_GLIDE = 0.02
+"""Change of the reflection's playback rate (2 %) up to which it follows a change of the ground between two
+baked samples; beyond it, it is faded over to the other ground."""
+GROUND_LEAST_M = 0.05
+"""Least height of a source above the ground: the origin of an object standing on it is often a little below."""
+GROUND_BELOW_M = (0.5, 1.0)
+"""Depths below the ground between which a source loses its reflection."""
 
 KINK_ACCELERATION = 200.0
 """m/s^2 (about 20 g): a smaller spike in the acceleration is left to the spline (its ringing is inaudible)."""
@@ -223,6 +235,46 @@ class ListenerTrack:
 
 
 @dataclass
+class Bounce:
+    """The way of one source's sound by way of the ground, at the control points."""
+
+    delay: np.ndarray  # how much longer it takes than the direct way (s)
+    distance: np.ndarray  # its length (m)
+    ratio: np.ndarray  # length of the direct way relative to it
+    cos_incidence: np.ndarray  # cosine of the angle between the way and the ground's normal
+    source_height: np.ndarray  # above the ground (m), at emission
+    listener_height: np.ndarray
+    place: np.ndarray  # halfway between source and listener (n, 3)
+    resistivity: np.ndarray  # flow resistivity of the ground (kPa s/m^2)
+    weight: np.ndarray  # 0 (no ground) .. 1
+    switches: np.ndarray  # control indices from which another ground counts (the weight is 0 on both sides)
+
+    @classmethod
+    def over(cls, plane: np.ndarray, source: np.ndarray, listener: np.ndarray, speed_of_sound: float) -> Bounce:
+        """The way over the baked planes (n, 5) between sources and listeners (n, 3) as if at rest."""
+        there = np.isfinite(plane).all(axis=1)
+        normal, height = np.where(there[:, None], plane[:, :3], (0.0, 0.0, 1.0)), np.where(there, plane[:, 3], 0.0)
+        up = np.einsum("ni,ni->n", normal, source) - height
+        above = np.maximum(np.einsum("ni,ni->n", normal, listener) - height, 0.0)
+        direct = np.linalg.norm(source - listener, axis=1)
+        return cls._of(direct, np.sqrt(np.maximum(direct ** 2 + 4.0 * up * above, 0.0)), up, above, there.astype(float),
+                       0.5 * (source + listener), np.where(there, plane[:, 4], 1.0), speed_of_sound)
+
+    @classmethod
+    def _of(cls, direct: np.ndarray, reflected: np.ndarray, up: np.ndarray, above: np.ndarray, weight: np.ndarray,
+            place: np.ndarray, resistivity: np.ndarray, speed_of_sound: float, switches: np.ndarray = ()) -> Bounce:
+        """From the lengths of the direct and the reflected way and the heights of source and listener: a
+        source at the ground counts as ``GROUND_LEAST_M`` above it, one below it loses its reflection."""
+        lifted = np.maximum(up, GROUND_LEAST_M)
+        distance = np.maximum(np.sqrt(reflected ** 2 + 4.0 * (lifted - up) * above), 1e-6)
+        near, far = GROUND_BELOW_M
+        weight = weight * np.clip((far + up) / (far - near), 0.0, 1.0) * np.clip(above / GROUND_LEAST_M, 0.0, 1.0)
+        return cls(delay=(distance - direct) / speed_of_sound, distance=distance, ratio=np.minimum(direct / distance, 1.0),
+                   cos_incidence=np.minimum((lifted + above) / distance, 1.0), source_height=lifted, listener_height=above,
+                   place=place, resistivity=resistivity, weight=weight, switches=np.asarray(switches, dtype=np.int64))
+
+
+@dataclass
 class Path:
     """Control-rate geometry of one spatial source (reception times on ``grid``)."""
 
@@ -240,6 +292,7 @@ class Path:
     visibility: np.ndarray | None = None  # (n, bands) open share per band from the bake (None: not baked)
     jumps: np.ndarray = field(default_factory=lambda: np.zeros(0, np.int64))  # control indices starting a jump
     before_bake: np.ndarray | None = None  # per control point: seconds from emission to the baked range (0: inside it)
+    bounce: Bounce | None = None  # None: no ground was baked for this source
 
 
 class SceneGeometry:
@@ -313,9 +366,9 @@ class SceneGeometry:
         q = np.einsum("nji,nj->ni", self.rot, rel)
         d = derived(q)
         if self.frame is not None:
-            s = self.scene.settings
-            d["lateral"] = panning.screen_lateral(q, *self.frame, s["screen_edge_deg"],
-                                                  panning.PAN_LAWS[s["pan_law"]], R_MIN)
+            settings = self.scene.settings
+            d["lateral"] = panning.screen_lateral(q, *self.frame, settings["screen_edge_deg"],
+                                                  panning.PAN_LAWS[settings["pan_law"]], R_MIN)
         pos, fwd = self.tracks(track)
         to_listener = -rel / np.maximum(np.linalg.norm(rel, axis=1, keepdims=True), 1e-12)
         v = pos(self.t - tau, piece, nu=1) / self.c
@@ -342,6 +395,7 @@ class SceneGeometry:
             visibility=self.visibility(track),
             jumps=jumps,
             before_bake=self.before_bake(track, tau),
+            bounce=self.bounce(track, tau, piece, s),
         )
 
     def before_bake(self, track: int, tau: np.ndarray) -> np.ndarray:
@@ -359,6 +413,74 @@ class SceneGeometry:
             radial = np.einsum("ni,ni->n", rel, pos(t0, nu=1)) / np.maximum(np.linalg.norm(rel, axis=1), 1e-12)
             out[i] = early[i] / np.maximum(1.0 + radial / self.c, 0.25)
         return out
+
+    def bounce(self, track: int, tau: np.ndarray, piece: np.ndarray, s: np.ndarray) -> Bounce | None:
+        """The way by the ground, given the direct way's delay, source piece and emitting position."""
+        ground = self.ground(track, piece)
+        if ground is None:
+            return None
+        normal, height, resistivity, weight, switches = ground
+        if not weight.any():
+            return None
+        above = np.maximum(np.einsum("ni,ni->n", normal, self.p) - height, 0.0)
+        mirrored = self.p - 2.0 * above[:, None] * normal
+        tau2, piece2, s2, ok = self.retarded(track, self.t, mirrored)
+        up = np.einsum("ni,ni->n", normal, s2) - height
+        return Bounce._of(self.c * tau, self.c * tau2, up, above, weight * (ok & (piece2 == piece)), 0.5 * (s + self.p),
+                          resistivity, self.c, switches)
+
+    def ground(self, track: int, piece: np.ndarray) -> tuple[np.ndarray, ...] | None:
+        """The ground between a source and the listener at the control points: unit normal (n, 3), height
+        n . x (n,), flow resistivity (n,), weight (n,) and the control indices where it changes to another
+        one; None where the bake found none. ``piece``: the source's at emission."""
+        sc = self.scene
+        if sc.src_ground is None or not np.isfinite(sc.src_ground[:, track]).any():
+            return None
+        at, planes = sc.seconds(sc.ground_frames), sc.src_ground[:, track].astype(np.float64)
+        ears, _, segment = self.listener.pose(at)
+        _, piece_at, emitted, _ = self.retarded(track, at, ears)
+        same = np.zeros(len(at), dtype=bool)  # whether the next sample shows the same ground
+        same[:-1] = self._follows(at, planes, ears, emitted)
+        planes[:, 4] = np.log(planes[:, 4])
+        out, weight, held = np.zeros((len(self.t), 5)), np.zeros(len(self.t)), np.zeros(len(self.t), dtype=np.int64)
+        shot = np.stack([self.segment, piece], axis=1)
+        edges = [0, *(np.nonzero((np.diff(shot, axis=0) != 0).any(axis=1))[0] + 1), len(self.t)]
+        for a, b in zip(edges[:-1], edges[1:]):  # samples across a cut or a teleport say nothing about this side
+            k = np.nonzero((segment == shot[a, 0]) & (piece_at == shot[a, 1]))[0]
+            if not len(k):
+                k = np.array([np.argmin(np.abs(at - 0.5 * (self.t[a] + self.t[b - 1])))])
+            i = np.clip(np.searchsorted(at[k], self.t[a:b], side="right") - 1, 0, max(len(k) - 2, 0))
+            j = np.minimum(i + 1, len(k) - 1)
+            u = np.clip((self.t[a:b] - at[k[i]]) / np.maximum(at[k[j]] - at[k[i]], 1e-9), 0.0, 1.0)
+            near = np.where(u < 0.5, k[i], k[j])
+            glides = same[k[i]] & (k[j] == k[i] + 1)
+            mixed = planes[k[i]] * (1.0 - u)[:, None] + planes[k[j]] * u[:, None]
+            out[a:b] = np.where(glides[:, None], mixed, planes[near])
+            weight[a:b] = np.where(glides | (i == j), 1.0, np.abs(2.0 * u - 1.0))
+            held[a:b] = np.where(glides, -1, near)
+        none = np.isnan(out[:, 0])
+        out[none], weight[none] = (0.0, 0.0, 1.0, 0.0, 0.0), 0.0
+        out[none, 3] = self.p[none, 2]  # level with the listener: no extra delay
+        # from one held plane to the next, except at the path's own jumps
+        switches = np.nonzero((held[1:] != held[:-1]) & (held[1:] >= 0) & (held[:-1] >= 0))[0] + 1
+        switches = np.setdiff1d(switches, edges)
+        weight[switches], weight[switches - 1] = 0.0, 0.0
+        size = np.linalg.norm(out[:, :3], axis=1)
+        return out[:, :3] / size[:, None], out[:, 3] / size, np.exp(out[:, 4]), weight, switches
+
+    def _follows(self, at: np.ndarray, planes: np.ndarray, ears: np.ndarray, emitted: np.ndarray) -> np.ndarray:
+        """Whether the ground of each baked sample goes on in the next one (len(at) - 1,): the reflection's
+        extra delay with either plane, at both samples' places, differs by less than ``GROUND_GLIDE`` of the
+        time between them."""
+        def extra(k: slice, plane: slice) -> np.ndarray:
+            n, h = planes[plane, :3], planes[plane, 3]
+            heights = [np.maximum(np.einsum("ni,ni->n", n, x[k]) - h, 0.0) for x in (emitted, ears)]
+            r = np.linalg.norm(emitted[k] - ears[k], axis=1)
+            return (np.sqrt(r * r + 4.0 * heights[0] * heights[1]) - r) / self.c
+
+        first, second = slice(None, -1), slice(1, None)
+        change = np.maximum(*(np.abs(extra(k, first) - extra(k, second)) for k in (first, second)))
+        return change < GROUND_GLIDE * np.diff(at)  # False for NaN: no ground at one of them
 
     def visibility(self, track: int) -> np.ndarray | None:
         sc = self.scene

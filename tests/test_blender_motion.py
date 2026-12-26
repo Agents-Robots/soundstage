@@ -20,6 +20,7 @@ def cube(name, size, at, **tag):
     return o
 s.gravity = (0, 0, -9.81)
 floor, ball = cube("Floor", (40, 40, 1), (0, 0, -3)), cube("Ball", (0.4, 0.4, 0.4), (1, 8, 0), mode="contact")
+floor["sfx_ground"] = "grass"
 for o, kind in ((floor, "PASSIVE"), (ball, "ACTIVE")):
     bpy.context.view_layer.objects.active = o
     bpy.ops.rigidbody.object_add(type=kind)
@@ -71,6 +72,7 @@ def test_changed_sounds_on_the_motion_of_the_last_bake(bake, tmp_path, capsys):
     assert "running the simulations" in said and "following 4 sound sources" in said
     assert first["warnings"] == first["motion"]["warnings"] and "Still:0: contact: it touches nothing" in first["warnings"][0]
     assert first["sources"][0]["contacts"]["with"][0] == "Floor" and first["occlusion"]["blockers"]["Ship:0"][0][0] == "Wall"
+    assert first["ground"]["under"]["Ship:0"] == [["Floor", 1.0]] and np.isfinite(arrays["src_ground"]).any()
 
     changes = [x for text in ("Ship.gain_db=-9", "Ship.occlusion_mode=occlusion", "Ball.contact_level=2", "Ball.contact_speed=20",
                               "Hum.pitch=1.5", "Hum.occlusion=false", "reverb=forest") for x in ("--set", text)]
@@ -105,6 +107,7 @@ def test_a_sound_that_is_new(bake):
     (["--set", "Ball.contact_with=Floor"], "contact_with of Ball:0 has changed"),
     (["--set", "Hum.gain_prop=location.x"], "gain_prop of Hum:speaker has changed"),
     (["--set", "occlusion_rate=5"], "the setting occlusion_rate has changed"),
+    (["--set", "ground=gravel"], "the setting ground has changed"),
     (["--substeps", "2"], "the frames, the frame rate or the sampling have changed"),
 ])
 def test_what_needs_a_new_pass(bake, change, why):

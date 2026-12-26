@@ -39,7 +39,7 @@ DISTANCE_MODELS = {
 LOOP_PROP = "sfx_loop"
 SPEAKER_PROPS = [LOOP_PROP, *(f"sfx_{key}" for key in schema.SOURCE_KEYS)]
 ANIMATED_FIELDS = {"volume": "gain_db", "pitch": "pitch"}
-OTHER_PROPS = {"sfx_speaker", "sfx_occluder", "sfx_settings"}
+OTHER_PROPS = {"sfx_speaker", "sfx_occluder", "sfx_ground", "sfx_settings"}
 
 
 @dataclass

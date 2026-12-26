@@ -29,7 +29,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from soundstage.engine import emission, filters, propagation, reverb, signals
+from soundstage.engine import emission, filters, ground, propagation, reverb, signals
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import Path, SceneGeometry
 from soundstage.engine.scene import Scene, Source
@@ -99,6 +99,8 @@ class _Branch:
         self.ear_r = [st.held(index) for st in r.ear_r]
         self.tau_c = float(d.centre[index])
         self.send = float(r.send[index]) if r.send is not None else None
+        self.later = float(r.ground.delay[index]) if r.ground is not None else 0.0
+        self.banks = [st.held(index) for st in r.banks]
         self.line = r.line  # the delay line of the segment before the jump
 
     def render(self, r: SpatialRenderer, a: int, b: int) -> tuple[np.ndarray, np.ndarray | None]:
@@ -106,6 +108,9 @@ class _Branch:
         ones = np.ones(b - a)
         yl = self.line.read(r.interp, (t - self.tau_l) * r.fe, ones)
         yr = self.line.read(r.interp, (t - self.tau_r) * r.fe, ones)
+        if self.banks:
+            yl += self.banks[0].process(self.line.read(r.interp, (t - self.tau_l - self.later) * r.fe, ones), a, b)
+            yr += self.banks[1].process(self.line.read(r.interp, (t - self.tau_r - self.later) * r.fe, ones), a, b)
         for st in self.ear_l:
             yl = st.process(yl, a, b)
         for st in self.ear_r:
@@ -120,8 +125,8 @@ class SpatialRenderer:
     def __init__(self, ctx: RenderContext, source: Source, params: dict, path: Path, dry: signals.DryGenerator,
                  spectra: list[tuple[np.ndarray, np.ndarray]], voice: str = "", shared: dict | None = None):
         """``spectra``: of what ``dry`` plays, for the culling estimate (``_spectra``). ``shared``: what the
-        voices of one source have in common (the occlusion filter's fit, the air absorption along the path),
-        computed by the first of them."""
+        voices of one source have in common (the occlusion filter's fit, the air absorption along the path, the
+        ground reflection), computed by the first of them."""
         shared = {} if shared is None else shared
         scene, s, grid = ctx.scene, ctx.scene.settings, ctx.grid
         self.source, self.params, self.path, self.voice = source, params, path, voice
@@ -193,11 +198,24 @@ class SpatialRenderer:
             if p["occlusion_mode"] == "occlusion" and self.send is not None:
                 self.send_stages = [filters.GridOnePoleStage(grid, occ_cutoff, ctx.rate, path.jumps)]
 
+        # the ground reflection: a second read per ear, later by its extra delay, through a filter bank
+        if "ground" not in shared:
+            shared["ground"] = None if path.bounce is None else ground.Reflection(
+                grid, path.bounce, path.jumps, ctx.geometry.c, signals.seed_for(source.id))
+        self.ground = shared["ground"]
+        self.banks = [] if self.ground is None else [self.ground.stage(), self.ground.stage()]
+
+        # the first and last delay with which this source reads
+        d = self.delays
+        self.latest, self.earliest = np.maximum(d.left, d.right), np.minimum(d.left, d.right)
+        if self.ground is not None:
+            self.latest = self.latest + np.maximum(self.ground.delay, 0.0)
+            self.earliest = self.earliest + np.minimum(self.ground.delay, 0.0)  # turbulence, where it is 0 almost
         self.dry, self.spectra = dry, spectra
         self.span = self._span() if p["mode"] == "once" else None
 
         # delay line of a segment: keep every emission sample a later read in the segment may need
-        need = (grid.times - np.maximum(self.delays.left, self.delays.right)) * self.fe
+        need = (grid.times - self.latest) * self.fe
         self.keep = need.copy()
         for j0, j1 in zip(self.segments[:-1], self.segments[1:]):
             self.keep[j0:j1] = np.minimum.accumulate(need[j0:j1][::-1])[::-1]
@@ -226,8 +244,8 @@ class SpatialRenderer:
         e1 += TAIL_S * self.fe
         # between control points a read moves at most RATE_MAX emission samples per emission sample
         reach = self.interp.halfwidth + 1 + propagation.RATE_MAX * g.step * self.interp.oversample
-        hi = (g.times - np.minimum(np.minimum(d.left, d.right), d.centre)) * self.fe + reach
-        lo = (g.times - np.maximum(np.maximum(d.left, d.right), d.centre)) * self.fe - reach
+        hi = (g.times - np.minimum(self.earliest, d.centre)) * self.fe + reach
+        lo = (g.times - np.maximum(self.latest, d.centre)) * self.fe - reach
         end = int(g.samples[-1]) + g.step
         reached = np.flatnonzero(hi >= e0)
         if not len(reached):
@@ -267,8 +285,17 @@ class SpatialRenderer:
         g, d, jumps = self.grid, self.delays, self.path.jumps
         t = np.arange(a, b) / self.rate
         rate = g.linear(d.rate, a, b, jumps)
-        yl = self.line.read(self.interp, (t - g.cubic(d.left, a, b, jumps)) * self.fe, rate)
-        yr = self.line.read(self.interp, (t - g.cubic(d.right, a, b, jumps)) * self.fe, rate)
+        left, right = t - g.cubic(d.left, a, b, jumps), t - g.cubic(d.right, a, b, jumps)
+        yl = self.line.read(self.interp, left * self.fe, rate)
+        yr = self.line.read(self.interp, right * self.fe, rate)
+        if self.ground is not None:
+            if self.ground.heard(a, b):
+                later = g.cubic(self.ground.delay, a, b, self.ground.breaks)
+                yl += self.banks[0].process(self.line.read(self.interp, (left - later) * self.fe, rate), a, b)
+                yr += self.banks[1].process(self.line.read(self.interp, (right - later) * self.fe, rate), a, b)
+            else:
+                for st in self.banks:
+                    st.state[:] = 0.0
         for st in self.ear_l:
             yl = st.process(yl, a, b)
         for st in self.ear_r:
@@ -301,16 +328,17 @@ class SpatialRenderer:
         for st in self.emission_stages:
             common *= st.power_response(f, idx)
 
-        def passed(stages) -> np.ndarray:
-            r = common.copy()
+        def passed(stages, r: np.ndarray) -> np.ndarray:
+            r = r.copy()
             for st in stages:
                 r *= st.power_response(f, idx)
             shares = [part @ w for part, (_, w) in zip(np.split(r, bounds, axis=1), self.spectra)]
             return np.interp(np.arange(n), idx, np.max(shares, axis=0))
 
-        g2 = self.gain_l ** 2 * passed(self.ear_l) + self.gain_r ** 2 * passed(self.ear_r)
+        ears = common if self.ground is None else common * self.ground.power_response(f, idx)
+        g2 = self.gain_l ** 2 * passed(self.ear_l, ears) + self.gain_r ** 2 * passed(self.ear_r, ears)
         if self.send is not None:
-            g2 = g2 + self.send ** 2 * passed(self.send_stages)
+            g2 = g2 + self.send ** 2 * passed(self.send_stages, common)
         return g2 * self.dry.energy(a, b) / (b - a)
 
     def _restart(self, a: int) -> None:
@@ -318,7 +346,7 @@ class SpatialRenderer:
         states, warmed up over ``WARMUP_S`` of output before ``a``."""
         s = max(a - int(WARMUP_S * self.rate), self.grid.start)
         self._open(self.grid.index_of(s))
-        for st in (*self.ear_l, *self.ear_r, *self.send_stages):
+        for st in (*self.ear_l, *self.ear_r, *self.send_stages, *self.banks):
             st.state[:] = 0.0
         self.branches = []
         self.next = s

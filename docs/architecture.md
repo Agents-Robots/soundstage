@@ -12,7 +12,7 @@ decisions behind the structure are in [adr/](adr/README.md).
 │                                                    │                                │
 │ bake.py: sources and settings (collect.py, emitters.py), step frames + sub-frames:  │
 │          listener, sources and cuts (tracks.py), volume and pitch (animated.py),    │
-│          contacts (contacts.py), visibility per band (visibility.py)                │
+│          contacts (contacts.py), visibility per band (visibility.py), the ground    │
 │          ──▶ scene.json + scene.npz                                                 │
 └──────────────────────────────────────────────────────┬──────────────────────────────┘
                                                        │ files (versioned contract)
@@ -75,6 +75,7 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 | `visibility.py` | `Visibility`: ties the rays (`occlusion.py`) and their culling (`cull.py`) to the samples at `occlusion_rate`, and counts which objects block a source. |
 | `emitters.py` | Where sources come from: tags on view-layer objects, Speaker objects (mapped to tag entries, packed sounds written out), tags inside collection and geometry-nodes instances (one source per instance, the closest `instance_limit`); each source's world matrix per sample. |
 | `occlusion.py` | Occluders (oriented bounding boxes of the connected parts of rendered meshes in a BVH, light-only materials and the listener's vehicle left out, moving ones per sample at their retarded positions (instances rigid with their instancer by its matrix), `sfx_occluder` overrides), Fresnel-zone points per band, visibility per source with the containment and reflector rules ([model](../research/models/occlusion.md)). |
+| `ground.py` | `Ground`: the plane that reflects a source's sound to the listener, per ground sample: which objects are ground (`sfx_ground`, scene setting `ground`), rays around the point of reflection, the plane most of them agree on ([model](../research/models/ground-reflection.md)). |
 | `samples.py` | Which sound files the engine can read; converts the others with Blender's own decoder into the bake's folder. |
 | `scan.py` | Script run like `bake.py`: samples the shot at evenly spaced frames and writes a JSON list of cameras, moving objects and static objects near the camera, so an agent can choose sound sources. |
 | `util.py` | Shared helpers for `bake.py` and `scan.py`: argument handling, running `--run` scripts, frame stepping, output prefix for the CLI; hiding the objects the bake's sampling loop does not read, so that `frame_set` does not evaluate them ([Blender notes](../research/models/blender-integration.md#blender-api-notes-52)). |
@@ -100,9 +101,10 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 | `emission.py` | `Automation`: animated volume and pitch over emission time, and the position in the material that follows from the pitch. `sounding`: from when to when each take is heard at its source, and how loud. |
 | `signals.py` | Decode and cache samples (soundfile), downmix, limit to the band of the output, resample (soxr) to the emission rate, pitch; `DryGenerator` builds each source's dry timeline window by window over emission time: loop tiling with seam crossfade and seeded phase, one-shot placement per take, animated pitch and volume, fades; sample levels, band spectra and the dry signal's energy over intervals, for culling. |
 | `control.py` | The control grid (1 kHz) and interpolation of control-rate tracks to audio samples (linear for gains and filter parameters, Catmull-Rom for delays), never across a jump. |
-| `geometry.py` | Tracks: positions as cubic splines per piece (split at cuts and detected teleports), listener rotation as `RotationSpline` per segment; retarded-time solver (fixed point + Newton, audibility mask); the per-source `Path` on the control grid, with its Mach number at emission; camera-space vectors and derived angles (with `pan_reference = "screen"` the lateral sine through the lens, from the baked frame edges). |
+| `geometry.py` | Tracks: positions as cubic splines per piece (split at cuts and detected teleports), listener rotation as `RotationSpline` per segment; retarded-time solver (fixed point + Newton, audibility mask); the per-source `Path` on the control grid, with its Mach number at emission; `Bounce`, the way by the ground (retarded time to the mirrored listener, heights, changes from one ground to another); camera-space vectors and derived angles (with `pan_reference = "screen"` the lateral sine through the lens, from the baked frame edges). |
 | `propagation.py` | Read delays per ear (Doppler factor, picture sync, ITD, playback-rate clamp per run between jumps); interpolator registry (`optimal2x`, `sinc`, `hermite4`); the `DelayLine` of emission samples. |
 | `filters.py` | Gain laws (distance models, cone, rear), ISO 9613-1 air absorption and its fitted state-variable sections, Brown–Duda head-shadow coefficients, occlusion gain and fitted cutoff from visibility; stages `AirStage`, `RearStage` (emission side), `GridOnePoleStage` (occlusion) and `ShelfStage` (per ear), each with its power response at control points for the culling estimate. |
+| `ground.py` | The reflection by the ground (ADR [0018](adr/0018-ground-reflection.md)): coefficient for a spherical wave over an impedance, its fit as a filter bank, turbulence; `Reflection`, the second read of the delay line; its level per band for culling and far field. |
 | `panning.py` | Pan-law registry (`sine`, `power`) and panner registry (`amplitude`, `hybrid`): per-ear delays (ITD), per-ear stages and pan gains from the path; later `binaural`. The screen-relative mapping of the lateral sine (`screen_lateral`). |
 | `kernels.py` | All per-sample loops as numba kernels (interpolators, the far-field mix, state-variable and one-pole cascades, first-order section, control-rate interpolation, the visibility follower) with reference implementations; the optimal-2× pre-emphasis design. |
 | `source.py` | The processing chain of one source or voice (ADR [0009](adr/0009-processing-chain.md)): emission chain → delay line → per-ear read and stages → gains and pan; held branches crossfaded at jumps; beds. |
@@ -147,7 +149,8 @@ numpy at most. Its modules and its behaviour: [spec/extension.md](spec/extension
    the gains and the dry signal's level and plans which voice renders in which chunk.
 4. **Audio pass**, in chunks of 4 s of output: per source, the delay line is extended by the
    emission chain (dry timeline → pre-emphasis → air absorption → rear cue) as far as the reads need,
-   then read per ear at fractional positions, filtered per ear (occlusion, head shadow), multiplied
+   then read per ear at fractional positions, with the ground's reflection added, filtered per ear (occlusion, head
+   shadow), multiplied
    by gains and pan gains; at jumps a held branch is crossfaded out. A centre read gives the mono
    reverb send. Sources run in parallel threads; their chunks are summed in source order into the
    group buses and the master, their sends into one signal that the reverb bus convolves (tail
@@ -170,7 +173,8 @@ sample a later read in its segment may still need.
 
 Per source and output sample: the emission chain at the 2× rate (63-tap pre-emphasis, two
 state-variable sections for air absorption, the rear shelf), one 6-point read per ear, one
-first-order section per ear, gains. Geometry at 1 kHz is negligible. Sources render in parallel
+first-order section per ear, gains; with a ground a second read per ear and ten one-poles, half as much
+again. Geometry at 1 kHz is negligible. Sources render in parallel
 (numba kernels release the GIL); only the resampling of samples takes turns, because the libsoxr in
 its wheels is not safe with threads on ARM processors. Measured with `tools/benchmark.py`:
 50 sources × 5 minutes in 42 s on a 16-core desktop CPU, 63 s with occlusion on every source, a
@@ -179,7 +183,8 @@ reverb and stems; a single thread 1.6× real time for 50 sources ([E10](../resea
 Bake cost: a sample costs one depsgraph evaluation for the frame plus, every `occlusion_rate`-th
 of a second, 25 ray casts per occluding source against the box BVH and a rebuild of the moving
 boxes ([E11](../research/experiments/E11-blender-raycast.md)). Sounds at contacts add nine rays per body and
-sample against the surfaces near it ([E23](../research/experiments/E23-contacts.md)); simulations that are not
+sample against the surfaces near it ([E23](../research/experiments/E23-contacts.md)), the search for the ground 0.7 ms
+per source and ground sample on a rough terrain ([E26](../research/experiments/E26-ground-reflection.md)); simulations that are not
 baked in the file are run once beforehand.
 
 Cost per option and against the number of sources: [E15](../research/experiments/E15-option-costs.md).
