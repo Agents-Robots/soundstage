@@ -24,7 +24,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[1]
 IMG = REPO / "site" / "img"
-SIZE = (1600, 1120)
+SIZE = (1600, 1180)
 UI_SCALE = 1.1
 SOUNDS = {"engine.wav": "engine_hum.wav", "horn.wav": "whoosh.wav", "waves.wav": "noise_pink.wav"}
 """Names in the pictures and the test sounds behind them (``tools/make_test_samples.py``)."""
