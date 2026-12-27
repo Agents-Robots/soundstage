@@ -130,7 +130,7 @@ def setting_warnings(scene: Scene) -> list[str]:
                             "format 2, or made without a camera), panning follows the camera")
         elif not np.isfinite(scene.listener_frame).all():
             warnings.append("pan_reference 'screen': the listener is not a perspective camera at some baked "
-                            "samples, panning follows the camera there")
+                            "samples, panning follows the camera there (a 360-degree video takes channels=ambisonic)")
     if (scene.manifest.get("occlusion") or {}).get("direct_share") and (
             s["detail_voices"] is None or s["detail_voices"] > baked.get("detail_voices")):
         warnings.append(f"visibility was baked from the direct path alone for sources beyond 2 x detail_voices "

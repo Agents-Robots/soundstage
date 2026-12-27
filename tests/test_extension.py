@@ -348,6 +348,21 @@ assert place.strip_of(s) is None and not radio.data.muted
     assert (tmp_path / "elsewhere" / "mix.flac").exists() and (tmp_path / "elsewhere" / "mix_stem_sfx.flac").exists()
 
 
+def test_a_mix_for_360_degrees_stays_out_of_the_sequencer(run, hum, tmp_path):
+    """Blender's sequencer would play its channels as loudspeakers."""
+    run(f"""
+save()
+bpy.ops.object.speaker_add(location=(0, 5, 0))
+radio = bpy.context.object
+ops.add_sound(**file({hum!r}), plays="loop")
+assert ops.render() == {{"FINISHED"}} and place.strip_of(s) and radio.data.muted
+s.soundstage.settings.channels = "ambisonic"
+assert ops.render() == {{"FINISHED"}}
+assert place.strip_of(s) is None and not radio.data.muted  # the strip of the stereo mix played the same file
+""")
+    assert sf.info(tmp_path / "shot.wav").channels == 4
+
+
 def test_what_keeps_a_render_from_starting(run, hum, tmp_path):
     (tmp_path / "voice.wav").write_bytes(Path(hum).read_bytes())
     run("""
