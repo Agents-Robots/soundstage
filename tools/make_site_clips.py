@@ -57,7 +57,7 @@ CARDS = {  # page clip: the pass of the showcase section shown on its card
     "distance": Clip("distance", "air"),
     "screen": Clip("screen", "screen"),
     "doppler": Clip("doppler", "siren"),
-    "delay": Clip("delay", "physical"),
+    "boom": Clip("boom", "jet"),
     "occlusion": Clip("occlusion", "bike"),
     "reverb": Clip("reverb", "church"),
     "directivity": Clip("directivity", "cones"),

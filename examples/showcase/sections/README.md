@@ -25,6 +25,7 @@ surroundings add, and how this holds up across cuts and many sources.
 | [`distance`](distance/README.md) | Distance | An open-air stage heard from 686 m down to 43 m | distance model, air absorption | 40.5 s |
 | [`delay`](delay/README.md) | Speed of sound | A carpenter, fireworks and lightning across a lake | propagation delay, `sync_to_picture` | 35 s |
 | [`doppler`](doppler/README.md) | Doppler effect | An ambulance, a race car and a plane passing; a train passing a crossing bell | Doppler from source and listener motion | 37 s |
+| [`boom`](boom/README.md) | Faster than sound | A jet at Mach 1.5 passing 150 m away, silent until its cone arrives | sources faster than sound, sonic boom | 13 s |
 | [`around`](around/README.md) | Around the listener | A scooter circling the camera in a roundabout | panner, time difference, head shadow, rear cue | 15 s |
 | [`screen`](screen/README.md) | Sound follows the lens | A tennis rally filmed with a zoom | screen-relative panning | 27 s |
 | [`directivity`](directivity/README.md) | Directivity | A camera circling a jet with running engines: whine in front, roar behind | cones, several sounds per object, offsets | 29 s |
@@ -38,7 +39,7 @@ surroundings add, and how this holds up across cuts and many sources.
 | [`outro`](outro/README.md) | (end card) | | | 14 s |
 
 [`slates`](slates/README.md) holds text cards for the trailer; it is not a chapter. All sections in
-full: 9 min 53 s. Not shown, because there is nothing to see or hear: loudness normalization,
+full: 10 min 6 s. `boom` is newer than the cuts below and in none of them. Not shown, because there is nothing to see or hear: loudness normalization,
 limiter, stems, solo and mute (named on the end card), quality modes and sample rate, Speaker
 objects (another way to create a source). Newer than these scenes: variation of repeated sounds, sounds at
 contacts, animated volume and pitch, ambisonic output for 360° videos, binaural output for headphones, 5.1 and 7.1.

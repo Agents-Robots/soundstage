@@ -60,6 +60,9 @@ PALETTE = {
     "stone_light": "#cfc6b4", "stained": "#7f9be0", "rug_red": "#8a2b2b", "court_asphalt": "#4c6f5a",
     # finale
     "loco": "#a8322a", "loco_dark": "#2a2d31", "coach": "#3c6a8f",
+    # boom
+    "sand": "#c9a680", "sand_light": "#dcbc93", "rock": "#7b6554", "rock_light": "#9c8470", "jet_grey": "#959ca4",
+    "flame": "#ffb060",
 }
 
 

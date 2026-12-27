@@ -35,7 +35,7 @@ STILLS = {  # picture: (showcase section, frame of the section)
     "distance": ("distance", 766),
     "screen": ("screen", 689),
     "doppler": ("doppler", 223),
-    "delay": ("delay", 211),
+    "boom": ("boom", 181),
     "occlusion": ("occlusion", 492),
     "reverb": ("reverb", 832),
     "directivity": ("directivity", 549),

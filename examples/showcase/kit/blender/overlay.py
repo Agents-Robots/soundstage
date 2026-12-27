@@ -888,3 +888,73 @@ def plan_map(cam, name: str, window, region: tuple[float, float, float, float],
             px, py = at(x, y)
             key(mover, "location", frame, (px - hx(0.0), py - hy(0.0), 0.0))
         show([dot], [window])
+
+
+def cone_map(cam, name: str, window, region: tuple[float, float, float, float], distance_m: float, half_angle: float,
+             track: list[tuple[int, float]], top: float = 0.05, right: float = 0.95, width: float = 0.26) -> None:
+    """A plan at the upper right of a flight faster than sound, in the plane of its path and the camera: the ``region``
+    (x0, y0, x1, y1 in metres, the camera at 0, 0), the path ``distance_m`` ahead, a dot keyed to the ``track``'s
+    (frame, x) and behind it the Mach cone (``half_angle`` in radians), filled where the sound has arrived. The
+    camera's dot changes from white to the accent colour when the cone has passed it."""
+    hud = base.hud_of(cam)
+    layer = Layer(f"{name}.cone")
+    x0, y0, x1, y1 = region
+    scale = width * HUD_W / (x1 - x0)
+    height = (y1 - y0) * scale / HUD_H
+    left, pad = right - width, 0.012
+
+    def flat(part: str, points, material, z: float):
+        verts = [(hx(left) + (x - x0) * scale, hy(top + height) + (y - y0) * scale, 0) for x, y in points]
+        obj = base.mesh_object(f"{name}.cone.{part}", verts, [tuple(range(len(verts)))], material, hud, (0, 0, z))
+        _overlay_visibility(obj)
+        return obj
+
+    def spot(part: str, colour_name: str, radius: float, parent=None):
+        return disc(parent or hud, f"{name}.cone.{part}", left - x0 * scale / HUD_W, top + height + y0 * scale / HUD_H,
+                    radius, layer.mat(colour_name), z=0.003)
+
+    def inside(points):
+        """The polygon cut to the region."""
+        for axis, limit, sign in ((0, x0, 1), (0, x1, -1), (1, y0, 1), (1, y1, -1)):
+            out = []
+            for p, q in zip(points, points[1:] + points[:1]):
+                a, b = sign * (p[axis] - limit), sign * (q[axis] - limit)
+                if a >= 0:
+                    out.append(p)
+                if a * b < 0:
+                    out.append(tuple(u + (v - u) * a / (a - b) for u, v in zip(p, q)))
+            points = out
+        return points
+
+    line = 0.005 * HUD_H / scale
+    show([rounded(hud, f"{name}.cone.panel", left - pad * HUD_H / HUD_W, top - pad, right + pad * HUD_H / HUD_W,
+                  top + height + pad, 0.008, layer.mat("panel", 0.7), z=0.0015),
+          flat("path", [(x0, distance_m - line / 2), (x1, distance_m - line / 2), (x1, distance_m + line / 2),
+                        (x0, distance_m + line / 2)], layer.mat("muted"), 0.0018)], [window])
+    slope = math.tan(half_angle)
+    full = window[1] + 1  # from here on the sound is everywhere in the region
+    for frame, x in track:
+        reach = x - x0
+        if reach <= 0:
+            continue
+        if (x - x1) * slope > max(distance_m - y0, y1 - distance_m):
+            full = frame
+            break
+        wedge = [(x, distance_m), (x0, distance_m + reach * slope), (x0, distance_m - reach * slope)]
+        parts = [flat(f"sound{frame}", inside(wedge), layer.mat("accent", 0.22), 0.002)]
+        for side in (1, -1):
+            edge = inside([(x, distance_m), (x0, distance_m + side * reach * slope),
+                           (x0, distance_m + side * (reach * slope - line / math.cos(half_angle)))])
+            if len(edge) > 2:
+                parts.append(flat(f"edge{frame}.{side}", edge, layer.mat("accent"), 0.0024))
+        show(parts, [(frame - 0.4, frame - 0.4)])  # there for the whole time the shutter is open
+    if full <= window[1]:
+        show([flat("sound", [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], layer.mat("accent", 0.22), 0.002)], [(full - 0.4, window[1])])
+    passed = next(f for f, x in track if x * math.sin(half_angle) >= distance_m * math.cos(half_angle))
+    show([spot("camera", "text", 0.010)], [(window[0], passed - 1.4)])
+    show([spot("hears", "accent", 0.014)], [(passed - 0.4, window[1])])
+    seen = [(f, x) for f, x in track if x0 <= x <= x1]
+    mover = base.empty(f"{name}.cone.mover", parent=hud)
+    for frame, x in seen:
+        key(mover, "location", frame, (x * scale, distance_m * scale, 0.0005))
+    show([spot("source", "text", 0.008, mover)], [(seen[0][0] - 0.4, seen[-1][0] - 0.4)])
