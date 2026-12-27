@@ -43,6 +43,13 @@ def mix(path, fps, first_frame, n_frames, bursts, report=True):
     return path
 
 
+@pytest.fixture(autouse=True)
+def limited(monkeypatch):
+    """An ffmpeg that never ends is stopped, and its test fails."""
+    run = subprocess.run
+    monkeypatch.setattr(subprocess, "run", lambda *args, **given: run(*args, **{"timeout": 120, **given}))
+
+
 def decoded(mp4):
     raw = subprocess.run(["ffmpeg", "-v", "error", "-i", str(mp4), "-f", "f32le", "-ac", "2", "-ar", str(RATE), "-"],
                          capture_output=True, check=True).stdout
