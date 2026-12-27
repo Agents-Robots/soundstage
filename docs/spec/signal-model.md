@@ -12,7 +12,7 @@ Decisions behind this model: ADR [0006](../adr/0006-propagation-retarded-time-de
 [0010](../adr/0010-occlusion-fresnel-visibility-box-occluders.md) (occlusion),
 [0011](../adr/0011-reverb-efx-presets-synthetic-ir.md) (reverb),
 [0023](../adr/0023-ambisonics-for-360-degree-videos.md) (360° videos),
-[0024](../adr/0024-binaural-through-a-measured-head.md) (headphones),
+[0024](../adr/0024-binaural-through-a-measured-head.md) and [0027](../adr/0027-the-room-on-headphones.md) (headphones),
 [0025](../adr/0025-loudspeakers-around-the-listener.md) (5.1 and 7.1). Research behind the choices:
 [research/](../../research/README.md), one page per model.
 
@@ -793,7 +793,8 @@ together (all channels of surround; of ambisonics W alone), relative to a unit i
 preset: the critical distance of the place, `1 / sqrt(E_preset)` with `E_preset` the mid-band energy
 that its gains and decay times give (closed form, at 48 kHz), times 2.5 for the 23 presets of open-air
 places; and for the mix 10 dB less reverberation than there, `· 10^(10/20)`, a value chosen by ear
-([E25](../../research/experiments/E25-reverb-balance.md)). An impulse-response file without
+([E25](../../research/experiments/E25-reverb-balance.md)). With `panner = "binaural"` this last factor is 1: on headphones the
+reverberation is what brings a sound out of the head ([ADR 0027](../adr/0027-the-room-on-headphones.md)). An impulse-response file without
 `reverb_critical_m` is used as recorded, `L` = 1.
 
 `reverb_send_db_source` is 0 when null; `room_rolloff` is `reverb_room_rolloff`, or the preset's
@@ -1066,7 +1067,7 @@ by ear.
 | Search for the ground | 10 Hz; 5 rays, of which 3 agree; unmarked meshes at least 3.5 m wide, height at most 0.45 of the width | bake constants in `blender/ground.py` |
 | Ground filter | 10 one-poles, 30 Hz to 12 kHz, gains every 8 ms | engine constants in `ground.py` |
 | Turbulence | C_v² 0.12 m^(4/3)/s², C_T² 0.008 K²/m^(2/3), ways at most 10 m apart, wind 2 m/s | engine constants in `ground.py` |
-| Reverb | none; send 0 dB, room rolloff from the preset, send law `power` with the preset's critical distance, 10 dB drier, and R = c T / ln(1000) | scene `reverb`, `reverb_send_db`, `reverb_room_rolloff`, `reverb_send_law`, `reverb_critical_m`, `reverb_radius_m`; source `reverb_send_db` |
+| Reverb | none; send 0 dB, room rolloff from the preset, send law `power` with the preset's critical distance, 10 dB drier (not with `binaural`), and R = c T / ln(1000) | scene `reverb`, `reverb_send_db`, `reverb_room_rolloff`, `reverb_send_law`, `reverb_critical_m`, `reverb_radius_m`; source `reverb_send_db` |
 | Limiter | look-ahead 5 ms, release 80 ms, 8× true peak | `mix.true_peak_limiter` |
 | Instances per tagged object | 32 closest | scene `instance_limit` |
 | Cut crossfade | 10 ms | engine constant |

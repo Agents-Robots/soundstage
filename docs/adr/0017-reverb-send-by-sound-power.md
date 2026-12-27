@@ -80,3 +80,8 @@ impulse responses of 270 real places, those of rooms are 4.5 dB too wet in the m
 - `ref_distance` is a pure level control for everything that is farther away than itself.
 - The send of a source with `rolloff` other than 1, or another distance model, follows its
   `ref_distance` as well. Its direct sound departs from the natural fall, so the balance does too.
+
+## Notes
+
+- 2026-12-27: a mix for headphones alone (`panner = "binaural"`) has the reverberation of the place itself, without the 10 dB of
+  decision 4 ([ADR 0027](0027-the-room-on-headphones.md)).

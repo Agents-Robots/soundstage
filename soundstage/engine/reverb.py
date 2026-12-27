@@ -54,7 +54,8 @@ OPEN_AIR_DISTANCE = 2.5
 places are this much drier against them than measured rooms are against the room presets (E25)."""
 MIX_DB = 10.0
 """How far below its level in the place itself the presets' reverberation is mixed: a choice made by ear, on
-films (E25), not a measurement."""
+films (E25), not a measurement. Through the ears of a measured head it keeps its level: there the room is what
+brings a sound out of the listener's head (E36)."""
 
 
 def decay_times(p: dict) -> tuple[float, float, float]:
@@ -215,7 +216,8 @@ def critical_distance(name: str) -> float:
 
 
 def mix_distance(name: str) -> float:
-    """Distance (m) at which the reverberation of a preset is as loud as the direct sound in a mix."""
+    """Distance (m) at which the reverberation of a preset is as loud as the direct sound in a mix, except in one for
+    headphones alone."""
     return critical_distance(name) * 10.0 ** (MIX_DB / 20.0)
 
 
@@ -360,7 +362,7 @@ def environment(spec: str, rate: int, room_rolloff: float | None = None, layout:
     if decoder is not None:
         ir = decoder.whole(ir)
     return Environment(name, ir, p["room_rolloff_factor"] if room_rolloff is None else room_rolloff,
-                       decay_times(p)[1], mix_distance(name), layout)
+                       decay_times(p)[1], mix_distance(name) if decoder is None else critical_distance(name), layout)
 
 
 class ReverbBus:

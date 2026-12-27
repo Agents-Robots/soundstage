@@ -87,6 +87,7 @@ flowchart LR
 | [E33](experiments/E33-binaural.md) | Headphones, through a measured head | Filters of a direction that was not measured within 0.4 dB on the ear's own side and 1.6 dB behind the head, up to 16 kHz; delays within 17 µs; the decoder of the far field within 2 and 4 dB; behind differs from ahead by up to 21 dB at an ear; a source costs twice what it does in stereo |
 | [E34](experiments/E34-surround.md) | 5.1 and 7.1, as they arrive at the ears | In the picture the time between the ears is right within 2 µs (stereo 14); a source at the side is heard at 58° in 5.1 and at 80° in 7.1; behind, 5.1 knows left, right and middle; folded down to stereo a source is up to 2.3 dB louder or 3 dB softer; the same power as in stereo, 10 to 20 % more time |
 | [E35](experiments/E35-two-bangs-and-rumble.md) | How a sonic boom sounds near the ground | Shocks rise in 0.05 to 20 ms there, not as steeply as calm air leaves them; the noise behind them within 1.2 dB of Crow's law; a jet's engine had been as loud as its boom at the cone, 25 dB above rest where real ones gain 7 to 14, now 15; two bangs 0.12 s apart preferred by ear over the 32 ms of physics |
+| [E36](experiments/E36-outside-the-head.md) | What puts a sound outside the head on headphones | Without reverberation a sound ahead is the same at both ears; in a room the level difference between them moves by 2.0 to 2.1 dB from moment to moment, with a preset 10 dB below its place by 1.1, at the level of the place by 2.1; that level preferred by ear on headphones |
 
 ## Conventions
 

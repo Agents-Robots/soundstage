@@ -327,7 +327,7 @@ soundstage presets [WORD ...]    list the reverb presets with all these words in
 ```
 
 Table of the EFX environments: name, decay time at mid frequencies, low and high decay times (s),
-the balance ("balance m": how far away a sound is when its reverb is as loud as itself)
+the balance ("balance m": how far away a sound is when its reverb is as loud as itself; a third of that with `panner=binaural`)
 and what it sounds like, in a few words. Use a name as
 `--set reverb=<name>` or scene setting `reverb`. A name that does not exist is answered with the
 closest ones.

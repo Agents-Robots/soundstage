@@ -301,7 +301,8 @@ a sound stands out of its reverb depends on its distance alone, as in a real pla
 has a distance at which both are equally loud (column "balance m" of `soundstage presets`: 1.7 m in a
 bathroom, 12 m in a living room, 53 m in `city_streets`). Nearer, the sound itself prevails; farther
 away, the reverb. Films take less reverb than real places have, and so do these distances: 10 dB, chosen
-by ear ([E25](../research/experiments/E25-reverb-balance.md)). `reverb_send_db=10` gives the place as it is.
+by ear ([E25](../research/experiments/E25-reverb-balance.md)). `reverb_send_db=10` gives the place as it is. A mix for
+[headphones alone](#headphones) has it so without that.
 
 | To change | Set |
 |---|---|
@@ -450,6 +451,10 @@ In the panel: *Environment*, *Listener and Format*, *Ears* `Headphones Only`.
   That cannot be told from the numbers of a render, only by listening. If you have a measurement of your own ears, or want to try other ones, for example from the
   [SADIE II database](https://www.york.ac.uk/sadie-project/database.html), give the SOFA file: `--set hrtf=my_ears.sofa` (needs
   `pip install 'soundstage[hrtf]'`; the panel's field is *Own Head*).
+- **Give it a room.** A sound ahead, above or behind is the same at both ears, and without reverb it seems to be inside the head. What
+  brings it out are echoes, which differ from ear to ear. So set a `reverb`; this mix has it as loud as in the place, 10 dB more than the
+  default mix (`reverb_send_db=-10` makes them equal). Rooms with hard walls such as `room`, `wooden_smallroom` or `stoneroom` do more than the damped
+  `livingroom`, and the open air does least ([measured](../research/experiments/E36-outside-the-head.md)).
 - **Music and ambience** without a place (`spatial=False`) stay as they are, and so does the reverb of a stereo impulse response. The reverb
   presets come from all around.
 - Switch off what players and headphones add of their own under names such as *virtual surround*: it filters the sound once more.

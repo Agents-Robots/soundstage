@@ -69,6 +69,29 @@ and Höldrich 2018). At last every frequency gets the power that the head has ov
 A room heard this way reaches both ears nearly alike below 200 Hz and independently above 500 Hz, as a sound from all sides does at
 the measured head. The responses that `hybrid` uses are independent at all frequencies ([E33](../experiments/E33-binaural.md)).
 
+### Inside or outside the head
+
+A sound ahead, above or behind reaches both ears alike. Without reverberation that is all there is, and on headphones it is often heard
+inside the head: in a test with sounds from the front, 54 % of the time, against 3 % with the reverberation of a room. Whether it came
+through a dummy head, a sphere or as one signal for both ears, and whether it followed the turning of the listener's head, made no
+significant difference (Hoppe et al. 2024).
+
+What the room adds is a difference between the ears that changes all the time. Reverberation that is the same at both ears does not help;
+above 1 kHz the impression goes with how much the level difference moves (Catic et al. 2013 and 2015, Leclère et al. 2019, in the review by
+Best et al. 2020). It is measured as Li et al. (2018, there) do: standard deviation over windows of 20 ms, mean over the bands of the ear.
+
+For noise ahead, 2.5 m away ([E36](../experiments/E36-outside-the-head.md)):
+
+| | level difference moves by | alike at both ears (coherence) |
+|---|---|---|
+| no reverberation | 0 dB | 1.00 |
+| `room`, 10 dB below the place as in other mixes | 1.1 dB | 0.90 |
+| `room`, as in the place | 2.1 dB | 0.52 |
+| two rooms, computed wall by wall | 2.0 and 2.1 dB | 0.57 and 0.48 |
+
+So with this panner a preset is as loud as in its place ([ADR 0027](../../docs/adr/0027-the-room-on-headphones.md)). A mix for loudspeakers
+can do with less because they stand in a room themselves.
+
 ### Close to the head
 
 The set was measured at one distance, 1.2 m for the KU 100. Closer, the difference between the ears grows as in the [`hybrid`
@@ -89,6 +112,7 @@ fades: every harmonic goes back to its mean over the sphere, the delay to that o
 | Head | Neumann KU 100 of SADIE II, two equal ears | KEMAR: second in the set's own test. A person: none was liked as well. Other measurements of the KU 100: their share-alike licence asks for more than the Apache License of these. |
 | Far field and reverb | Ambisonics of order 3, magnitude least squares | Own filters for all: 57 ms of processor time per source and second, i.e. a minute per second of a film with 1000 cars. Order 5: errors above 8 kHz halved for 2.3 times the channels. Phases fitted everywhere: 5 to 10 dB off above 1.5 kHz. |
 | Reverb from a stereo recording | Used as recorded | Placed at ±90° and filtered: the recording's own microphones have made two signals of the room already. |
+| Level of the reverberation | That of the place | 10 dB less, as in the other mixes: chosen for loudspeakers and `hybrid`; of 0, 5 and 10 dB more, the listener chose 10 on headphones. Early reflections from the walls of the scene: a room model, which SoundStage has not. |
 | Sounds without a place | Left ear, right ear, unchanged | From virtual loudspeakers at ±30°: colours the music, which is heard on headphones without that everywhere else. |
 | Screen mapping, rear cue, `itd_scale`, `head_shadow` | Not used | The filters have them. A mapped direction with the delay of another one would tell the ear two places. |
 | Level | Each ear times √½ | Without: 3 dB louder than the same mix in stereo. |
@@ -111,6 +135,7 @@ filters are fitted again at 2400 directions when the head is loaded.
   with the same ears; the filters' kernels against numpy.
 - [E33](../experiments/E33-binaural.md): what is left of the measurements, how many directions a set needs, the decoder by order, coherence of the
   reverberation, rendered sounds from six sides, cost.
+- [E36](../experiments/E36-outside-the-head.md): what the reverberation does to the two ears, against computed rooms.
 
 ## Limits
 
@@ -119,6 +144,9 @@ filters are fitted again at 2400 directions when the head is loaded.
   (Møller et al. 1996). Errors to the sides stayed rare. A film has a picture that says what is ahead, which that test had not. A set of one's
   own ears goes into `hrtf`.
 - **The head does not turn with the listener's.** What turns with the listener is a 360° video's [ambisonics](ambisonics.md).
+- **In the open air** there is little that comes back, and with a preset such as `city_streets` a source 2.5 m ahead stays the same at both
+  ears (coherence 0.98). Such sounds may be heard in or close to the head.
+- **Reflections do not come from the walls of the scene.** They are those of the preset, the same for every place of the source.
 - **For headphones only.** On loudspeakers the filters of the ears are heard twice.
 - **The headphones** are taken to be flat in the diffuse field; they are not equalized.
 - **The shoulders** are missing where the set has none, like the KU 100, and with them their reflections.
@@ -143,5 +171,10 @@ filters are fitted again at 2400 directions when the head is loaded.
   451–469, 1996 (`moller1996`): how well people locate with their own ears and with those of others.
 - C. I. Cheng, G. H. Wakefield, "Introduction to Head-Related Transfer Functions (HRTFs): Representations of HRTFs in Time, Frequency, and Space",
   invited tutorial, 1999 (`cheng1999`): minimum phase and delay, interpolation.
+- V. Best, R. Baumgartner, M. Lavandier, P. Majdak, N. Kopčo, "Sound Externalization: A Review of Recent Research", Trends in Hearing 24,
+  2020, [doi:10.1177/2331216520948390](https://doi.org/10.1177/2331216520948390) (`best2020`): what brings a sound out of the head, with the
+  works of Catic, Leclère and Li cited above.
+- H. M. Hoppe, S. van de Par, V. Flanagin, S. D. Ewert, "Combined assessment of auditory distance perception and externalization",
+  arXiv:2408.14198, 2024 (`hoppe2024`): shares of sounds inside the head with and without a room; the two rooms of E36.
 - AES69, *AES standard for file exchange – Spatial acoustic data file format* (SOFA); convention
   [SimpleFreeFieldHRIR](https://www.sofaconventions.org/mediawiki/index.php/SimpleFreeFieldHRIR).

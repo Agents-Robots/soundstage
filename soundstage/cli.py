@@ -241,7 +241,7 @@ def cmd_presets(a: argparse.Namespace) -> int:
     print(table(rows, ["preset", "decay s", "low s", "high s", "balance m", "sounds like"]))
     print("\nUse one with --set reverb=<preset>, or as the scene setting reverb. Decay: seconds until the reverb is 60 dB "
           "down,\nat middle, low and high pitch. Balance: how far away a sound is when its reverb is as loud as itself; "
-          "the smaller,\nthe more reverb (--set reverb_critical_m=METRES changes it)")
+          "the smaller,\nthe more reverb (--set reverb_critical_m=METRES changes it). With --set panner=binaural it is a third of this")
     return 0
 
 

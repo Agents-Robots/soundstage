@@ -91,6 +91,7 @@ PAPERS = {
     "moller1992": "https://vbn.aau.dk/ws/files/54564101/Moller_1992.pdf",
     "moller1996": "https://vbn.aau.dk/ws/files/227875250/1996_M_ller_et_al_AES_Journal.pdf",
     "cheng1999": "https://isr.umd.edu/Labs/ISL/BAIL/hrtf_review.pdf",
+    "hoppe2024": "https://arxiv.org/pdf/2408.14198",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

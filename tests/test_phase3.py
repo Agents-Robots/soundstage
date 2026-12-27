@@ -177,6 +177,15 @@ def test_reverb_is_as_loud_as_the_sound_at_the_critical_distance(make_scene, wav
     assert got == pytest.approx(-20 * np.log10(fallen), abs=0.7)  # the classical field, times the revised theory
 
 
+@pytest.mark.parametrize("panner, extra", [("amplitude", reverb.MIX_DB), ("hybrid", reverb.MIX_DB), ("binaural", 0.0)])
+def test_on_headphones_the_reverb_is_as_loud_as_in_the_place(make_scene, wav, panner, extra):
+    """A source ahead at the distance where its place has both at the same level."""
+    critical = reverb.critical_distance("room")
+    fallen = reverb.SendLaw(0.0, reverb.decay_times(reverb.preset("room"))[1]).factor(np.array([critical]))[0]
+    got = _balance(make_scene, [{"sample": _mid_noise(wav)}], [[0, critical, 0]], {"reverb": "room", "panner": panner})
+    assert got == pytest.approx(extra - 20 * np.log10(fallen), abs=1.5)  # through the head, ahead is not the mean over all directions
+
+
 def test_critical_distance_of_a_preset_is_that_of_its_impulse_response():
     for name in ("generic", "bathroom", "hangar", "city", "forest", "livingroom", "underwater"):
         open_air = reverb.OPEN_AIR_DISTANCE if name in presets.OPEN_AIR else 1.0

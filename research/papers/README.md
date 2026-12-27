@@ -75,6 +75,8 @@ python3 research/papers/fetch.py        # stdlib only; skips files already prese
 | `moller1992` | H. Møller, "Fundamentals of Binaural Technology", Applied Acoustics 36(3/4):171–218, 1992 | Equalization to the mean over all directions ([binaural](../models/binaural.md)) | Aalborg |
 | `moller1996` | H. Møller, M. F. Sørensen, C. B. Jensen, D. Hammershøi, "Binaural Technique: Do We Need Individual Recordings?", J. Audio Eng. Soc. 44(6):451–469, 1996 | How well people locate with their own ears and with those of others ([binaural](../models/binaural.md)) | Aalborg |
 | `cheng1999` | C. I. Cheng, G. H. Wakefield, "Introduction to Head-Related Transfer Functions (HRTFs): Representations of HRTFs in Time, Frequency, and Space", invited tutorial, 1999 | Minimum phase and delay, interpolation between directions ([binaural](../models/binaural.md)) | University of Maryland |
+| `best2020` | V. Best, R. Baumgartner, M. Lavandier, P. Majdak, N. Kopčo, "Sound Externalization: A Review of Recent Research", Trends in Hearing 24, 2020, doi:10.1177/2331216520948390 | Reverberation that differs between the ears brings a sound out of the head ([binaural](../models/binaural.md)) | PubMed Central (open access; web page) |
+| `hoppe2024` | H. M. Hoppe, S. van de Par, V. Flanagin, S. D. Ewert, "Combined assessment of auditory distance perception and externalization", arXiv:2408.14198, 2024 | Shares of sounds heard inside the head, with and without a room; the rooms of [E36](../experiments/E36-outside-the-head.md) | arXiv |
 
 Without an open copy (cited by reference only):
 
