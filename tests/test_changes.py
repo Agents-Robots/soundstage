@@ -32,15 +32,22 @@ def test_patterns(pattern, named):
     assert {name[0] for name in NAMES if matches(pattern, *name)} == named
 
 
+def test_many_patterns_name_what_each_names_alone():
+    given = ["Fan.001", "group:machines", "Walker/*", "Fan [left]", "steps", "xyz"]
+    names = NAMES + [("a", "g", "Fan [left]"), ("group:machines", "g", None)]
+    for n in range(len(given) + 1):
+        assert changes.matching(given[:n], names) == [any(matches(p, *name) for p in given[:n]) for name in names]
+
+
 def test_a_name_with_brackets_names_itself():
     assert matches("Fan [left]", "x", "g", "Fan [left]") and matches("group:a[1]", "x", "a[1]")
 
 
 def test_a_pattern_that_names_nothing_is_answered_with_what_is_close():
-    assert unknown("--solo Fan", "Fan", NAMES) is None
-    assert unknown("--solo fan", "fan", NAMES) == "--solo fan: no sound has that name; did you mean Fan, Fan.001?"
-    assert unknown("--mute", "group:machine", NAMES) == "--mute: no group has that name; did you mean group:machines?"
-    assert unknown("--mute", "xyz", NAMES) == "--mute: no sound has that name"
+    assert unknown([("--solo Fan", "Fan"), ("--mute *", "*")], NAMES) == []
+    assert unknown([("--solo fan", "fan")], NAMES) == ["--solo fan: no sound has that name; did you mean Fan, Fan.001?"]
+    assert unknown([("--mute", "group:machine")], NAMES) == ["--mute: no group has that name; did you mean group:machines?"]
+    assert unknown([("--mute", "xyz")], NAMES) == ["--mute: no sound has that name"]
 
 
 def test_settings_and_sounds_are_told_apart_by_the_dot(tmp_path, monkeypatch):

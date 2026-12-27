@@ -152,7 +152,7 @@ def collect_sources(scene, settings: dict, sounds: list[changes.Change], skip_in
             sources.append({"object": em.label, "index": index, **source})
             owners.append(em)
     give_up(errors)
-    warnings += filter(None, (changes.unknown(str(c), c.sounds, names) for c in sounds))
+    warnings += changes.unknown(((str(c), c.sounds) for c in sounds), names)
     return sources, owners, warnings
 
 

@@ -48,14 +48,11 @@ class RenderResult:
     layout: Layout = STEREO  # what the channels are
 
 
-def matches(source: Source, pattern: str) -> bool:
-    """Whether a pattern names a source (``changes.matches``)."""
-    return changes.matches(pattern, source.id, source.group, source.object)
-
-
-def select(sources: list[Source], solo: list[str], mute: list[str]) -> list[Source]:
-    out = [s for s in sources if not s.params["muted"] and (not solo or any(matches(s, p) for p in solo))]
-    return [s for s in out if not any(matches(s, p) for p in mute)]
+def select(scene: Scene, solo: list[str], mute: list[str]) -> list[Source]:
+    """The sources to render: of those named by ``solo`` (none: all), the ones that ``mute`` does not name."""
+    wanted = changes.matching(solo, scene.names) if solo else [True] * len(scene.sources)
+    muted = changes.matching(mute, scene.names)
+    return [s for s, on, off in zip(scene.sources, wanted, muted) if on and not off and not s.params["muted"]]
 
 
 def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] = (),
@@ -66,9 +63,9 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
     s, rate = scene.settings, scene.sample_rate
     frames = frames or (scene.frame_start, scene.frame_end)
     warnings = scene.warnings + setting_warnings(scene)
-    selected = select(scene.sources, list(solo), list(mute))
+    selected = select(scene, list(solo), list(mute))
     for option, patterns in (("--solo", solo), ("--mute", mute)):
-        warnings += filter(None, (changes.unknown(f"{option} {p}", p, scene.names) for p in patterns))
+        warnings += changes.unknown(((f"{option} {p}", p) for p in patterns), scene.names)
     if not scene.sources:
         warnings.append("the scene file has no sources: the render is silent")
     elif not selected:

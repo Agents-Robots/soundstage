@@ -20,6 +20,7 @@ from soundstage import presets
 from soundstage.blender import schema
 
 FILES = ("sample", "variants")
+WILDCARDS = frozenset("*?[")
 
 
 @dataclass(frozen=True)
@@ -42,14 +43,31 @@ def matches(pattern: str, sound_id: str, group: str, obj: str | None = None) -> 
     return any(name is not None and (name == pattern or fnmatch.fnmatchcase(name, pattern)) for name in names)
 
 
-def unknown(option: str, pattern: str, names: Iterable[tuple[str, str, str | None]]) -> str | None:
-    """What to say about a pattern that names none of the sounds ``names`` (id, group, object)."""
+def matching(patterns: Iterable[str], names: Iterable[tuple[str, str, str | None]]) -> list[bool]:
+    """For each of the sounds ``names`` (id, group, object) whether one of the patterns names it. Patterns without
+    wildcards are looked up: a script may name every one of many thousand sounds."""
+    patterns = list(patterns)
+    groups = {p[6:] for p in patterns if p.startswith("group:")}
+    plain = {p for p in patterns if not p.startswith("group:")}
+    wild = [p for p in patterns if WILDCARDS.intersection(p)]
+    return [name[0] in plain or name[1] in groups or name[2] in plain or any(matches(p, *name) for p in wild)
+            for name in names]
+
+
+def unknown(given: Iterable[tuple[str, str]], names: Iterable[tuple[str, str, str | None]]) -> list[str]:
+    """What to say about the patterns that name none of the sounds ``names`` (id, group, object); ``given``: what the
+    user wrote, and the pattern in it."""
     names = list(names)
-    if any(matches(pattern, *name) for name in names):
-        return None
-    group = pattern.startswith("group:")
-    known = {f"group:{name[1]}" if group else name[2] or name[0] for name in names}
-    return f"{option}: no {'group' if group else 'sound'} has that name{presets.did_you_mean(pattern, sorted(known))}"
+    exact = {n for name in names for n in (name[0], f"group:{name[1]}", name[2])}
+    out = []
+    for option, pattern in given:
+        if pattern in exact or any(matches(pattern, *name) for name in names):
+            continue
+        group = pattern.startswith("group:")
+        known = {f"group:{name[1]}" if group else name[2] or name[0] for name in names}
+        out.append(f"{option}: no {'group' if group else 'sound'} has that name"
+                   f"{presets.did_you_mean(pattern, sorted(known))}")
+    return out
 
 
 def parse_set(pairs: Iterable[str]) -> tuple[dict, list[Change]]:

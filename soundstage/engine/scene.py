@@ -276,7 +276,7 @@ def load_scene(path: str | Path, overrides: dict | None = None, sounds: list[cha
         changes=list(sounds),
         warnings=list(manifest.get("warnings", [])),
     )
-    scene.warnings += filter(None, (changes.unknown(str(c), c.sounds, scene.names) for c in sounds))
+    scene.warnings += changes.unknown(((str(c), c.sounds) for c in sounds), scene.names)
     return scene
 
 
