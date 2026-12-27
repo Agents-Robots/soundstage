@@ -35,6 +35,10 @@ def _directed(value: object) -> bool:
     return value < 360
 
 
+def _given(value: object) -> bool:
+    return value is not None
+
+
 _PLACED = ("spatial", True)
 SOUND_MAIN = ("sample", "mode", "frame", "bone", "contact_with", "gain_db", "spatial", "ref_distance")
 """In the panel itself, drawn by ``SOUNDSTAGE_PT_sound``."""
@@ -53,10 +57,10 @@ SOUND = {
          "cone_outer_gain_db": ("cone_inner_deg", _directed), "cone_size_m": ("cone_inner_deg", _directed),
          "forward_axis": ("cone_inner_deg", _directed)}),
     "surroundings": Section("Motion, Obstacles, Echo", (
-        "doppler", "boom_length_m", "boom_db", "air_absorption", "occlusion", "occlusion_mode", "occlusion_radius",
+        "doppler", "boom_length_m", "boom_gap_s", "boom_db", "air_absorption", "occlusion", "occlusion_mode", "occlusion_radius",
         "ground_reflection", "reverb_send_db"),
-        {"doppler": _PLACED, "boom_length_m": _PLACED, "boom_db": ("boom_length_m", lambda v: v is not None),
-         "air_absorption": _PLACED, "occlusion": _PLACED, "occlusion_mode": ("occlusion", True),
+        {"doppler": _PLACED, "boom_length_m": _PLACED, "boom_gap_s": ("boom_length_m", _given),
+         "boom_db": ("boom_length_m", _given), "air_absorption": _PLACED, "occlusion": _PLACED, "occlusion_mode": ("occlusion", True),
          "occlusion_radius": ("occlusion", True), "ground_reflection": _PLACED}),
     "names": Section("Group and Name", ("group", "id", "muted")),
 }

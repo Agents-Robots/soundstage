@@ -52,7 +52,7 @@ moves through it, and a microphone reads the pressure where it is.
 | Exponent | 2 (pressure) | 1, the solution of the wave equation with a prescribed right-hand side (the "simple source" of Forssén 2023): "simplistic in that it does not model any physics based source type", and mass and force sources get further factors. The literature does not agree: Varnier (2025) finds exponents of 4, 1.5 and 1 on the intensity in use and calls it "a great disparity", and Lighthill suggested 1 on the pressure for monopoles. 2 is the moving monopole of Morse and Ingard and Lighthill's moving dipole, and what NASA's prediction of flyover noise uses, in agreement with flight data (Stone 1976). `doppler_level` 0.5 gives exponent 1. |
 | Where it is taken | Velocity at the time of emission, from the baked track's spline | Current velocity: wrong by the propagation delay, 0.3 s at 100 m. Rate of the read delay: contains the camera's motion and the user's Doppler factor. |
 | Reduced Doppler | The effect in dB is scaled by `min(doppler_factor · doppler, 1)` | Independent of it: a source whose Doppler is switched off for the story would still swell and drop as if it flew. Above 1 the exaggeration applies to pitch only; at factor 2 a racer would gain 24 dB. |
-| Fast approach | At most +24 dB, from Mach 0.75 to 1.25 | Without limit: infinite at Mach 1. 0.75 and 1.25 are where the playback rate reaches its limit of 4. Above, it gets quieter again: 0 dB at Mach 2 ([faster than sound](supersonic.md)). |
+| Fast approach | At most +24 dB, from Mach 0.75 to 1.25; for a source that is itself faster than Mach 1.25 at most +12 dB, between Mach 1 and there in between | Without limit: infinite at Mach 1. 0.75 and 1.25 are where the playback rate reaches its limit of 4. Above, it gets quieter again: 0 dB at Mach 2. The lower limit is for the moment at which a Mach cone passes, when all sources come in at Mach 1 ([faster than sound](supersonic.md), [E35](../experiments/E35-two-bangs-and-rumble.md)). |
 | Sudden starts and stops | Mach number averaged over 11 control points (10 ms), not across cuts and teleports | None: the gain steps when a source stops within a frame, and the click is 19 to 22 dB stronger ([E22](../experiments/E22-source-motion.md)). |
 | Teleports | Count as no motion | The speed between two baked samples of a jump would be read as Mach 10. |
 
@@ -83,9 +83,10 @@ moves through it, and a microphone reads the pressure where it is.
   sound travels 20 m to reach the camera) and one ahead 3.5 dB quieter (−7 dB and +3.5 dB).
 - The near-field term is left out. It matters within a wavelength of the source and grows with its speed; in E22's
   passes at 4 m and more it is below 0.02 dB.
-- Real sources differ from a point. Jet noise is made by the exhaust, which stays behind, and has its own
-  directivity; wheels, horns and engine openings radiate through bodies that shade them. A cone
-  ([directivity](directivity.md)) multiplies with this effect.
+- Real sources differ from a point. Jet noise is made by the exhaust, which stays behind, and has its own directivity: on an F-15 in flight
+  its power goes with the Doppler factor to the power of 1 (mixing) and 2.6 (shocks in the exhaust) instead of 4 (Norum et al. 2004,
+  `norum2004`), so at Mach 0.6 a jet is up to 12 dB less loud ahead than here; wheels, horns and engine openings radiate through bodies that
+  shade them. A cone ([directivity](directivity.md)) multiplies with this effect.
 - Before the first baked sample a source counts as at rest. Sound heard during the shot but emitted before
   the bake's start has no level change; padding covers it, and the report warns.
 

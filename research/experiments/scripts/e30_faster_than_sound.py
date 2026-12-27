@@ -13,6 +13,7 @@ import time
 import matplotlib
 import numpy as np
 
+from soundstage.engine import boom
 from soundstage.engine.boom import AIR_PA, SHAPE, Boom
 from soundstage.engine.branches import Cone
 from soundstage.engine.control import CONTROL_STEP, ControlGrid
@@ -31,8 +32,8 @@ FINE = 4 * RATE
 """Rate at which the reference emits."""
 HALF = 48
 """Half length of its interpolation kernel in samples: a low-pass at 20 kHz."""
-FLOOR = 0.25
-"""|1 - M| below which the engine holds the level of a source."""
+FLOORS = 0.75, 0.25, 0.5
+"""|1 - M| below which the engine holds the level of a source: its own Mach number less the first, between the others."""
 TONES = np.random.default_rng(5).integers(100, 5000, 40).astype(float)
 PHASES = np.random.default_rng(6).uniform(0.0, 2.0 * np.pi, 40)
 PSF_PA = 47.88
@@ -82,8 +83,10 @@ def scattered(place, ears, first: float) -> np.ndarray:
         r, stretch = received(e), (received(e + h) - received(e - h)) / (2.0 * h)
         away = (ears(r) if ears else np.zeros((len(e), 3))) - place(e)
         dist = np.linalg.norm(away, axis=1)
-        toward = np.einsum("ni,ni->n", away, (place(e + h) - place(e - h)) / (2.0 * h)) / dist / C
-        w = dry(e) * np.sign(1.0 - toward) / np.maximum(np.abs(1.0 - toward), FLOOR) ** 2
+        velocity = (place(e + h) - place(e - h)) / (2.0 * h) / C
+        toward = np.einsum("ni,ni->n", away, velocity) / dist
+        floor = np.clip(np.linalg.norm(velocity, axis=1) - FLOORS[0], *FLOORS[1:])
+        w = dry(e) * np.sign(1.0 - toward) / np.maximum(np.abs(1.0 - toward), floor) ** 2
         w *= np.abs(stretch) * step * RATE / np.maximum(dist, 1.0)
         x = r * RATE + 2 * HALF
         ok = (x > HALF) & (x < n + 3 * HALF)
@@ -215,7 +218,7 @@ def boom_law() -> None:
             ("bomber, 35.1 km to the side", 2.0, 30.0, 35100.0, 6.88e3, 92.3e3, 296.0, 1.42, 0.82, (36.1, 0.19))):
         b = Boom.of(Cone(0.0, 0.0, mach, height * mach / np.sqrt(mach ** 2 - 1.0), np.zeros(3), 0, 0), length, av)
         rows.append([name, f"{stated[0]:g}", f"{b.overpressure_pa / AIR_PA * 2.0 * kp * np.sqrt(pv * pg):.1f}",
-                     f"{stated[1]:g}", f"{b.duration_s * kt:.3f}", f"{b.overpressure_pa:.1f}"])
+                     f"{stated[1]:g}", f"{b.physical_s * kt:.3f}", f"{b.overpressure_pa:.1f}"])
     print("\n4. The boom's law: the examples of TP-1122 with its factors for ground and atmosphere\n")
     print(table(["Aircraft", "stated (Pa)", "ours x factors (Pa)", "stated (s)", "ours x factor (s)", "ours, even air (Pa)"], rows))
     rows = []
@@ -232,7 +235,7 @@ def boom_law() -> None:
             whitham = 0.53 * AIR_PA * (mach ** 2 - 1.0) ** 0.125 * beside ** -0.75 * diameter / length ** 0.25
             same = length * (0.53 * diameter / length / SHAPE) ** (4.0 / 3.0)
             rows.append([name, f"{mach:g}", f"{beside:g}", f"{whitham:.0f}", f"{b.overpressure_pa:.0f}",
-                         f"{20.0 * np.log10(b.overpressure_pa / whitham):+.1f}", f"{b.duration_s * 1e6:.0f}", f"{same / length:.1f}"])
+                         f"{20.0 * np.log10(b.overpressure_pa / whitham):+.1f}", f"{b.physical_s * 1e6:.0f}", f"{same / length:.1f}"])
     print("\nBullets: Whitham's law against ours, and the boom_length_m with which ours gives the same\n")
     print(table(["Bullet", "Mach", "beside (m)", "Whitham (Pa)", "ours (Pa)", "difference (dB)", "duration (µs)", "times its length"], rows))
 
@@ -245,23 +248,25 @@ def smoothed(b: Boom, t: np.ndarray) -> np.ndarray:
 
 
 def boom_samples() -> None:
-    """Part 5."""
+    """Part 5: the wave alone, with the time between the shocks that its law gives."""
+    turbulence, boom.TURBULENCE = boom.TURBULENCE, 1e-15
     silence = sample("silence.wav", np.full(RATE, 1e-9))
     rows = []
     for name, mach, beside, length in (("jet, 15 m long, 100 m beside", 1.5, 100.0, 15.0), ("jet, 300 m beside", 1.2, 300.0, 15.0),
                                        ("rocket, 1 m long, 50 m beside", 2.5, 50.0, 1.0), ("rifle bullet, 5 m beside", 2.4, 5.0, 0.055)):
-        shot = flight(line(mach, beside, 2.0), sound=silence, boom_length_m=length, ref_distance=20.0)
+        shot = flight(line(mach, beside, 2.0), sound=silence, boom_length_m=length, boom_gap_s=0.0, ref_distance=20.0)
         out = render.render(shot).audio[:, 0] / MIDDLE
         cone, = geometry(shot).cones(0)
-        b = Boom.of(cone, length, C)
-        x, middle = b.samples(2 * RATE, RATE, 0.3)
+        b = Boom.of(cone, length, C, 0.0)
+        x, middle = b.wave(2 * RATE, RATE, 0.3)
         error = np.abs(x - smoothed(b, (np.arange(len(x)) - middle - 0.3) / (2 * RATE))).max()
         first, last = out.argmax() / RATE, out.argmin() / RATE
         rows.append([name, f"{b.overpressure_pa:.0f}", f"{b.rise_s * 1e6:.0f}", f"{error:.4f}",
                      f"{(0.5 * (first + last) - cone.received_s) * 1e3:+.3f}", f"{b.duration_s * 1e3:.2f}",
                      f"{(last - first) * 1e3:.2f}", f"{b.gain(20.0):.3f}", f"{out.max():.3f}", f"{-out.min():.3f}"])
+    boom.TURBULENCE = turbulence
     print("\n5. The boom: its samples against the wave (error in shares of the shock), and in the mix at ref_distance 20 m\n")
-    print(table(["What", "Pa", "rise (µs)", "error", "middle − cone (ms)", "duration (ms)", "in the mix", "gain", "highest", "lowest"], rows))
+    print(table(["What", "Pa", "T (µs)", "error", "middle − cone (ms)", "duration (ms)", "in the mix", "gain", "highest", "lowest"], rows))
 
 
 def cost() -> None:

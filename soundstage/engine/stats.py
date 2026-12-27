@@ -131,8 +131,9 @@ def _faster_than_sound(src: Source, geometry: SceneGeometry, window: Window) -> 
             cones.append({"frame": round(frame, 2), "mach": round(cone.mach, 3), "distance_m": round(cone.distance_m, 2),
                           "beside_m": round(cone.beside_m, 2)})
             if src.params["boom_length_m"] is not None:
-                wave = Boom.of(cone, src.params["boom_length_m"], geometry.c)
-                cones[-1] |= {"boom_pa": round(wave.overpressure_pa, 1), "boom_ms": round(wave.duration_s * 1e3, 2)}
+                wave = Boom.of(cone, src.params["boom_length_m"], geometry.c, src.params["boom_gap_s"])
+                cones[-1] |= {"boom_pa": round(wave.overpressure_pa, 1), "boom_ms": round(wave.duration_s * 1e3, 2),
+                              "boom_physical_ms": round(wave.physical_s * 1e3, 2)}
     return {"mach_max": round(float(geometry.mach[src.track]), 3), "cones": sorted(cones, key=lambda x: x["frame"])}
 
 

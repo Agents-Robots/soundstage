@@ -85,7 +85,8 @@ def test_both_branches_of_a_tone(make_scene, sine, mach, beside):
     want = np.zeros(sel.sum())
     for e in _emitted(t[sel], mach, beside, 1.0):  # also from before the bake: there it flew on straight
         toward, r = _toward(e, mach, beside, 1.0)
-        want += math.sqrt(0.5) * np.sign(1.0 - toward) * 0.5 * np.sin(2.0 * np.pi * 1000.0 * e) / (r * (1.0 - toward) ** 2)
+        level = np.sign(1.0 - toward) / np.maximum(np.abs(1.0 - toward), 0.5) ** 2  # at most 12 dB
+        want += math.sqrt(0.5) * level * 0.5 * np.sin(2.0 * np.pi * 1000.0 * e) / r
     assert rms_db(out[sel] - want) < rms_db(want) - 60.0
 
 
@@ -170,8 +171,8 @@ def test_reversed_sound_and_its_delays():
 
 # --- the boom ----------------------------------------------------------------------------------------------------
 
-def _boom(mach, beside, length):
-    return boom.Boom.of(Cone(0.0, 0.0, mach, beside * mach / math.sqrt(mach ** 2 - 1.0), np.zeros(3), 0, 0), length, C)
+def _boom(mach, beside, length, gap=0.0):
+    return boom.Boom.of(Cone(0.0, 0.0, mach, beside * mach / math.sqrt(mach ** 2 - 1.0), np.zeros(3), 0, 0), length, C, gap)
 
 
 def test_boom_of_an_airliner_and_of_a_bullet():
@@ -182,31 +183,87 @@ def test_boom_of_an_airliner_and_of_a_bullet():
     bullet = _boom(2.3, 5.0, 0.03)
     assert 100.0 < bullet.overpressure_pa < 600.0 and 1e-4 < bullet.duration_s < 4e-4
     assert _boom(1.0001, 100.0, 15.0).overpressure_pa < 2000.0
+    assert _boom(2.3, 5.0, 0.03, gap=None) == bullet
+    assert bullet.rise_s < 2e-5 and bullet.after_s < 0.01  # one crack, and nothing that rolls
+
+
+def test_an_aircraft_is_heard_with_two_bangs():
+    near, far = _boom(1.5, 150.0, 15.0), _boom(1.5, 100000.0, 15.0)
+    assert near.duration_s == near.physical_s == pytest.approx(0.032, abs=0.001)
+    apart = _boom(1.5, 150.0, 15.0, gap=None)
+    assert (apart.duration_s, apart.physical_s) == (0.12, near.duration_s)
+    assert (apart.overpressure_pa, apart.beside_m) == (near.overpressure_pa, near.beside_m)
+    assert far.duration_s > 0.12 and _boom(1.5, 100000.0, 15.0, gap=None) == far
+    assert _boom(1.5, 150.0, 15.0, gap=0.2).duration_s == 0.2
+
+
+@pytest.mark.parametrize("beside", [150.0, 1000.0, 14000.0])
+def test_a_shock_takes_time_and_less_when_it_is_strong(beside):
+    """2.5 ms from 10 to 90 % at 55 Pa, as measured near the ground, and less with the 0.35th power of the pressure."""
+    wave = _boom(1.5, beside, 15.0)
+    x, middle = wave.wave(2 * RATE, RATE)
+    t = (np.arange(len(x)) - middle) / (2 * RATE)
+    front = t < -0.3 * wave.duration_s
+    shock = x[front] / (-2.0 * t[front] / wave.duration_s)
+    ten, ninety = np.interp([0.1, 0.9], np.maximum.accumulate(shock), t[front])
+    assert ninety - ten == pytest.approx(2.5e-3 * (55.0 / wave.overpressure_pa) ** 0.35, rel=0.02)
 
 
 def test_the_wave_as_samples():
     wave = _boom(1.2, 300.0, 15.0)
-    x, middle = wave.samples(2 * RATE, RATE, late=0.25)
+    x, middle = wave.wave(2 * RATE, RATE, late=0.25)
     t = (np.arange(len(x)) - middle - 0.25) / (2 * RATE)
     half = 0.5 * wave.duration_s
     shocks = 0.5 * (np.tanh((t + half) / wave.rise_s) - np.tanh((t - half) / wave.rise_s))
-    clear = np.abs(np.abs(t) - half) > 1e-3
+    clear = np.abs(np.abs(t) - half) > 5.0 * wave.rise_s
     assert np.abs(x - np.where(np.abs(t) < half, -t / half, 0.0))[clear].max() < 2e-3
     assert np.abs(x - -t / half * shocks).max() < 0.02
     assert abs(x.sum()) < 1e-6 * np.abs(x).sum()  # no pressure remains
 
 
+def test_what_rolls_behind_a_shock():
+    """Its level over time, as the mean of many (Crow: the 7/12th power), and duller and duller."""
+    wave = _boom(1.5, 150.0, 15.0, gap=0.1)
+    many = np.array([wave.rumble(RATE, RATE, 0.0, seed) for seed in range(60)])
+    t = np.arange(many.shape[1]) / RATE / 0.1
+    for at in (0.1, 0.5, 2.0, 8.0):
+        near = np.abs(t - at) < 0.1 * at
+        s = at / boom.TURBULENCE
+        assert rms_db(many[:, near].ravel()) == pytest.approx(20.0 * math.log10(s / (1.0 + s) ** (19 / 12)), abs=1.0)
+    high = sosfiltfilt(butter(4, 500.0, "high", fs=RATE, output="sos"), many, axis=1)
+    early, late = (rms_db(high[:, sel].ravel()) - rms_db(many[:, sel].ravel()) for sel in
+                   ((t > 0.1) & (t < 0.5), (t > 5.0) & (t < 10.0)))
+    assert late < early - 10.0
+    assert np.abs(many[:, -10:]).max() < 1e-5
+
+
+def test_the_same_boom_at_every_rate_and_behind_both_shocks():
+    wave = _boom(1.5, 150.0, 15.0, gap=0.1)
+    x, middle = wave.samples(RATE, RATE, seed=7)
+    fine, there = wave.samples(2 * RATE, RATE, seed=7)
+    k = np.arange(-min(middle, there // 2), RATE)
+    assert np.abs(fine[there + 2 * k] - x[middle + k]).max() < 1e-6
+    assert not np.array_equal(x, wave.samples(RATE, RATE, seed=8)[0])
+    rest = x.copy()
+    rest[:2 * middle + 1] -= wave.wave(RATE, RATE)[0]
+    gap = int(0.1 * RATE)
+    assert not rest[:middle - gap // 2].any() and rms_db(rest[middle - gap // 2:middle + gap // 2]) > -30.0
+    late = rest[middle + 3 * gap:middle + 10 * gap]
+    assert np.corrcoef(late[gap:], late[:-gap])[0, 1] > 0.3  # the noise of the first shock again
+
+
 @pytest.mark.parametrize("mach, beside, length", [(1.3, 100.0, 15.0), (2.5, 30.0, 5.0)])
-def test_the_boom_in_the_mix(make_scene, wav, mach, beside, length):
+def test_the_boom_in_the_mix(make_scene, wav, monkeypatch, mach, beside, length):
+    monkeypatch.setattr(boom, "TURBULENCE", 1e9)  # the two shocks alone
     silence = wav("silence.wav", np.full(RATE, 1e-9))
-    kw = dict(ref_distance=10.0, boom_length_m=length)
+    kw = dict(ref_distance=10.0, boom_length_m=length, boom_gap_s=0.0)
     out = render.render(_shot(make_scene, silence, mach, beside, **kw)).audio[:, 0] / math.sqrt(0.5)
     wave = _boom(mach, beside, length)
-    first, second = out.argmax() / RATE, out.argmin() / RATE
-    assert 0.5 * (first + second) == pytest.approx(1.0 + beside / C * math.sqrt(mach ** 2 - 1.0) / mach, abs=1e-4)
-    assert second - first == pytest.approx(wave.duration_s, abs=6e-4)
+    late, at = math.modf((1.0 + beside / C * math.sqrt(mach ** 2 - 1.0) / mach) * RATE)
+    x, middle = wave.wave(RATE, RATE, late)
     peak = (mach ** 2 - 1.0) ** 0.125 * (10.0 / beside) ** 0.75
-    assert out.max() == pytest.approx(peak, rel=0.03) and out.min() == pytest.approx(-peak, rel=0.03)
+    assert out[int(at) - middle:][:len(x)] == pytest.approx(peak * x, abs=0.03 * peak)
+    assert np.abs(out[int(at) + middle + 1:]).max() < 0.001 * peak
     louder = render.render(_shot(make_scene, silence, mach, beside, boom_db=6.0, gain_db=-12.0, doppler=0.0, **kw)).audio[:, 0]
     assert np.allclose(louder / math.sqrt(0.5), out * 10.0 ** (-6.0 / 20.0), atol=1e-6)
 
@@ -224,12 +281,38 @@ def test_only_the_camera_that_the_cone_passes_hears_the_boom(make_scene, wav):
     n = 4 * FPS + 1
     ears = np.zeros((n, 3))
     ears[31:, 2] = 400.0  # cuts to another camera 1 s into the shot, before the cone of the first
-    shot = make_scene([{"sample": silence, "boom_length_m": 10.0}], _flight(2.0, 50.0, 1.0, 4.0), frame_end=n - 1,
+    shot = make_scene([{"sample": silence, "boom_length_m": 10.0, "boom_gap_s": 0.0}], _flight(2.0, 50.0, 1.0, 4.0), frame_end=n - 1,
                       settings=PLAIN, listener=listener_at(ears), cuts=[32])
     out = np.abs(render.render(shot).audio[:, 0])
     want = 1.0 + 400.0 / (2.0 * C) + 50.0 / C * math.sqrt(3.0) / 2.0
     assert out.argmax() / RATE == pytest.approx(want, abs=0.02)
     assert out[:int((want - 0.05) * RATE)].max() < 1e-6
+
+
+@pytest.mark.parametrize("place, rolls_on", [(-20.0, True), (300.0, False)])
+def test_what_rolls_after_a_cut(make_scene, wav, place, rolls_on):
+    """Cuts 0.1 s after the cone: a camera that it has passed too hears the rest, one ahead of it nothing yet."""
+    silence = wav("silence.wav", np.full(RATE, 1e-9))
+    n = 4 * FPS + 1
+    cut = math.ceil((1.0 + 50.0 / C * math.sqrt(3.0) / 2.0 + 0.1) * FPS)
+    ears = np.zeros((n, 3))
+    ears[cut:, 2] = place
+    shot = make_scene([{"sample": silence, "boom_length_m": 10.0, "boom_gap_s": 0.1}], _flight(2.0, 50.0, 1.0, 4.0),
+                      frame_end=n - 1, settings=PLAIN, listener=listener_at(ears), cuts=[cut + 1])
+    out = render.render(shot).audio[:, 0]
+    after = int((cut / FPS + 0.02) * RATE)
+    rest = np.abs(out[after:after + RATE // 5]).max()
+    assert rest > 1e-3 if rolls_on else rest < 1e-6
+
+
+def test_a_part_of_the_shot_has_the_same_boom(make_scene, wav):
+    silence = wav("silence.wav", np.full(RATE, 1e-9))
+    shot = _shot(make_scene, silence, 1.5, 100.0, boom_length_m=15.0, boom_gap_s=0.12)
+    full = render.render(shot).audio
+    part = render.render(shot, (45, 70)).audio  # begins behind the second shock
+    assert np.abs(part).max() > 1e-3
+    assert np.abs(part - full[44 * RATE // FPS:][:len(part)]).max() < 1e-6
+    assert np.array_equal(render.render(shot).audio, full)
 
 
 # --- report and bake ---------------------------------------------------------------------------------------------
@@ -249,6 +332,12 @@ def test_report_and_advice(make_scene, sine, tmp_path):
     assert "boom_pa" not in cone and "boom_length_m" in hints and not result.warnings
     result, hints = told(boom_length_m=15.0)
     assert result.sources[0]["cones"][0]["boom_pa"] > 100.0 and "boom_length_m" not in hints
+    physical = pytest.approx(1e3 * _boom(1.5, 100.0, 15.0).duration_s, abs=0.02)
+    assert (result.sources[0]["cones"][0]["boom_ms"], result.sources[0]["cones"][0]["boom_physical_ms"]) == (120.0, physical)
+    assert "they would be 29 ms apart" in hints and "boom_gap_s=0" in hints
+    result, hints = told(boom_length_m=15.0, boom_gap_s=0.0)
+    assert result.sources[0]["cones"][0]["boom_ms"] == physical and "boom_gap_s" not in hints
+    assert "boom_gap_s" not in told(boom_length_m=0.03)[1]  # a bullet cracks once
 
 
 def test_a_source_that_outruns_the_shot_is_explained(make_scene, sine):

@@ -35,3 +35,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0023](0023-ambisonics-for-360-degree-videos.md) | A 360° video gets ambisonics (AmbiX) with the camera's axes | Accepted |
 | [0024](0024-binaural-through-a-measured-head.md) | A mix for headphones goes through a measured head, kept as harmonics of the direction | Accepted |
 | [0025](0025-loudspeakers-around-the-listener.md) | 5.1 and 7.1 are channels of the output, played by the two loudspeakers beside a source | Accepted |
+| [0026](0026-two-bangs-and-rumble.md) | The sonic boom of an aircraft is two bangs with a rumble behind them, also near by | Accepted |

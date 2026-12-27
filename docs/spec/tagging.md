@@ -46,6 +46,7 @@ linked duplicates can carry different sounds). Keys not listed below are an erro
 | `cone_size_m` | float m \| null | null | Width of what the sound comes out of (a head, a loudspeaker's box). Long waves go around it, so the cone lowers the highs only. Null: all frequencies alike ([below](#directed-sounds)). |
 | `doppler` | float | 1.0 | Multiplies the scene's `doppler_factor` for this source. 0 for a recording of a real pass, whose pitch and level change already. |
 | `boom_length_m` | float m \| null | null | Length of what flies: gives it a [sonic boom](#faster-than-sound) when it is faster than sound. Null: none. |
+| `boom_gap_s` | float s \| null | null | Time between the two bangs of the boom, up to 1. Null: as length, speed and distance give it, and at least 0.12 s for things of 5 m and longer, so that both are heard. 0: always as they give it. |
 | `boom_db` | float | 0.0 | Level of the boom alone, added to `gain_db`. |
 | `air_absorption` | float | 1.0 | Multiplies the scene's `air_absorption`. |
 | `sync_to_picture` | bool | false | One-shots: remove the propagation delay at the trigger, so the onset lands on `frame`. Doppler during playback stays. |
@@ -141,6 +142,9 @@ tag.add_sound(jet, "jet.wav", ref_distance=30, boom_length_m=15)
 
 - `boom_length_m` is the length of what flies: 15 for a fighter, 60 for an airliner. For a bullet use 2.5 times its length, 0.07 for
   one from a rifle ([E30](../../research/experiments/E30-faster-than-sound.md)). Length, speed and distance give the boom its strength and duration.
+- A boom is two bangs with a rumble behind them. Those of a jet near the camera are really so close, 30 to 50 ms, that they are heard as
+  one. People know the double bang of jets high up, so things of 5 m and longer get at least 0.12 s between them. `boom_gap_s` = 0 keeps to
+  physics, a number sets the time. The report gives both (`boom_ms` and `boom_physical_ms`).
 - `boom_db` sets its level against the engines. At `ref_distance` beside the source and `gain_db` 0 its shocks are about at full scale, and
   they fade by 4.5 dB per doubling of the distance, slower than other sounds.
 - Every sound with a length makes a boom of its own: of several sounds on one jet, give it to one.

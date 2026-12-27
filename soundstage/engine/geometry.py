@@ -465,14 +465,20 @@ class SceneGeometry:
                           distance=np.linalg.norm(s - self.p, axis=1), backwards=lane.backwards,
                           before_bake=np.zeros(len(tau)))
 
-    def from_cone(self, track: int, cone: branches.Cone) -> Path:
-        """The path of what is heard at the moment a Mach cone passes: from where the source was then, without a
-        delay, and only until the camera cuts."""
+    def from_cone(self, track: int, cone: branches.Cone, until: float) -> Path:
+        """The path of what is heard from the moment a Mach cone passes to the time ``until``: from where the
+        source was then, without a delay. After a cut only by cameras that the cone has passed before."""
         n = len(self.t)
-        heard = self.segment == cone.segment
+        heard, starts = self.segment == cone.segment, self.listener.position.bounds
+        for k in range(cone.segment + 1, int(np.searchsorted(starts, until))):
+            t, own = starts[k:k + 1], any(other.segment == k for other in self.cones(track))
+            if own or not self._runs(track, t, self.listener.position(t), np.array([k])):
+                break
+            heard = heard | (self.segment == k)
         s = np.broadcast_to(cone.place, (n, 3))
+        jumps = (np.diff(heard) != 0) | (heard[1:] & (np.diff(self.segment) != 0))
         return self._path(track, np.zeros(n), np.full(n, cone.emitted_s), np.full(n, cone.piece), s, heard,
-                          np.nonzero(np.diff(heard))[0] + 1, distance=np.linalg.norm(s - self.p, axis=1))
+                          np.nonzero(jumps)[0] + 1, distance=np.linalg.norm(s - self.p, axis=1))
 
     def _path(self, track: int, tau: np.ndarray, emitted: np.ndarray, piece: np.ndarray, s: np.ndarray,
               ok: np.ndarray, jumps: np.ndarray, **more) -> Path:

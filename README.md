@@ -135,7 +135,8 @@ frames. The final check is by ear.
 - **Propagation**: sound travels at 343 m/s, so distant events are heard late; Doppler from the
   motion of sources and camera, from the time at which each sound left its source; air absorption after
   ISO 9613-1; clean camera cuts. Jets and bullets faster than sound are silent until their Mach cone has passed, with a
-  sonic boom from length, speed and distance ([E30](research/experiments/E30-faster-than-sound.md)).
+  sonic boom from length, speed and distance ([E30](research/experiments/E30-faster-than-sound.md)), with two bangs and the rumble of
+  turbulent air ([E35](research/experiments/E35-two-bangs-and-rumble.md)).
 - **Events**: a sound plays when its object, or a character's foot, touches something; the bake finds the frames
   in the animation or simulation, and the level follows the speed
   ([E23](research/experiments/E23-contacts.md)). Repeated sounds vary in recording, level and pitch. Volume

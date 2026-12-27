@@ -46,6 +46,11 @@ def test_motion_gains_known_answers():
     assert half ** 2 == pytest.approx(direct)
 
 
+def test_at_the_cone_a_source_faster_than_sound_gains_12_db():
+    direct, _ = motion_gains(np.array([1.0, 1.0, 1.0, 1.4, 0.4, 2.0]), np.array([1.0, 1.125, 1.5, 1.5, 1.5, 2.0]), 1.0)
+    assert direct == pytest.approx([16.0, 1.0 / 0.375 ** 2, 4.0, 4.0, 1.0 / 0.36, 1.0])
+
+
 @pytest.mark.parametrize("mach", [0.1, 0.5])
 def test_the_send_is_the_power_radiated_in_all_directions(mach):
     # energy through a sphere around the place of emission, per time of emission: the squared pressure

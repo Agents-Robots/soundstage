@@ -234,7 +234,7 @@ Rules of thumb for parameters:
 | Many objects share one loop (fans, cars) | `pitch_jitter` 0.03: each gets its own pitch |
 | Soft contacts too quiet or too loud against hard ones | `contact_level` 0.5 / 1.5 (0 = all the same) |
 | Fast source swells too much before it passes, or one that moves in steps (animated on twos) flutters in level | scene `doppler_level` 0.5 (0 = level by distance alone, as before 0.2.0) |
-| Jet, rocket or bullet faster than sound | `boom_length_m`: its length, for the [sonic boom](spec/tagging.md#faster-than-sound) |
+| Jet, rocket or bullet faster than sound | `boom_length_m`: its length, for the [sonic boom](spec/tagging.md#faster-than-sound); `boom_gap_s`: time between its two bangs |
 | The sample is a recording of a real pass-by | `doppler=0` for that source: the recording holds it already |
 | Space scene that should feel "quieter" | scene `air_absorption` 2–4, lower `reverb_send_db` |
 

@@ -77,6 +77,12 @@ PAPERS = {
     "pcboom2025": "https://ntrs.nasa.gov/api/citations/20250003228/downloads/NASA-TM-20250003228.pdf",
     "flamme2019": "https://stacks.cdc.gov/view/cdc/217132/cdc_217132_DS1.pdf",
     "nasa2003boom": "https://www.nasa.gov/centers/dryden/pdf/120274main_FS-016-DFRC.pdf",
+    "maglieri1991": "https://ntrs.nasa.gov/api/citations/19920001390/downloads/19920001390.pdf",
+    "sonicbat2020": "https://ntrs.nasa.gov/api/citations/20200002482/downloads/20200002482.pdf",
+    "reed1974": "https://ntrs.nasa.gov/api/citations/19740008612/downloads/19740008612.pdf",
+    "pierce1991": "https://ntrs.nasa.gov/api/citations/19940028990/downloads/19940028990.pdf",
+    "plotkin2005": "https://ntrs.nasa.gov/api/citations/20050182123/downloads/20050182123.pdf",
+    "norum2004": "https://ntrs.nasa.gov/api/citations/20040033994/downloads/20040033994.pdf",
     # Ambisonics
     "zotter2024": "https://arxiv.org/pdf/2401.00813",
     # Binaural

@@ -165,6 +165,7 @@ Hints:
 | sound strips in the video sequencer are not in this mix | the scene has unmuted ones, other than its own mix (custom property `soundstage_mix` on the strip) |
 | *n* of *m* sources will hardly be heard | their peak is more than 40 dB below the loudest source's |
 | *n* sources are faster than sound | for those without `boom_length_m`: their speed, the frames at which their Mach cones pass the camera, how to add the [sonic boom](signal-model.md#sonic-boom), and the `speed_of_sound` that makes them slower than sound |
+| the two bangs of its sonic boom are *n* ms apart | they were set apart to be heard as two (`boom_gap_s` null), and would be closer at that distance |
 | the reverb is louder than the direct sound | by more than 10 dB (`--report`, `make`); names the `reverb_send_db` that makes them equal |
 | the mix is quiet | below −35 LUFS, or a peak below −50 dBFS where there is no loudness; not after normalization |
 | the mix peaks above 0 dBFS | in a 32-bit float WAV, which keeps it |
@@ -612,7 +613,8 @@ Fields:
   the touched object (`with`) of each contact in the shot. Sources [faster than
   sound](signal-model.md#sources-faster-than-sound) have `mach_max` and `cones`, the Mach cones that pass the listener
   within the rendered range: `frame`, `mach` of the source and `distance_m` where the cone comes from, `beside_m` (the
-  distance at which it passes), and with a sonic boom its pressure `boom_pa` (Pa) and duration `boom_ms`.
+  distance at which it passes), and with a sonic boom its pressure `boom_pa` (Pa), the time between its bangs `boom_ms`, and that
+  time as length, speed and distance give it, `boom_physical_ms`.
 - `warnings` and `hints`: see [Warnings and hints](#warnings-and-hints). The hints of a bake are in
   the report of `make` only.
 

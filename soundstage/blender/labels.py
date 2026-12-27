@@ -95,6 +95,8 @@ SOURCE: dict[str, Label] = {
                      "for a recording of a real pass, which contains it already", "", (0, 2)),
     "boom_length_m": Label("Boom Length", "Length of what flies, for its sonic boom when it is faster than sound: 15 for a "
                            "fighter, 0.07 for a rifle bullet; off: no boom", "m", (0.01, 60), 15.0),
+    "boom_gap_s": Label("Boom Gap", "Time between the two bangs of the sonic boom. Off: at least 0.12 s for things of 5 m "
+                        "and more, so that both are heard; 0: as computed from length, speed and distance", "s", (0, 0.5), 0.12),
     "boom_db": Label("Boom Level", "Change of the level of the sonic boom alone", "dB", (-24, 24)),
     "air_absorption": Label("Air Absorption", "How much of its treble the sound loses on its way through the air: 1 as "
                             "in air", "", (0, 3)),

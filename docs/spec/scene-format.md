@@ -125,6 +125,7 @@ changing the meaning of a key does, together with this spec.
       "cone_size_m": null,
       "doppler": 1.0,
       "boom_length_m": null,
+      "boom_gap_s": null,
       "boom_db": 0.0,
       "air_absorption": 1.0,
       "sync_to_picture": false,

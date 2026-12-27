@@ -85,6 +85,7 @@ SOURCE_KEYS: dict[str, Field] = {
     "cone_size_m": Field("float", None, min=0.001, nullable=True, phase=4),  # width of the source; None: all frequencies
     "doppler": Field("float", 1.0, min=0.0, phase=2),
     "boom_length_m": Field("float", None, min=0.001, nullable=True, phase=4),  # of what flies; None: no sonic boom
+    "boom_gap_s": Field("float", None, min=0.0, max=1.0, nullable=True, phase=4),  # between its bangs; 0: computed; None: 0.12 at least
     "boom_db": Field("float", 0.0, max=60.0, phase=4),  # its level, relative to gain_db
     "air_absorption": Field("float", 1.0, min=0.0, phase=2),
     "sync_to_picture": Field("bool", False, phase=2),
@@ -153,7 +154,7 @@ IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "d
                                "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db", "gain_prop", "pitch_prop",
                                "bone", "contact_with", "contact_level", "contact_speed", "contact_min_speed",
                                "contact_reach", "ground", "ground_reflection", "near_ild", "cone_size_m",
-                               "boom_length_m", "boom_db", "channels", "ambisonic_order", "hrtf"})
+                               "boom_length_m", "boom_gap_s", "boom_db", "channels", "ambisonic_order", "hrtf"})
 """Phase 4 keys that are implemented (Phase 4 items are picked by need, in any order)."""
 
 BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_speakers", "occlusion_rate",

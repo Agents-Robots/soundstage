@@ -24,6 +24,8 @@ BOUND_MARGIN_DB = 20.0
 MOTION_MACH_MAX = 0.75
 """Motion counts up to this Mach number, where the playback rate reaches its limit of 4 (+24 dB); towards the
 listener it counts again from as far beyond Mach 1."""
+SUPERSONIC_MARGIN = 0.5
+"""Of a source at Mach 1.25 and faster, motion towards the listener counts only this far from Mach 1 (+12 dB)."""
 NEAR_SONIC = 0.8
 """From this Mach number on a source may be heard far louder than its place suggests, or later: culling keeps it."""
 
@@ -52,8 +54,10 @@ def motion_gains(toward: np.ndarray, speed: np.ndarray, strength: float) -> tupl
     change in decibels. The direct sound of a moving source has the pressure of one at rest times
     ``1 / (1 - toward)^2``; the room gets its power, the mean over all directions: ``1 / (1 - speed^2)``.
     Faster than sound towards the listener it is ``1 / (toward - 1)^2``: 0 dB at Mach 2, quieter above.
+    Near Mach 1 towards the listener the limit is +24 dB, +12 dB for a source that is itself faster than sound.
     """
-    direct = np.maximum(np.abs(1.0 - np.asarray(toward)), 1.0 - MOTION_MACH_MAX) ** (-2.0 * strength)
+    margin = np.clip(np.asarray(speed) - MOTION_MACH_MAX, 1.0 - MOTION_MACH_MAX, SUPERSONIC_MARGIN)
+    direct = np.maximum(np.abs(1.0 - np.asarray(toward)), margin) ** (-2.0 * strength)
     return direct, (1.0 - np.minimum(speed, MOTION_MACH_MAX) ** 2) ** (-strength)
 
 

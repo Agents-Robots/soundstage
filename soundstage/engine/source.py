@@ -516,7 +516,7 @@ def make_renderers(ctx: RenderContext, source: Source) -> list:
 
 
 def _booms(ctx: RenderContext, source: Source) -> list[SpatialRenderer]:
-    """The N-waves of a source with ``boom_length_m``: one-shots without Doppler, air absorption (their rise time
+    """The booms of a source with ``boom_length_m``: one-shots without Doppler, air absorption (their rise time
     contains it) and direction, whose level follows its own law of the distance (``boom.Boom.gain``)."""
     p, grid, rate, out = source.params, ctx.grid, ctx.emission_rate, []
     if p["boom_length_m"] is None:
@@ -524,18 +524,18 @@ def _booms(ctx: RenderContext, source: Source) -> list[SpatialRenderer]:
     alone = {**p, "mode": "once", "doppler": 0.0, "sync_to_picture": True, "air_absorption": 0.0, "fade_in": 0.0,
              "cone_inner_deg": 360.0, "cone_outer_deg": 360.0}
     for i, cone in enumerate(ctx.geometry.cones(source.track)):
-        wave = boom.Boom.of(cone, p["boom_length_m"], ctx.geometry.c)
-        if not grid.times[0] - wave.duration_s < cone.received_s < grid.times[-1] + wave.duration_s:
+        wave = boom.Boom.of(cone, p["boom_length_m"], ctx.geometry.c, p["boom_gap_s"])
+        if not grid.times[0] - wave.after_s < cone.received_s < grid.times[-1] + wave.duration_s:
             continue
         at = int(math.floor(cone.received_s * rate))
-        x, middle = wave.samples(rate, ctx.rate, late=cone.received_s * rate - at)
+        x, middle = wave.samples(rate, ctx.rate, late=cone.received_s * rate - at, seed=signals.seed_for(f"{source.id}~{i}"))
         usual = filters.distance_gain(cone.distance_m, p["distance_model"], p["ref_distance"], p["max_distance"], p["rolloff"])
         level = wave.gain(p["ref_distance"]) * float(filters.db_to_gain(p["boom_db"]) / np.maximum(usual, 1e-6))
         params = {**alone, "frame": ctx.scene.frame_start + cone.received_s * ctx.scene.fps}
         clip = signals.clip(x, params, rate, ctx.interp.prefilter() if ctx.interp.prefilter else None)
         dry = signals.DryGenerator([clip], params, rate, starts=[at - middle], end=None, source_id=source.id, gains=[level])
-        r = SpatialRenderer(ctx, source, params, ctx.geometry.from_cone(source.track, cone), dry,
-                            [(np.array([BOOM_HZ]), np.ones(1))], f"~{i}")
+        path = ctx.geometry.from_cone(source.track, cone, cone.received_s + wave.after_s)
+        r = SpatialRenderer(ctx, source, params, path, dry, [(np.array([BOOM_HZ]), np.ones(1))], f"~{i}")
         r.info = {**dict.fromkeys(("distance", "rate", "delay", "motion"), np.zeros(0)), "clamped": 0, "ahead": 0.0,
                   "before_bake": 0.0, "jumps": 0, "track": None}  # the report has its own entry for a cone
         out.append(r)

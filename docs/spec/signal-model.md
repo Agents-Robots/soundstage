@@ -299,12 +299,13 @@ time of emission (`s'(t − τ_c)`, the spline velocity) over `c`, averaged over
 (Hann weights, not across jumps). With `D = doppler_level · min(doppler_factor · doppler, 1)`:
 
 ```
-g_motion      = max(|1 − M_r|, 0.25)^(−2 D)            direct sound
+g_motion      = max(|1 − M_r|, m)^(−2 D)               direct sound,  m = M − 0.75 within 0.25 and 0.5
 g_motion_send = (1 − min(M, 0.75)²)^(−D)               reverb send
 ```
 
 `D = 1` is the field of a small moving source ([model](../../research/models/source-motion.md), ADR
-0015): louder ahead of it, quieter behind, +1.6 / −1.5 dB at 30 m/s and +11.9 / −7.0 dB at 170 m/s;
+0015): louder ahead of it, quieter behind, +1.6 / −1.5 dB at 30 m/s and +11.9 / −7.0 dB at 170 m/s, at most +24 dB, and
+from Mach 1.25 of the source on at most +12 dB ([E35](../../research/experiments/E35-two-bangs-and-rumble.md));
 the send gets the power radiated in all directions. The listener's motion does not enter. A teleport
 is no motion. The report gives the range of `g_motion` per source (`motion_db`).
 
@@ -345,11 +346,28 @@ distance from there and `b = r √(M² − 1) / M` the distance at which the sou
 ```
 Δp = 101325 Pa · 0.087 · (M² − 1)^(1/8) · (l / b)^(3/4)                          pressure of either shock
 Δt = 3.42 / c · 0.087 · M · (M² − 1)^(−3/8) · b^(1/4) · l^(3/4)                  from one shock to the other
-T  = min(47.88 Pa · 1 ms / Δp, 0.05 Δt)                                          shock ½ (1 + tanh(t / T))
+T  = min(2.5 ms · (55 Pa / Δp)^0.35 / (2 artanh 0.8), 0.05 Δt)                   shock ½ (1 + tanh(t / T))
 ```
 
-(Carlson, NASA TP-1122, without the reflection from the ground; rise time after PCBoom.) The pressure only sets the rise time and is
-reported (`boom_pa`). The peak in the mix, relative to full scale, is
+(Carlson, NASA TP-1122, without the reflection from the ground; rise time after measurements near the ground,
+[E35](../../research/experiments/E35-two-bangs-and-rumble.md).) The pressure only sets the rise time and is reported (`boom_pa`).
+
+`boom_gap_s` replaces `Δt`: 0 keeps the computed one, a number is taken as it is, and null gives things with `l ≥ 5 m` at least 0.12 s, so
+that two bangs are heard ([ADR 0026](../adr/0026-two-bangs-and-rumble.md)). The report has the time in use (`boom_ms`) and the computed one
+(`boom_physical_ms`).
+
+Behind both shocks follows the same noise, the rumble that turbulence leaves. With `s` the time after the shock over `Δt` its rms, relative
+to the shock, is
+
+```
+a(s) = x / (1 + x)^(19/12)       x = s / 0.012                  (0.012 / s)^(7/12) from a tenth of Δt on
+S(f, s) ∝ f^(−2) / (1 + (f / f_c)^4)       f_c = 10 / Δt · (10 / s)^(3/4)
+```
+
+in octaves from `2 / Δt` on, each with its own level over time. It lasts for `20 Δt`, the last quarter fading out. Its random spectra come
+from the source's id and the number of the cone, so it is the same at every sample rate.
+
+The peak in the mix, relative to full scale, without the noise, is
 
 ```
 g_boom = 10^((gain_db + boom_db) / 20) · (M² − 1)^(1/8) · min(ref_distance / b, 1)^(3/4)
@@ -1015,14 +1033,14 @@ by ear.
 | Sample rate `fs` | 48000 Hz | scene `sample_rate` |
 | Speed of sound `c` | 343.0 m/s at 20 °C, with the root of the absolute temperature | scene `air_temperature_c`, `speed_of_sound` |
 | Control rate `f_ctl` | every 48 output samples (1000 Hz at 48 kHz) | engine constant `CONTROL_STEP` |
-| Level of moving sources | `doppler_level` 1 (physical), at most +24 dB (Mach 0.75 to 1.25), averaged over 11 control points | scene `doppler_level`; engine constants `levels.MOTION_MACH_MAX`, `geometry.MACH_POINTS` |
+| Level of moving sources | `doppler_level` 1 (physical), at most +24 dB (Mach 0.75 to 1.25), of a source from Mach 1.25 on +12 dB, averaged over 11 control points | scene `doppler_level`; engine constants `levels.MOTION_MACH_MAX`, `levels.SUPERSONIC_MARGIN`, `geometry.MACH_POINTS` |
 | Direction fades out within | 2 head radii (17.5 cm) | engine constant `panning.PASSING` |
 | Retarded-time solver | 2 fixed-point steps, then Newton to 1 ns (at most 8 steps) | engine constants |
 | Playback-rate clamp | [0.25, 4.0] | engine constant |
 | Kink in a trajectory | spike in the acceleration above 200 m/s² | engine constant |
 | Teleport speed | 3 × speed of sound; a single step at the speed of sound with less than half of it before and after | scene `teleport_speed`; `geometry.teleports` |
 | Faster than sound | looked for from Mach 0.8; emission grid 1 ms; followed back 60 s | engine constants `levels.NEAR_SONIC`, `branches.*` |
-| Sonic boom | none; shape factor 0.087, rise 1 ms at 47.88 Pa, at most 5 % of the duration; formulas from Mach 1.05 | source `boom_length_m`, `boom_db`; engine constants in `boom.py` |
+| Sonic boom | none; shape factor 0.087; at least 0.12 s between the shocks from 5 m of length on; rise 2.5 ms at 55 Pa, `T` at most 5 % of the duration; rumble with `t_c` 0.012 durations; formulas from Mach 1.05 | source `boom_length_m`, `boom_gap_s`, `boom_db`; engine constants in `boom.py` |
 | Interpolator | `optimal2x` (standard), `sinc` (high) | scene `quality` |
 | Channels | `stereo`; loudspeakers of `5.1` and `7.1` at the azimuths of [surround](#surround); ambisonics of order 1 (4 channels), at most 7 | scene `channels`, `ambisonic_order` |
 | Pan law | `sine` (tuned) | scene `pan_law` |
@@ -1077,7 +1095,9 @@ by ear.
   M. Frank, "All-round ambisonic panning and decoding", J. Audio Eng. Soc. 60(10), 2012 (surround).
 - ITU-R BS.775-4 (5.1, LFE, folding down to stereo) and BS.2051-3 (azimuths of 5.1 and 7.1), 2022.
 - H. W. Carlson, *Simplified Sonic-Boom Prediction*, NASA TP-1122, 1978; J. B. Lonzaga et al., *PCBoom 7 Technical
-  Reference*, 2nd ed., NASA/TM-20250003228, 2025 (rise time).
+  Reference*, 2nd ed., NASA/TM-20250003228, 2025 (shape of a shock).
+- K. A. Bradley et al., *Sonic Booms in Atmospheric Turbulence (SonicBAT)*, NASA/CR-2020-220509, 2020, and J. W. Reed, NASA CR-132388, 1974 (rise
+  times); S. C. Crow, "Distortion of sonic bangs by atmospheric turbulence", J. Fluid Mech. 37(3), 1969 (rumble).
 - ISO 9613-1:1993, attenuation of sound during propagation outdoors, part 1: absorption by the
   atmosphere.
 - V. Zavalishin, *The Art of VA Filter Design*, rev. 2.1.2, 2020 (TPT one-pole and state-variable

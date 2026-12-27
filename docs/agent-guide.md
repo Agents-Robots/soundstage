@@ -109,7 +109,7 @@ Rules of thumb:
   `doppler_level` scales that alone. For a sample that is a recording of a real pass, set `doppler`
   0: it holds both already.
 - A jet, a rocket or a bullet faster than sound: `boom_length_m`, its length, for the sonic boom
-  ([faster than sound](spec/tagging.md#faster-than-sound)).
+  ([faster than sound](spec/tagging.md#faster-than-sound)). Of an aircraft it is a double bang; `boom_gap_s` 0 keeps to the time that physics gives.
 - Keep the number of sources small (up to ~50); prefer the few objects that the viewer looks at.
   For traffic or crowds that come from instanced assets, tag the asset object once and let
   `instance_limit` pick the nearest instances.

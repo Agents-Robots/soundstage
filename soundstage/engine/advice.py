@@ -127,11 +127,17 @@ def hints(scene: Scene, result, master: dict, processing: dict, output: Path, gr
 
 
 def _booming(scene: Scene, result) -> list[str]:
-    """What to know about sources faster than sound, for those that do not have a sonic boom yet."""
-    without = {src.id for src in scene.sources if src.params["boom_length_m"] is None}
-    fast = [s for s in result.sources if "mach_max" in s and s["active_frames"] is not None and s["id"] in without]
+    """What to know about sources faster than sound: those without a sonic boom, and those whose two bangs are set apart."""
+    params = {src.id: src.params for src in scene.sources}
+    flying = [s for s in result.sources if "mach_max" in s and s["active_frames"] is not None]
+    booms = [(cone["boom_physical_ms"], cone["boom_ms"], s["id"]) for s in flying if params[s["id"]]["boom_gap_s"] is None
+             for cone in s["cones"] if "boom_ms" in cone]
+    near = sorted(b for b in booms if b[0] < b[1])
+    out = [f"{near[0][2]}: the two bangs of its sonic boom are {near[0][1]:.0f} ms apart, as those of a jet high up; so near by "
+           f"they would be {near[0][0]:.0f} ms apart and heard as one, which boom_gap_s=0 keeps to"] if near else []
+    fast = [s for s in flying if params[s["id"]]["boom_length_m"] is None]
     if not fast:
-        return []
+        return out
 
     def named(s: dict) -> str:
         when = [f"frame {cone['frame']:.0f}" for cone in s["cones"]]
@@ -141,7 +147,7 @@ def _booming(scene: Scene, result) -> list[str]:
     names = ", ".join(named(s) for s in fast[:NAMED]) + (f" and {len(fast) - NAMED} more" if len(fast) > NAMED else "")
     slower = max(s["mach_max"] for s in fast) * scene.settings["speed_of_sound"] / SLOW_MACH
     one = len(fast) == 1
-    return [f"{len(fast)} source{' is' if one else 's are'} faster than sound, and nothing is heard of {'it' if one else 'them'} "
+    return [*out, f"{len(fast)} source{' is' if one else 's are'} faster than sound, and nothing is heard of {'it' if one else 'them'} "
             f"before the Mach cone passes the camera: {names}. boom_length_m, the length in metres of what flies, adds the "
             f"sonic boom there; --set speed_of_sound={float(np.ceil(slower / 100.0)) * 100.0:.0f} makes "
             f"{'it' if one else 'them'} slower than sound (and all delays shorter)"]
