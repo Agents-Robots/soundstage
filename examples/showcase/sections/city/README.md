@@ -93,8 +93,8 @@ the camera 0.3 s before the pass ends. The bake pads 6 s: sound from the farthes
 | Probe car, approaching from afar / close / going away | 1000 Hz × the Doppler factor from the baked positions, ± 0.2 % | 1073.3 / 1063.9 / 947.8 Hz, each within 0.4 Hz of expected |
 | Far field | sources in the far field (reported) | 20000 of 20000, near voices at once up to 110; 83 % of source samples baked with the direct path only |
 | Playback rate / pitch | within the Doppler bound of the camera's and the cars' top speeds | 0.872 to 1.155 (bound 0.859 to 1.160) |
-| Render time of the pass | under 360 s on 16 cores | 167 s (AMD Ryzen 9 3950X), peak memory 14165 MB |
-| Level | −18 LUFS ± 2; true peak at most −1 dBTP | −16.7 LUFS; −1.23 dBTP |
+| Render time of the pass | under 360 s on 16 cores | 194 s (AMD Ryzen 9 3950X), peak memory 11000 MB |
+| Level | −18 LUFS ± 2; true peak at most −1 dBTP | −17.1 LUFS; −1.14 dBTP |
 
 ## Limits
 

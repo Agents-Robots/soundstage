@@ -202,6 +202,7 @@ Both tiers' air filters against ISO 9613-1 (20 °C, 50 % humidity):
   sample. It grows with the number of cars, since every car is a moving occluder for the others.
 - With the direct path for the far cars, visibility is 3–6 times faster and the bake 2.3–3.6 times:
   10 000 cars bake in 25 min instead of 91 min.
+  With version 0.3 (2026-12-27, one run each, whole command) 1000 cars bake in 91 s and 10 000 in 1641 s (27 min, 6.0 GB).
 - The rest of the bake (Blender's frame steps, reading every car's position at every sample,
   writing the scene) takes about 12 min for 10 000 cars.
 

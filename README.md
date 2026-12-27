@@ -230,12 +230,13 @@ source:
 
 | step | fixed | per source | 10 sources | 100 sources | 1000 sources |
 |---|---|---|---|---|---|
-| bake | 7 s | 0.38 s | 11 s | 45 s | 6.5 min |
-| render | 4 s | 0.19 s | 5 s | 23 s | 3.4 min |
+| bake | 4 s | 0.30 s | 7 s | 33 s | 5.1 min |
+| render | 2 s | 0.21 s | 4 s | 24 s | 3.5 min |
 
 The per-source time is proportional to the shot length: a 120 s shot takes about twice as long.
-Render memory is about 4 GB at 100 sources and 28 GB at 1000. Below 30 sources the render is
-dominated by its fixed time, so the fixed costs in the tables below matter more than the factors.
+Render memory is about 6 GB at 100 sources and 42 GB at 1000; with `detail_voices` at its default it stops
+growing once every group has its share of near voices (below). With 10 sources, half of the time is the fixed
+part, so the fixed costs in the tables below matter more there than the factors.
 Culling at its default (`cull_db=-40`) takes 4–9 % off the render and 3–6 % off the bake
 ([E16](research/experiments/E16-culling.md)).
 
@@ -247,11 +248,11 @@ memory follows the near voices, not the sources:
 | | per source | per near voice (at most about 2 × `detail_voices` at once) | 10 000 cars, default |
 |---|---|---|---|
 | render | 15 ms | 0.17–0.21 s, 23–34 MB | 3.3 min, 12 GB |
-| bake | 0.14–0.17 s | | 25 min |
+| bake | 0.09–0.16 s | | 27 min |
 
 The bake gives the sources ranked beyond 2 × `detail_voices` the direct path only for their
-visibility; with every path it took 91 min for the same 10 000 cars. `--set detail_voices=null`
-renders every source through the full chain (0.22 s and 25 MB per car here; 2000 cars took 7.4 min
+visibility; in E18 every path took 91 min for the same 10 000 cars, against 25 min.
+`--set detail_voices=null` renders every source through the full chain (0.22 s and 25 MB per car here; 2000 cars took 7.4 min
 and 52 GB).
 
 **Render options**, most expensive first (effect relative to the defaults, at 100 sources):

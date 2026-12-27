@@ -23,7 +23,7 @@ The second version runs through `showcase.py`:
 
 `production` shows scenes from two animations whose projects live outside this repository: name their
 folders in `sections/production/sources.local.toml` (gitignored, see its README) before its audio
-and frames steps. `city` has 10 000 cars: its bake takes about 40 min, its sound about 3 min and 14 GB on a
+and frames steps. `city` has 10 000 cars: its bake takes about 27 min and 12 GB, its sound about 3.5 min and 11 GB on a
 16-core CPU.
 
 | File | What it is |

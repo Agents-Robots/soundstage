@@ -122,6 +122,17 @@ slower than `frame_set` (measured once on a workstation, not part of the script)
 
 - Render time is close to linear in N above about 30 sources. Below that it is dominated by about
   4 s of process start and setup.
+  The same city with version 0.3 (2026-12-27; every source through the full chain, no culling; medians of two
+  runs, one run at 1000 sources; in brackets `4beff0d`, before the changes to the acoustic models in that
+  version, on the same machine the same day):
+
+  | sources | bake (s) | render (s) | render memory (GB) |
+  |---|---|---|---|
+  | 10 | 6.5 (5.4) | 4.4 (5.1) | 1.3 (1.2) |
+  | 100 | 33.0 (40.1) | 23.9 (23.5) | 5.7 (4.9) |
+  | 1000 | 306 (381) | 212 (204) | 42 (35) |
+
+  A bake is now about 3.5 s + 0.30 s per source, a render 2.3 s + 0.21 s. What each option adds was not measured again.
 - The most expensive render settings are `doppler_factor` ≠ 1 or `sync_to_picture` on one-shots
   with many triggers (2.5× in this mix). After that come `stems` / `report`, which cost about 1.5 s
   per group in total, and the reverb. Panning, pan law, ITD, air absorption, normalization and PCM
