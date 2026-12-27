@@ -24,6 +24,12 @@ def strip_of(scene):
     return None if editor is None else next((s for s in editor.strips_all if s.type == "SOUND" and s.get(MIX_PROP)), None)
 
 
+def plays(scene, path: str) -> bool:
+    """Whether the mix in the sequencer is this file."""
+    strip = strip_of(scene)
+    return strip is not None and strip.sound is not None and _same_file(strip.sound.filepath, path)
+
+
 def free_channel(editor, first: int, last: int) -> int:
     """The lowest channel without a strip in these frames."""
     taken = {s.channel for s in editor.strips if s.left_handle <= last and s.right_handle >= first}

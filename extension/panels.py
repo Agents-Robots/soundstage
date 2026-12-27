@@ -27,6 +27,7 @@ class Section:
     title: str
     keys: tuple[str, ...]
     needs: dict[str, Need] = field(default_factory=dict)  # greyed out unless ...
+    all_need: Need | None = None  # the same for all of them
 
 
 def _directed(value: object) -> bool:
@@ -72,11 +73,13 @@ ENVIRONMENT = {
         "teleport_speed")),
     "obstacles": Section("Obstacles and Ground", (
         "occlusion_gain_db", "occlusion_cutoff_hz", "occluder_min_size", "occlusion_rate")),
-    "listener": Section("Listener and Stereo", (
-        "listener", "pan_reference", "screen_edge_deg", "panner", "itd_scale", "ild_limit_db", "near_ild", "head_shadow",
+    "listener": Section("Listener and Format", ("listener", "channels", "ambisonic_order"),
+                        {"ambisonic_order": ("channels", "ambisonic")}),
+    "stereo": Section("Stereo", (
+        "pan_reference", "screen_edge_deg", "panner", "itd_scale", "ild_limit_db", "near_ild", "head_shadow",
         "head_radius", "pan_law", "rear_gain_db", "rear_cutoff_hz"),
         {"screen_edge_deg": ("pan_reference", "screen"), "itd_scale": _HEAD, "ild_limit_db": _HEAD, "near_ild": _HEAD,
-         "head_shadow": _HEAD, "head_radius": _HEAD}),
+         "head_shadow": _HEAD, "head_radius": _HEAD}, all_need=("channels", "stereo")),
 }
 RENDER = {
     "engine": Section("Sources and Precision", (
@@ -175,15 +178,21 @@ def draw_animated_field(layout, sound: access.Sound, name: str) -> bool:
 
 def draw_section(layout, group, section: Section, fields: dict, value, sound: access.Sound | None = None) -> None:
     """The rows of a section. ``value(key)`` reads a setting."""
+
+    def met(need: Need | None) -> bool:
+        if need is None:
+            return True
+        key, wanted = need
+        return wanted(value(key)) if callable(wanted) else value(key) == wanted
+
+    layout.active = met(section.all_need)
     layout.use_property_split = True
     layout.use_property_decorate = False
     for key in section.keys:
         if key == "pitch" and sound is not None and draw_animated_field(layout, sound, key):
             continue
         row = layout.column()
-        if key in section.needs:
-            other, wanted = section.needs[key]
-            row.active = wanted(value(other)) if callable(wanted) else value(other) == wanted
+        row.active = met(section.needs.get(key))
         draw_key(row, group, key, fields[key])
 
 
@@ -512,6 +521,9 @@ def draw_result(context, layout, done: job.Job) -> None:
             say(message, "ERROR")
         for message in done.hints:
             say(message, "INFO")
+        if done.place and not done.stereo:
+            say("The file is for players of 360° videos, not for Blender's sequencer. To hear the scene here, render it in "
+                "Stereo", "INFO")
     if done.log:
         box.operator("soundstage.copy_log", icon="COPYDOWN")
 

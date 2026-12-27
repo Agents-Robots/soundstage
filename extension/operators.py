@@ -604,7 +604,9 @@ def finished(done: job.Job) -> None:
     scene = done.scene()
     if scene is None or not scene.is_editable:
         return
-    if not done.done or not done.place:
+    if not done.done or not done.place or not done.stereo:
+        if done.done and not done.stereo and place.plays(scene, str(done.output)):
+            place.remove(scene)
         place.take_again(scene)
         return
     place.place(scene, str(done.output), *done.report["frames"])

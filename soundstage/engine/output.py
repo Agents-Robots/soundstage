@@ -54,15 +54,15 @@ class Window:
 
 
 class Output:
-    def __init__(self, scene: Scene, window: Window, groups: list[str], n_sources: int,
+    def __init__(self, scene: Scene, window: Window, channels: int, groups: list[str], n_sources: int,
                  env: reverb.Environment | None, stems: bool, progress: Callable[[float], None] | None = None):
         self.window, self.progress = window, progress
         n = window.end - window.start
-        self.master = np.zeros((n, 2))
-        self.buses = {g: np.zeros((n, 2), np.float32) for g in groups} if stems else {}
+        self.master = np.zeros((n, channels))
+        self.buses = {g: np.zeros((n, channels), np.float32) for g in groups} if stems else {}
         self.reverb = reverb.ReverbBus(env) if env else None
         if self.reverb is not None and stems:
-            self.buses["reverb"] = np.zeros((n, 2), np.float32)
+            self.buses["reverb"] = np.zeros((n, channels), np.float32)
         # per source, the peak of each frame of the output (from 1 ms block peaks)
         self.n_blocks = -(-n // CONTROL_STEP)
         fa, fb = window.frames

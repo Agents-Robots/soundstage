@@ -8,13 +8,15 @@ holding the previous image, and read by ffmpeg at the exact (rational) frame rat
 is picture frame ``first + k``. The audio is trimmed or delayed by a whole number of samples, so
 that its sample at picture frame N is the mix's sample of frame N, padded with silence if the
 picture runs longer, to exactly the picture's length. A video must run at the mix's frame rate
-(within half a frame of drift over its length).
+(within half a frame of drift over its length). A mix in ambisonics is played as from two microphones that
+point to the left and the right.
 Runs in the repo venv; needs ffmpeg and ffprobe (``--ffmpeg``, ``$SOUNDSTAGE_FFMPEG`` or ``PATH``).
 """
 
 from __future__ import annotations
 
 import json
+import math
 import os
 import re
 import shutil
@@ -140,6 +142,14 @@ def audio_filter(offset_samples: int, length_samples: int) -> str:
     return f"{head},apad=whole_len={length_samples},atrim=end_sample={length_samples}"
 
 
+def stereo_filter(channels: int) -> str | None:
+    """From a mix in ambisonics (4, 9, 16 ... channels) to stereo: cardioids to the left and the right of the first two
+    channels, which give a stereo bed back as it was. None: the mix is for loudspeakers."""
+    if channels < 4 or math.isqrt(channels) ** 2 != channels:
+        return None
+    return "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0-0.5*c1"
+
+
 def video_filter(width: int) -> str:
     """Scale to ``width`` (0: keep the size), with even dimensions for yuv420p."""
     if width:
@@ -157,7 +167,8 @@ def preview(wav: str | Path, output: str | Path, *, frames: str | Path | None = 
     if not wav.is_file():
         raise PreviewError(f"{wav} not found")
     first_mix_frame, rate_fps = mix_timing(wav, start_frame, fps)
-    sample_rate = sf.info(str(wav)).samplerate
+    sound = sf.info(str(wav))
+    sample_rate, to_stereo = sound.samplerate, stereo_filter(sound.channels)
     ff = find_ffmpeg(ffmpeg)
     output.parent.mkdir(parents=True, exist_ok=True)
     encode = ["-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-vf", video_filter(width)]
@@ -188,7 +199,7 @@ def preview(wav: str | Path, output: str | Path, *, frames: str | Path | None = 
         length = round(n_frames * sample_rate / rate_fps)
         cmd = [ff, "-y", "-v", "error", *picture, "-i", str(wav),
                "-map", "0:v:0", "-map", "1:a:0", *encode, "-frames:v", str(n_frames),
-               "-af", audio_filter(offset, length), "-c:a", "aac", "-b:a", "192k", "-ar", str(sample_rate),
+               "-af", ",".join(filter(None, (to_stereo, audio_filter(offset, length)))), "-c:a", "aac", "-b:a", "192k", "-ar", str(sample_rate),
                "-movflags", "+faststart", str(output)]
         proc = subprocess.run(cmd, capture_output=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0:

@@ -107,7 +107,8 @@ assert shown(panels.SOUND_MAIN, panels.SOUND) == implemented(schema.SOURCE_KEYS)
 assert shown(panels.ENVIRONMENT_MAIN, panels.ENVIRONMENT, panels.RENDER) == implemented(schema.SCENE_SETTINGS)
 for part, fields in ((panels.SOUND, schema.SOURCE_KEYS), (panels.ENVIRONMENT, schema.SCENE_SETTINGS)):
     for section in part.values():
-        assert set(section.needs) <= set(section.keys) and {need[0] for need in section.needs.values()} <= set(fields)
+        needs = [*section.needs.values(), *([section.all_need] if section.all_need else [])]
+        assert set(section.needs) <= set(section.keys) and {need[0] for need in needs} <= set(fields)
 """)
 
 
@@ -122,7 +123,7 @@ SOUND = {
     "contact_reach": 0.05}
 SCENE = {
     "speed_of_sound": 400.0, "doppler_factor": 0.5, "doppler_level": 0.5, "air_absorption": 2.0, "air_temperature_c": 5.0,
-    "air_humidity_pct": 30.0, "teleport_speed": 700.0, "panner": "amplitude", "pan_law": "power", "pan_reference": "camera",
+    "air_humidity_pct": 30.0, "teleport_speed": 700.0, "channels": "ambisonic", "ambisonic_order": 3, "panner": "amplitude", "pan_law": "power", "pan_reference": "camera",
     "screen_edge_deg": 20.0, "itd_scale": 0.3, "ild_limit_db": None, "near_ild": 0.4, "head_shadow": 0.2, "head_radius": 0.1,
     "rear_cutoff_hz": 5000.0, "rear_gain_db": -3.0, "master_gain_db": -1.0, "substeps": 2, "pad_seconds": 1.5,
     "quality": "high", "occlusion_gain_db": -20.0, "occlusion_cutoff_hz": 900.0, "reverb_send_db": -3.0,

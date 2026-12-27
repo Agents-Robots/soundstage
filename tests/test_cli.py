@@ -53,7 +53,7 @@ def test_group_metrics_only_for_the_report(make_scene, sine, tmp_path, monkeypat
     from soundstage.engine import report
     measured = []
     metrics = report.metrics
-    monkeypatch.setattr(report, "metrics", lambda audio, rate: measured.append(audio.shape) or metrics(audio, rate))
+    monkeypatch.setattr(report, "metrics", lambda audio, *args: measured.append(audio.shape) or metrics(audio, *args))
     scene = make_scene([{"sample": sine, "group": "a"}, {"sample": sine, "group": "b"}], [[0, 10, 0], [5, 10, 0]])
     out = tmp_path / "m.wav"
     assert main(["render", str(scene.path), "-o", str(out), "--stems"]) == 0

@@ -481,7 +481,7 @@ class FarField:
         if self.scene.src_ground is not None:
             g = g * self._ground_gain(t, voices, sounds)
         open_w, occ_w = self._occlusion(t, voices, sounds)
-        pan, every = self.ctx.panner.far(qc, lateral, distance)
+        pan, every = self.ctx.panner.far(qc, COARSE, lateral, distance)
         air = np.array([prm["air_absorption"] for prm in prms])
         lo, frac = band_weights(distance * air)
         w = np.stack([(1.0 - frac) * open_w, frac * open_w, (1.0 - frac) * occ_w, frac * occ_w], axis=2)

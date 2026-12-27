@@ -35,6 +35,7 @@ class Field:
 AXES = ("X", "-X", "Y", "-Y", "Z", "-Z")
 # Model names; the engine's registries must offer the same names (tests/test_models.py).
 DISTANCE_MODELS = ("inverse_clamped", "linear_clamped", "exponential_clamped", "none")
+CHANNELS = ("stereo", "ambisonic")
 PANNERS = ("amplitude", "hybrid")
 PAN_LAWS = ("sine", "power")
 QUALITIES = ("standard", "high")
@@ -109,6 +110,8 @@ SCENE_SETTINGS: dict[str, Field] = {
     "air_temperature_c": Field("float", 20.0, min=-50.0, max=60.0, phase=2),
     "air_humidity_pct": Field("float", 50.0, min=0.0, max=100.0, phase=2),
     "teleport_speed": Field("float", None, min=1.0, nullable=True, phase=2),  # None: 3 x speed_of_sound
+    "channels": Field("choice", "stereo", choices=CHANNELS, phase=4),
+    "ambisonic_order": Field("int", 1, min=1, max=7, phase=4),  # the file has (order + 1)^2 channels
     "panner": Field("choice", "hybrid", choices=PANNERS),
     "pan_law": Field("choice", "sine", choices=PAN_LAWS, phase=2),
     "pan_reference": Field("choice", "screen", choices=PAN_REFERENCES, phase=4),  # camera: ignore the lens
@@ -149,7 +152,7 @@ IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "d
                                "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db", "gain_prop", "pitch_prop",
                                "bone", "contact_with", "contact_level", "contact_speed", "contact_min_speed",
                                "contact_reach", "ground", "ground_reflection", "near_ild", "cone_size_m",
-                               "boom_length_m", "boom_db"})
+                               "boom_length_m", "boom_db", "channels", "ambisonic_order"})
 """Phase 4 keys that are implemented (Phase 4 items are picked by need, in any order)."""
 
 BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_speakers", "occlusion_rate",

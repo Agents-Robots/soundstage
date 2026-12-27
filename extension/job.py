@@ -93,6 +93,11 @@ class Job:
         """Finished with a mix."""
         return not self.running and self.report is not None
 
+    @property
+    def stereo(self) -> bool:
+        """Whether that is something for Blender to play."""
+        return self.done and self.report["channels"] == "stereo"
+
     def scene(self):
         """The scene of the render, None if it was deleted meanwhile."""
         return next((s for s in bpy.data.scenes if s.session_uid == self.scene_uid), None)

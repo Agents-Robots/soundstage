@@ -11,7 +11,7 @@
   the master and to every stem, so stems keep summing to the master.
 - ``write_sound``: the file format by the file name (``FORMATS``). WAV holds 32-bit float by default, or
   24-bit PCM; FLAC 24 bits; both 24-bit forms have TPDF dither (seeded, deterministic). MP3 at 320 kb/s
-  and Ogg Vorbis for handing around. Sample 0 = the first frame of the rendered range.
+  and Ogg Vorbis for handing around, in stereo. Sample 0 = the first frame of the rendered range.
 
 Off by default (final mixing happens in Resolve, FR-64). Model and choices:
 research/models/mixing-and-loudness.md; spec: docs/spec/signal-model.md#mixing-and-output.
@@ -30,6 +30,8 @@ import soundfile as sf
 from scipy.ndimage import minimum_filter1d, uniform_filter1d
 from scipy.signal import firwin, resample_poly
 
+from soundstage.engine.layout import STEREO, Layout
+
 OVERSAMPLE = 4  # true-peak meter (BS.1770-4)
 LIMITER_OVERSAMPLE = 8  # the limiter's own check: 4x meters may read up to 0.5 dB low near 20 kHz
 NORMALIZE_TOLERANCE_LU = 0.005
@@ -44,10 +46,13 @@ COMPRESSED = {  # soundfile: compression_level 0 is the best quality; MP3: 320 k
     ".mp3": {"subtype": "MPEG_LAYER_III", "compression_level": 0.0, "bitrate_mode": "CONSTANT"},
     ".ogg": {"subtype": "VORBIS", "compression_level": 0.1},
 }
+FLAC_CHANNELS = 8
+WAV_BYTES = 2 ** 32 - 2 ** 16
+"""More does not fit into a WAV file, whose sizes have 32 bits. RF64 is the same file with 64 (EBU Tech 3306)."""
 MP3_RATES = (8_000, 11_025, 12_000, 16_000, 22_050, 24_000, 32_000, 44_100, 48_000)
 
 
-def normalize_gain(audio: np.ndarray, rate: int, target_lufs: float) -> float | None:
+def normalize_gain(audio: np.ndarray, rate: int, target_lufs: float, layout: Layout = STEREO) -> float | None:
     """Linear gain that brings the integrated loudness to ``target_lufs``; None where there is no loudness
     to measure (silence, or less than one block of the meter).
 
@@ -56,7 +61,7 @@ def normalize_gain(audio: np.ndarray, rate: int, target_lufs: float) -> float | 
     promised. So the loudness is measured again with the gain applied until it holds; every correction
     has the sign of the first one, two to four passes are usual. A mix that lies below the gate as a
     whole is raised to ``FIRST_PEAK`` first."""
-    meter = pyloudnorm.Meter(rate)
+    meter, audio = pyloudnorm.Meter(rate), layout.heard(audio)
     peak = float(np.abs(audio).max()) if audio.size else 0.0
     if len(audio) < meter.block_size * rate or peak < SILENT_PEAK:
         return None
@@ -115,12 +120,12 @@ def true_peak_limiter(audio: np.ndarray, rate: int, ceiling_dbtp: float, lookahe
 
 
 def finish(audio: np.ndarray, stems: dict[str, np.ndarray], rate: int, *, normalize: float | None = None,
-           limit: float | None = None) -> dict:
+           limit: float | None = None, layout: Layout = STEREO) -> dict:
     """Normalize and limit the master in place, applying the same gains to the stems."""
     info: dict = {}
     if normalize is not None:
         info["normalize_lufs"] = normalize
-        g = normalize_gain(audio, rate, normalize)
+        g = normalize_gain(audio, rate, normalize, layout)
         if g is not None:
             audio *= g
             for s in stems.values():
@@ -144,7 +149,7 @@ def stem_path(output: Path, group: str) -> Path:
     return output.with_name(f"{output.stem}_stem_{name}{output.suffix}")
 
 
-def check_output(path: str | Path, rate: int) -> None:
+def check_output(path: str | Path, rate: int, layout: Layout = STEREO) -> None:
     """Raises ``ValueError`` if a mix at ``rate`` cannot be written to a file of this name."""
     suffix = Path(path).suffix.lower()
     if suffix not in FORMATS:
@@ -152,6 +157,11 @@ def check_output(path: str | Path, rate: int) -> None:
     if suffix == ".mp3" and rate not in MP3_RATES:
         raise ValueError(f"{path}: MP3 cannot hold the scene's sample rate of {rate} Hz; use .flac or .wav, or "
                          f"--set sample_rate={MP3_RATES[-1]}")
+    if suffix in COMPRESSED and layout != STEREO:
+        raise ValueError(f"{path}: {FORMATS[suffix]} holds stereo here; for the {layout.count} channels of "
+                         f"channels={layout.name} use .wav")
+    if suffix == ".flac" and layout.count > FLAC_CHANNELS:
+        raise ValueError(f"{path}: FLAC holds {FLAC_CHANNELS} channels, the mix has {layout.count}; use .wav")
 
 
 def holds_overshoots(path: str | Path, pcm24: bool = False) -> bool:
@@ -186,10 +196,11 @@ def _dithered24(audio: np.ndarray) -> np.ndarray:
 def write_wav(path: str | Path, audio: np.ndarray, rate: int, *, pcm24: bool = False) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
+    container = "RF64" if audio.size * (3 if pcm24 else 4) > WAV_BYTES else "WAV"
     if pcm24:
-        sf.write(path, _dithered24(audio), rate, subtype="PCM_24")
+        sf.write(path, _dithered24(audio), rate, subtype="PCM_24", format=container)
     else:
-        with sf.SoundFile(path, "w", rate, audio.shape[1] if audio.ndim == 2 else 1, subtype="FLOAT") as f:
+        with sf.SoundFile(path, "w", rate, audio.shape[1] if audio.ndim == 2 else 1, subtype="FLOAT", format=container) as f:
             # no PEAK chunk: libsndfile stamps it with the time of writing, so files would differ (NFR-2)
             try:
                 sf._snd.sf_command(f._file, SFC_SET_ADD_PEAK_CHUNK, sf._ffi.NULL, 0)

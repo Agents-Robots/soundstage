@@ -1,4 +1,4 @@
-"""Render orchestration: scene in, stereo buffer and statistics out.
+"""Render orchestration: scene in, sound and statistics out.
 
 ``render`` selects the sources, sets up what all of them share (control grid, scene geometry,
 interpolator, panner, reverb environment) and hands them to a schedule (``engine/schedule.py``), which
@@ -22,6 +22,7 @@ from soundstage.blender import schema
 from soundstage.engine import advice, cull, filters, kernels, panning, propagation, reverb, schedule, stats
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import SceneGeometry
+from soundstage.engine.layout import STEREO, Layout
 from soundstage.engine.output import Output, Window
 from soundstage.engine.scene import Scene, Source
 from soundstage.engine.schedule import Job
@@ -32,18 +33,19 @@ AUDIBLE_DBFS = -60.0
 
 @dataclass
 class RenderResult:
-    audio: np.ndarray  # (n, 2) float64
+    audio: np.ndarray  # (n, channels) float64
     rate: int
     frames: tuple[int, int]
     sources: list[dict]
     warnings: list[str] = field(default_factory=list)
     unheard: list[str] = field(default_factory=list)  # those of the warnings that measure_sources wrote
     timing_s: dict = field(default_factory=dict)
-    stems: dict[str, np.ndarray] = field(default_factory=dict)  # group -> (n, 2), and "reverb"
+    stems: dict[str, np.ndarray] = field(default_factory=dict)  # group -> (n, channels), and "reverb"
     reverb: str | None = None
     reverb_critical_m: float | None = None  # where it is as loud as the direct sound (None: a file as recorded)
     culling: dict | None = None  # summary when cull_db is set
     lod: dict | None = None  # summary when some source was rendered in the far field (detail_voices)
+    layout: Layout = STEREO  # what the channels are
 
 
 def matches(source: Source, pattern: str) -> bool:
@@ -71,7 +73,8 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
         warnings.append("the scene file has no sources: the render is silent")
     elif not selected:
         warnings.append("no source selected (--solo/--mute): the render is silent")
-    env = reverb.environment(s["reverb"], rate, s["reverb_room_rolloff"]) if s["reverb"] else None
+    panner = panning.panner_for(s)
+    env = reverb.environment(s["reverb"], rate, s["reverb_room_rolloff"], panner.layout) if s["reverb"] else None
     if env is not None and stems and any(src.group == "reverb" for src in selected):
         warnings.append("group 'reverb' shares its stem with the reverb return")
     send_law = reverb.send_law(env, s)
@@ -83,8 +86,8 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
 
     grid = ControlGrid.covering(window.preroll_start, window.end, rate)
     ctx = RenderContext(scene=scene, grid=grid, geometry=SceneGeometry(scene, grid),
-                        interp=propagation.interpolator_for(s["quality"]), panner=panning.PANNERS[s["panner"]](s),
-                        rate=rate, send=send_law, output_start=window.start)
+                        interp=propagation.interpolator_for(s["quality"]), panner=panner, rate=rate, send=send_law,
+                        output_start=window.start)
     kernels.warmup()
     filters.AirAbsorption(s["air_temperature_c"], s["air_humidity_pct"], ctx.emission_rate)  # fit once, cached
     for src in active:
@@ -92,7 +95,7 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
             warnings.append(f"{src.id}: {key!r} is not implemented yet, ignored")
 
     groups = list(dict.fromkeys(src.group for src in selected))
-    out = Output(scene, window, groups, len(active), env, stems, progress)
+    out = Output(scene, window, panner.layout.count, groups, len(active), env, stems, progress)
     job = Job(ctx, active, groups, out, s["cull_db"], estimate, workers)
     near = schedule.tiers(job, s["detail_voices"])
     done = schedule.all_near(job) if near is None else schedule.Tiers(job, near, s["detail_voices"]).render()
@@ -108,7 +111,8 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
         timing["cull"] = round(cull_s + done.cull_s, 3)
     result = RenderResult(audio=out.master, rate=rate, frames=frames, sources=sources, warnings=warnings + more,
                           timing_s=timing, stems=out.buses, reverb=env.name if env else None,
-                          reverb_critical_m=send_law.critical_m if env else None, culling=culling, lod=done.lod)
+                          reverb_critical_m=send_law.critical_m if env else None, culling=culling, lod=done.lod,
+                          layout=panner.layout)
     measure_sources(scene, result)
     return result
 
@@ -120,7 +124,7 @@ def setting_warnings(scene: Scene) -> list[str]:
         warnings.append(f"setting {key!r} is not implemented yet, ignored")
     if s["reverb"] and s["reverb_critical_m"] and s["reverb_send_law"] != "power":
         warnings.append(f"reverb_critical_m has no effect with reverb_send_law {s['reverb_send_law']!r}: it needs 'power'")
-    if s["pan_reference"] == "screen":
+    if s["channels"] == "stereo" and s["pan_reference"] == "screen":
         if scene.listener_frame is None:
             warnings.append("pan_reference 'screen': the scene file has no frame edges (baked before scene "
                             "format 2, or made without a camera), panning follows the camera")

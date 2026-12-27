@@ -356,7 +356,7 @@ class SceneGeometry:
         self.t = grid.times
         self.p, self.rot, self.segment = self.listener.pose(self.t)
         self.frame = None  # (tan left, tan right) of the frame edges per control point, for screen panning
-        if s["pan_reference"] == "screen" and scene.listener_frame is not None:
+        if s["channels"] == "stereo" and s["pan_reference"] == "screen" and scene.listener_frame is not None:
             self.frame = tuple(np.interp(self.t, self.times, scene.listener_frame[:, i]) for i in (0, 1))
         self._tracks: dict[int, tuple[Track, Track | None]] = {}
         self.window = (min(self.t[0], self.times[0]), max(self.t[-1], self.times[-1]) + grid.step / grid.rate)

@@ -1,11 +1,12 @@
 """Reverb: environment impulse responses and the send bus.
 
 - Presets: the EFX reverb presets (I3DL2/EAX parameter sets, ``soundstage/presets.py``), from which a
-  stereo impulse response is synthesized: sparse early reflections, then a late tail of
+  impulse response is synthesized: sparse early reflections, then a late tail of
   exponentially decaying noise whose decay time follows the preset's low/mid/high decay times over
   frequency (Moorer: decaying noise is a natural late reverberation; high frequencies decay
   faster), in complementary 1/3-octave bands. Low diffusion gives a sparse ("velvet") tail. Left
-  and right use independent noise (decorrelated). Each section's energy is set by the preset's gains; ``gain_hf``/``gain_lf`` shelve the whole
+  and right use independent noise (decorrelated); in ambisonics every reflection has a direction, and the tail comes
+  from all sides alike. Each section's energy is set by the preset's gains; ``gain_hf``/``gain_lf`` shelve the whole
   response. Seeded from the preset name: renders are reproducible (NFR-2).
 - Files: a WAV/FLAC impulse response, resampled to the output rate, used as recorded.
 - ``ReverbBus``: the sum of all sources' sends is convolved once per chunk (FFT overlap-add); the
@@ -34,6 +35,8 @@ import numpy as np
 from scipy.fft import next_fast_len
 from scipy.signal import oaconvolve, sosfilt
 
+from soundstage.engine import ambisonics
+from soundstage.engine.layout import STEREO, Layout
 from soundstage.engine.signals import resample
 from soundstage.presets import OPEN_AIR, is_file, preset
 
@@ -116,13 +119,15 @@ def _decaying(noise: np.ndarray, p: dict, rate: int) -> np.ndarray:
     return out
 
 
-def synthesize(p: dict, rate: int, seed: int) -> np.ndarray:
-    """Stereo impulse response (n, 2) for EFX preset parameters ``p``."""
+def synthesize(p: dict, rate: int, seed: int, layout: Layout = STEREO) -> np.ndarray:
+    """Impulse response (n, channels) for EFX preset parameters ``p``. The channels that make up the loudness have
+    together the energy of a stereo one."""
     rng = np.random.default_rng(seed)
     t_lf, t_mid, t_hf = decay_times(p)
     late_start = p["reflections_delay"] + p["late_reverb_delay"]
     n = int(min(late_start + 1.1 * max(t_lf, t_mid, t_hf), MAX_SECONDS) * rate)
-    ir = np.zeros((n, 2))
+    ir = np.zeros((n, layout.count))
+    strength = np.ones(2) if layout.order is None else math.sqrt(2.0) * ambisonics.diffuse(layout.order)
 
     # early reflections: sparse taps between the first reflection and the start of the late tail
     e0 = int(p["reflections_delay"] * rate)
@@ -133,8 +138,14 @@ def synthesize(p: dict, rate: int, seed: int) -> np.ndarray:
         amp = rng.choice([-1.0, 1.0], taps) * np.exp(-3.0 * (pos - e0) / max(e1 - e0, 1))
         early = np.zeros(n)
         np.add.at(early, pos, amp)
-        early *= p["gain"] * p["reflections_gain"] / math.sqrt(np.sum(early ** 2))
-        ir[:, ch] += early
+        level = p["gain"] * p["reflections_gain"] / math.sqrt(np.sum(early ** 2))
+        if layout.order is None:
+            early *= level
+            ir[:, ch] += early
+        else:
+            towards = rng.standard_normal((taps, 3))
+            towards /= np.linalg.norm(towards, axis=1, keepdims=True)
+            np.add.at(ir, pos, level * amp[:, None] * ambisonics.encode(towards, layout.order))
 
     # late tail: decaying noise per band; sparse (velvet) when diffusion is low
     l0 = int(late_start * rate)
@@ -151,10 +162,10 @@ def synthesize(p: dict, rate: int, seed: int) -> np.ndarray:
         noise[idx] = rng.choice([-1.0, 1.0], len(idx))
         return noise
 
-    for ch in range(2):
+    for ch, share in enumerate(strength):
         late = _decaying(excitation(next_fast_len(m, real=True)), p, rate)[:m]
         late[:ramp] *= np.linspace(0.0, 1.0, ramp)  # no click at the onset
-        late *= p["gain"] * p["late_reverb_gain"] / math.sqrt(np.sum(late ** 2))
+        late *= share * p["gain"] * p["late_reverb_gain"] / math.sqrt(np.sum(late ** 2))
         ir[l0:, ch] += late
 
     if p["gain_hf"] != 1.0:
@@ -201,10 +212,11 @@ def seed_for(name: str) -> int:
 @dataclass
 class Environment:
     name: str  # preset name or file path
-    ir: np.ndarray  # (n, 2) at the output rate
+    ir: np.ndarray  # (n, channels) at the output rate
     room_rolloff: float  # rolloff factor of the send with distance (EFX room rolloff)
     decay_s: float | None = None  # mid-frequency T60 (preset decay time, or measured on a file)
     critical_m: float | None = None  # where it is as loud as the direct sound; None: the level of the file as it is
+    layout: Layout = STEREO
 
 
 LN1000 = 3.0 * math.log(10.0)
@@ -268,16 +280,30 @@ def send_law(env: Environment | None, settings: dict) -> SendLaw | None:
         return SendLaw(env.room_rolloff, decay, settings["reverb_radius_m"], c)
     level, critical = 1.0, settings["reverb_critical_m"] or env.critical_m
     if critical is not None:
-        level = 1.0 / (critical * math.sqrt(max(mid_band_energy(env.ir, settings["sample_rate"]), 1e-12)))
+        level = 1.0 / (critical * math.sqrt(max(mid_band_energy(env.layout.heard(env.ir), settings["sample_rate"]), 1e-12)))
     return SendLaw(env.room_rolloff, decay, settings["reverb_radius_m"], c, True, critical, level)
 
 
 @functools.lru_cache(maxsize=4)
-def _synthesized(name: str, rate: int) -> np.ndarray:
-    return synthesize(preset(name), rate, seed_for(name))
+def _synthesized(name: str, rate: int, layout: Layout) -> np.ndarray:
+    return synthesize(preset(name), rate, seed_for(name), layout)
 
 
-def environment(spec: str, rate: int, room_rolloff: float | None = None) -> Environment:
+def _recorded(data: np.ndarray, layout: Layout) -> np.ndarray:
+    """A recorded impulse response (n, any number of channels) in the channels of the output. Ambisonics takes a file in
+    AmbiX as it is, whatever its order, and a stereo one as from the left and the right."""
+    if layout.order is not None and data.shape[1] in [(n + 1) ** 2 for n in range(1, ambisonics.MAX_ORDER + 1)]:
+        out = np.zeros((len(data), layout.count))
+        out[:, : data.shape[1]] = data[:, : layout.count]
+        return out
+    mono = data.shape[1] == 1
+    data = np.repeat(data, 2, axis=1) if mono else data[:, :2]
+    if layout.order is None:
+        return data
+    return ambisonics.bed(data, layout.order) * (math.sqrt(0.5) if mono else 1.0)  # as loud as in stereo
+
+
+def environment(spec: str, rate: int, room_rolloff: float | None = None, layout: Layout = STEREO) -> Environment:
     """A preset name (``hangar``, ``city``, ``spacestation_hall`` ...) or an impulse-response file."""
     if is_file(spec):
         import soundfile as sf
@@ -287,33 +313,33 @@ def environment(spec: str, rate: int, room_rolloff: float | None = None) -> Envi
             data, file_rate = sf.read(str(path), dtype="float64", always_2d=True)
         except sf.LibsndfileError as e:
             raise ValueError(f"reverb: impulse response {path} not readable: {e.error_string}") from None
-        data = data[:, :2] if data.shape[1] >= 2 else np.repeat(data, 2, axis=1)
+        data = _recorded(data, layout)
         if file_rate != rate:
             data = resample(data, file_rate, rate)
         try:
-            decay = rt60(data, rate, band=MID_BAND_HZ)
+            decay = rt60(layout.heard(data), rate, band=MID_BAND_HZ)
         except (ValueError, TypeError, np.linalg.LinAlgError):  # too short or no decay to measure
             decay = math.nan
         return Environment(str(path), np.ascontiguousarray(data), 0.0 if room_rolloff is None else room_rolloff,
-                           decay if math.isfinite(decay) and decay > 0 else None)
+                           decay if math.isfinite(decay) and decay > 0 else None, layout=layout)
     name = spec.lower()
     p = preset(name)
-    return Environment(name, _synthesized(name, rate), p["room_rolloff_factor"] if room_rolloff is None else room_rolloff,
-                       decay_times(p)[1], mix_distance(name))
+    return Environment(name, _synthesized(name, rate, layout), p["room_rolloff_factor"] if room_rolloff is None else room_rolloff,
+                       decay_times(p)[1], mix_distance(name), layout)
 
 
 class ReverbBus:
-    """Convolves the summed mono send with the stereo IR, chunk by chunk (overlap-add with a tail)."""
+    """Convolves the summed mono send with every channel of the IR, chunk by chunk (overlap-add with a tail)."""
 
     def __init__(self, env: Environment):
         self.ir = env.ir
-        self.tail = np.zeros((len(env.ir) - 1, 2))
+        self.tail = np.zeros((len(env.ir) - 1, env.ir.shape[1]))
 
     def process(self, send: np.ndarray) -> np.ndarray:
         n = len(send)
         if not np.any(send) and not np.any(self.tail):
-            return np.zeros((n, 2))
-        full = oaconvolve(send[:, None], self.ir, axes=0)  # (n + len(ir) - 1, 2)
+            return np.zeros((n, self.ir.shape[1]))
+        full = oaconvolve(send[:, None], self.ir, axes=0)  # (n + len(ir) - 1, channels)
         full[: len(self.tail)] += self.tail
         out = full[:n].copy()
         rest = full[n:]

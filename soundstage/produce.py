@@ -85,7 +85,7 @@ def stem_names(scene) -> set[str]:
 def produce(job: Job) -> int:
     """Render ``job`` and write its files. Returns the exit code."""
     from soundstage.blender import schema
-    from soundstage.engine import advice, mix, render, report
+    from soundstage.engine import advice, mix, panning, render, report
     from soundstage.engine.scene import SceneError, load_scene
 
     try:
@@ -95,7 +95,7 @@ def produce(job: Job) -> int:
         scene = load_scene(job.scene, overrides, sounds + changes.parse_gains(job.gains))
         frames = frame_range(job.frames, scene)
         out = job.output or scene.path.parent / "mix.wav"
-        mix.check_output(out, scene.sample_rate)
+        mix.check_output(out, scene.sample_rate, panning.panner_for(scene.settings).layout)
         written = {p.resolve(): p for p in [out, *(mix.stem_path(out, g) for g in stem_names(scene) if job.stems)]}
         for src in scene.sources:
             for sound in (src.params["sample"], *src.params["variants"]):
@@ -119,7 +119,8 @@ def produce(job: Job) -> int:
     line.clear()
     result.warnings[:0] = [f"--set {k}: a bake setting, it has no effect on a render (bake again)"
                            for k in overrides if k in schema.BAKE_SETTINGS]
-    processing = mix.finish(result.audio, result.stems, result.rate, normalize=job.normalize, limit=job.limit)
+    processing = mix.finish(result.audio, result.stems, result.rate, normalize=job.normalize, limit=job.limit,
+                            layout=result.layout)
     if "normalize_gain_db" in processing:
         render.measure_sources(scene, result, 10.0 ** (processing["normalize_gain_db"] / 20.0))
     if cut_off := advice.overshoot(result.audio, out, job.pcm24):

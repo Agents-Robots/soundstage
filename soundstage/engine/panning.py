@@ -5,8 +5,9 @@
 - Panners (registry ``PANNERS``, setting ``panner``): ``amplitude`` (pan law only) and ``hybrid``
   (pan law with the level difference limited to ``ild_limit_db`` off-screen and growing to that of a sphere
   close to the head, scaled by ``near_ild``; Woodworth ITD scaled by ``itd_scale``, Brown-Duda head
-  shadow per ear scaled by ``head_shadow``, rear cue). A panner states the channels it renders
-  (``engine/layout.py``) and supplies, from the path, the signals that make them (``Feed``, ADR 0009).
+  shadow per ear scaled by ``head_shadow``, rear cue). For another output than stereo (setting ``channels``) there
+  is a panner of its own: ``AmbisonicPanner``. A panner states the channels it renders (``engine/layout.py``)
+  and supplies, from the path, the signals that make them (``Feed``, ADR 0009).
 - Screen-relative panning (setting ``pan_reference = "screen"``, the default): the lateral sine is remapped so
   that a source in the frame is heard, on loudspeakers at +-30 deg, where a viewer sees it on a
   screen whose edges are ``screen_edge_deg`` from the centre (tangent law); off-screen directions
@@ -22,7 +23,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from soundstage.engine import filters, layout
+from soundstage.engine import ambisonics, filters, layout
 
 
 def sine_law(lateral: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -162,10 +163,10 @@ class AmplitudePanner:
     def pan_gains(self, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         return self.law(lateral)
 
-    def far(self, q: np.ndarray, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, int]:
+    def far(self, q: np.ndarray, every: int, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, int]:
         """Gains (points, voices, channels) of voices in the far field, and how many control points these points are
-        apart. Given are the voices' places ``q`` (points, voices, 3) every ``farfield.COARSE`` control points, and
-        their lateral position and distance at every one."""
+        apart. Given are the voices' places ``q`` (points, voices, 3) at every ``every``-th control point, and their
+        lateral position and distance at all of them."""
         return np.stack(self.pan_gains(lateral, distance), axis=2), 1
 
     def feeds(self, path, rate: int) -> list[Feed]:
@@ -222,3 +223,35 @@ class HybridPanner(AmplitudePanner):
 
 
 PANNERS = {"amplitude": AmplitudePanner, "hybrid": HybridPanner}
+"""The panners of the stereo output."""
+
+
+class AmbisonicPanner:
+    """The whole sphere around the listener (``engine/ambisonics.py``). Ears, screen and lens come in later, when
+    the file is played: nothing here depends on them."""
+
+    rear_cue = False
+    coherence = 1.0
+
+    def __init__(self, settings: dict):
+        self.head_radius = settings["head_radius"]
+        self.layout = layout.ambisonic(settings["ambisonic_order"])
+
+    def gains(self, q: np.ndarray) -> np.ndarray:
+        """Gains (..., channels) for places in camera space (..., 3)."""
+        distance = direction_distance(np.linalg.norm(q, axis=-1), self.head_radius)
+        return ambisonics.encode(q / distance[..., None], self.layout.order)
+
+    def far(self, q: np.ndarray, every: int, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, int]:
+        return self.gains(q), every
+
+    def feeds(self, path, rate: int) -> list[Feed]:
+        return [Feed(lambda part: self.gains(path.q[part]), 1.0)]
+
+    def bed(self, x: np.ndarray) -> np.ndarray:
+        return ambisonics.bed(x, self.layout.order)
+
+
+def panner_for(settings: dict):
+    """The panner of a render."""
+    return AmbisonicPanner(settings) if settings["channels"] == "ambisonic" else PANNERS[settings["panner"]](settings)

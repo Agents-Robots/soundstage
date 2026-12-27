@@ -19,6 +19,7 @@ from pyloudnorm.iirfilter import IIRfilter
 
 from soundstage.engine import advice, mix
 from soundstage.engine.filters import gain_to_db
+from soundstage.engine.layout import STEREO, Layout
 from soundstage.engine.render import RenderResult
 from soundstage.engine.scene import Scene
 
@@ -36,13 +37,13 @@ def _k_weighted(audio: np.ndarray, rate: int) -> np.ndarray:
     return x.T
 
 
-def loudness_range(audio: np.ndarray, rate: int) -> float | None:
+def loudness_range(audio: np.ndarray, rate: int, layout: Layout = STEREO) -> float | None:
     """EBU Tech 3342 loudness range: short-term loudness (3 s windows every 0.1 s), absolute gate
     -70 LUFS, relative gate -20 LU below the gated mean, then the 10th to 95th percentile spread."""
     win, hop = int(3.0 * rate), int(0.1 * rate)
     if len(audio) < win:
         return None
-    k = _k_weighted(audio if audio.ndim == 2 else audio[:, None], rate)
+    k = _k_weighted(layout.heard(audio), rate)
     power = (k ** 2).sum(axis=1)
     c = np.concatenate([[0.0], np.cumsum(power)])
     starts = np.arange(0, len(power) - win + 1, hop)
@@ -58,15 +59,15 @@ def loudness_range(audio: np.ndarray, rate: int) -> float | None:
     return round(float(np.percentile(st, 95) - np.percentile(st, 10)), 2)
 
 
-def metrics(audio: np.ndarray, rate: int) -> dict:
+def metrics(audio: np.ndarray, rate: int, layout: Layout = STEREO) -> dict:
     peak = float(np.abs(audio).max()) if audio.size else 0.0
     true_peak = float(mix.true_peak(audio).max()) if audio.size else 0.0
     lufs = None
     if len(audio) >= int(0.4 * rate) and peak > 0:
-        value = pyloudnorm.Meter(rate).integrated_loudness(audio)
+        value = pyloudnorm.Meter(rate).integrated_loudness(layout.heard(audio))
         lufs = round(float(value), 2) if np.isfinite(value) else None
     return {"peak_dbfs": _db(peak), "true_peak_dbtp": _db(true_peak), "lufs_integrated": lufs,
-            "loudness_range_lu": loudness_range(audio, rate) if peak > 0 else None}
+            "loudness_range_lu": loudness_range(audio, rate, layout) if peak > 0 else None}
 
 
 def build_report(scene: Scene, result: RenderResult, output: Path, settings_overrides: dict,
@@ -74,12 +75,14 @@ def build_report(scene: Scene, result: RenderResult, output: Path, settings_over
     """The render report. ``processing``: what ``mix.finish`` did to the result. ``groups=False`` leaves
     out the per-group metrics (true peak, loudness and range of every group bus, about 1.5 s per group),
     for a render that writes stems but no report. ``advise``: for ``advice.hints``."""
-    master, processing = metrics(result.audio, result.rate), processing or {}
-    by_group = {g: metrics(a, result.rate) for g, a in result.stems.items()} if groups else {}
+    master, processing = metrics(result.audio, result.rate, result.layout), processing or {}
+    by_group = {g: metrics(a, result.rate, result.layout) for g, a in result.stems.items()} if groups else {}
     return {
         "scene": str(scene.path.resolve()),
         "output": str(output.resolve()),
         "sample_rate": result.rate,
+        "channels": result.layout.name,
+        "channel_names": " ".join(result.layout.channels),
         "frames": list(result.frames),
         "fps": scene.fps,
         "length_samples": len(result.audio),

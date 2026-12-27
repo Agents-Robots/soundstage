@@ -26,6 +26,7 @@ import numpy as np
 from soundstage.engine import barrier, emission
 from soundstage.engine.control import ControlGrid
 from soundstage.engine.geometry import near_sonic, speeds, teleport_speed, teleports
+from soundstage.engine.panning import panner_for
 from soundstage.engine.reverb import SendLaw
 from soundstage.engine.scene import Scene, Source
 from soundstage.levels import BOUND_MARGIN_DB, distance_gain, motion_gains, motion_strength, skip_mask
@@ -121,7 +122,7 @@ def estimates(scene: Scene, sources: list[Source], spans: list[tuple[int, int, i
     slack = float(np.median(np.diff(t))) if len(t) > 1 else 0.0
     edges_s = np.array([a for a, _, _ in spans] + [spans[-1][1]], dtype=np.float64) / rate
     lengths = np.diff(edges_s)
-    rear = max(1.0, 10.0 ** (s["rear_gain_db"] / 10.0)) if s["panner"] == "hybrid" else 1.0
+    rear = max(1.0, 10.0 ** (s["rear_gain_db"] / 10.0)) if panner_for(s).rear_cue else 1.0
     bound = np.zeros((len(sources), len(spans)))
     estimate = np.zeros((len(sources), len(spans)))
     for i, src in enumerate(sources):

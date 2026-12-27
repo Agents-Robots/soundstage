@@ -137,6 +137,12 @@ SCENE: dict[str, Label] = {
                               "treble", "%", (0, 100)),
     "teleport_speed": Label("Jump Above", "Speed above which a motion counts as a jump: the sound does not howl from "
                             "one place to the other; off: three times the speed of sound", "m/s", (100, 5000), 1029.0),
+    "channels": Label("Format", "What the sound is for", choices={
+        "stereo": ("Stereo", "For films: two channels, for headphones and loudspeakers"),
+        "ambisonic": ("360°", "For 360° videos and VR: the sound from all around (ambisonics, AmbiX), which the player turns "
+                              "with the head of the viewer")}),
+    "ambisonic_order": Label("360° Detail", "How exactly the player can tell directions: the order of the ambisonics. 1 "
+                             "(4 channels) for YouTube, 3 (16 channels) and more where the player takes it", "", (1, 7)),
     "panner": Label("Ears", "What tells left from right", choices={
         "hybrid": ("Natural", "Level, arrival time and the shadow of the head, for headphones and loudspeakers"),
         "amplitude": ("Level Only", "Plain stereo panning, for a mix that is played back in mono as well")}),
