@@ -156,3 +156,17 @@ def test_gains_are_taken_where_they_were_baked(make_scene, noise):
 def test_broken_detours_are_refused(make_scene, noise, ways, why):
     with pytest.raises(SceneError, match="src_detour"):
         make_scene([{"sample": noise}], [[0, 10, 0]], visibility=(np.array([1.0, 61.0]), np.ones((2, 1, 3)), ways))
+
+
+def test_tracks_followed_together_and_in_parts():
+    """The far field's kernel against np.interp and the near field's follower, whatever the parts."""
+    rng = np.random.default_rng(6)
+    at = np.cumsum(rng.uniform(0.05, 0.15, 30))
+    x, tracks = rng.uniform(0.0, 1.0, (30, 5, 3)), np.array([3, 0, 3])
+    dt = 1e-3
+    t = np.concatenate([[at[4]], np.arange(int((at[-1] + 0.5) / dt)) * dt])
+    state = np.full((3, 3), np.nan)
+    got = np.concatenate([barrier.follow_tracks(part, at, x, tracks, dt, state) for part in np.split(t, [1, 700, 701])])
+    for b, track in enumerate(tracks):
+        read = np.stack([np.interp(t, at, x[:, track, f]) for f in range(3)], axis=1)
+        np.testing.assert_allclose(got[:, b], barrier.follow(read, dt), rtol=0, atol=1e-13)

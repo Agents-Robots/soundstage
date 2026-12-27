@@ -325,18 +325,18 @@ def teleport_speed(settings: dict) -> float:
     return float(settings["teleport_speed"] or TELEPORT_FACTOR * settings["speed_of_sound"])
 
 
-def fastest(scene, track: int) -> float:
-    """Highest Mach number of a source, not counting teleports."""
-    if len(scene.frames) < 2:
-        return 0.0
-    c = float(scene.settings["speed_of_sound"])
-    speed = speeds(scene.seconds(scene.frames), scene.src_pos[:, track])
-    return float(speed[~teleports(speed, teleport_speed(scene.settings), c)].max(initial=0.0)) / c
-
-
-def near_sonic(scene, track: int) -> bool:
-    """Whether a source moves at ``NEAR_SONIC`` or more at some time."""
-    return fastest(scene, track) >= NEAR_SONIC
+def motion(scene) -> tuple[np.ndarray, np.ndarray]:
+    """Which steps between baked samples are teleports, for every source track (samples - 1, tracks), and the
+    highest Mach number of each track (tracks,), not counting those. A few tracks at a time, which is fastest."""
+    times, pos, c = scene.seconds(scene.frames), scene.src_pos, float(scene.settings["speed_of_sound"])
+    limit, some = teleport_speed(scene.settings), 16
+    jumps, mach = np.zeros((len(times) - 1, pos.shape[1]), dtype=bool), np.zeros(pos.shape[1])
+    for a in range(0, len(mach) if len(jumps) else 0, some):
+        tracks = slice(a, a + some)
+        speed = speeds(times, pos[:, tracks])
+        jumps[:, tracks] = teleports(speed, limit, c)
+        mach[tracks] = np.where(jumps[:, tracks], 0.0, speed).max(axis=0) / c
+    return jumps, mach
 
 
 class SceneGeometry:
@@ -358,6 +358,7 @@ class SceneGeometry:
         self.frame = None  # (tan left, tan right) of the frame edges per control point, for screen panning
         if panning.through_lens(s) and scene.listener_frame is not None:
             self.frame = tuple(np.interp(self.t, self.times, scene.listener_frame[:, i]) for i in (0, 1))
+        self.teleport, self.mach = motion(scene)  # of all tracks
         self._tracks: dict[int, tuple[Track, Track | None]] = {}
         self.window = (min(self.t[0], self.times[0]), max(self.t[-1], self.times[-1]) + grid.step / grid.rate)
         self._arrivals: dict[int, branches.Arrivals | None] = {}
@@ -394,9 +395,9 @@ class SceneGeometry:
         """What reaches the listener of a source that is faster than sound at some time, whatever the part of
         the shot that is rendered; None for a source that never overtakes its own sound."""
         if track not in self._arrivals:
-            pos, _ = self.tracks(track)
             found = None
-            if near_sonic(self.scene, track):
+            if self.mach[track] >= NEAR_SONIC:
+                pos, _ = self.tracks(track)
                 found = branches.arrivals(pos, self.listener.position, self.c, *self.window)
                 if pos.lead is None and not any(b.backwards for b in found.branches):
                     found = None

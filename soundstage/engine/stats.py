@@ -13,7 +13,7 @@ import numpy as np
 from soundstage.engine import emission, filters, propagation
 from soundstage.engine.boom import Boom
 from soundstage.engine.control import CONTROL_STEP
-from soundstage.engine.geometry import SceneGeometry, fastest
+from soundstage.engine.geometry import SceneGeometry
 from soundstage.engine.output import Output, Window
 from soundstage.engine.scene import Scene, Source
 from soundstage.engine.schedule import Rendered
@@ -123,7 +123,7 @@ def _faster_than_sound(src: Source, geometry: SceneGeometry, window: Window) -> 
     if geometry.arrivals(src.track) is None:
         return {}
     if not any(path.audible.any() for path in geometry.paths(src.track)):
-        return {"mach_max": round(fastest(geometry.scene, src.track), 3), "cones": [], "_silent": False}  # not culled
+        return {"mach_max": round(float(geometry.mach[src.track]), 3), "cones": [], "_silent": False}  # not culled
     scene, cones = geometry.scene, []
     for cone in geometry.cones(src.track):
         frame = scene.frame_start + cone.received_s * scene.fps
@@ -133,7 +133,7 @@ def _faster_than_sound(src: Source, geometry: SceneGeometry, window: Window) -> 
             if src.params["boom_length_m"] is not None:
                 wave = Boom.of(cone, src.params["boom_length_m"], geometry.c)
                 cones[-1] |= {"boom_pa": round(wave.overpressure_pa, 1), "boom_ms": round(wave.duration_s * 1e3, 2)}
-    return {"mach_max": round(fastest(scene, src.track), 3), "cones": sorted(cones, key=lambda x: x["frame"])}
+    return {"mach_max": round(float(geometry.mach[src.track]), 3), "cones": sorted(cones, key=lambda x: x["frame"])}
 
 
 def _merged(tracks: list[dict]) -> dict | None:

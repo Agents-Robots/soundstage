@@ -714,6 +714,29 @@ def follow(x, down, up, out):
     return out
 
 
+@_jit
+def follow_tracks(t, at, x, tracks, down, up, state, out):
+    """``x`` (T, S, F), sampled at the times ``at``, read at the times ``t`` between its samples for each of
+    ``tracks``, and followed like ``follow``: ``out`` (n, B, F). ``state`` (B, F) is where the followers stand,
+    NaN where they start; it is carried on."""
+    last = at.shape[0] - 1
+    for i in range(t.shape[0]):
+        j = min(max(np.searchsorted(at, t[i], side="right") - 1, 0), last)
+        inside = j < last and t[i] > at[j]
+        for b in range(tracks.shape[0]):
+            for f in range(x.shape[2]):
+                v = x[j, tracks[b], f]
+                if inside:
+                    v = (x[j + 1, tracks[b], f] - v) / (at[j + 1] - at[j]) * (t[i] - at[j]) + v
+                y = state[b, f]
+                if np.isnan(y):
+                    y = v
+                y = y + (v - y) * (1.0 - (down if v < y else up))
+                state[b, f] = y
+                out[i, b, f] = y
+    return out
+
+
 def warmup() -> None:
     """Compile (or load from cache) every kernel in the calling thread, before threads use them."""
     buf, pos, one = np.zeros(16), np.full(2, 8.0), np.ones(2)
@@ -738,6 +761,8 @@ def warmup() -> None:
     svf_cascade_track(buf[:2], 0, 48000, np.arange(2.0), np.ones((2, 1, 4)), np.zeros((1, 2)), np.empty(2))
     rear_shelf_track(buf[:2], 0, 48000, np.arange(2.0), one, 0.5, np.zeros(1), np.empty(2))
     follow(one, 0.5, 0.5, np.empty(2))
+    follow_tracks(one, np.arange(2.0), np.ones((2, 1, 3)), np.zeros(1, np.int64), 0.5, 0.5, np.ones((1, 3)),
+                  np.empty((2, 1, 3)))
 
 
 # ---------------------------------------------------------------- reference implementations

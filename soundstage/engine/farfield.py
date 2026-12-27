@@ -60,9 +60,9 @@ any subsonic speed; fixed-point steps shrink the error only by the Mach number e
 TASKS = 16
 """Worker tasks per group and chunk, each with its own buses and bus filter states (their number does not depend on
 that of the workers, so neither does the output)."""
-BATCH = 64
-"""Voices of a task at most (their control arrays are computed at once): more than this many times ``TASKS`` in a group
-make more tasks."""
+BATCH = 32
+"""Voices of a task at most (their control arrays are computed at once, and fit the cache of a core): more than this many
+times ``TASKS`` in a group make more tasks."""
 MIX_BLOCK = 1024
 """Output samples for which a task mixes its voices and filters the buses before moving on (cache-sized buses)."""
 
@@ -250,8 +250,6 @@ class FarField:
                           sync=bool(p["sync_to_picture"]) and p["mode"] == "once")
                 self.by_source.setdefault(i, []).append(len(self.voices))
                 self.voices.append(v)
-        self.tracks = np.array(sorted({v.track for v in self.voices}), dtype=np.int64)
-        self.teleport = self._teleports()
         self._reference_delays()
         # every buffer in one array, and the per-voice read parameters as arrays (for far_field)
         starts, parts_, at = {}, [], 0
@@ -306,21 +304,12 @@ class FarField:
         moving = (f >= 0.0) & (f <= 1.0)
         return a + step * np.clip(f, 0.0, 1.0)[..., None], step * (moving / dt)[..., None]
 
-    def _teleports(self) -> np.ndarray:
-        """Whether each track (columns) teleports between two baked samples."""
-        pos, limit = self.scene.src_pos, geometry.teleport_speed(self.scene.settings)
-        out = np.zeros((max(len(self.times) - 1, 0), pos.shape[1]), dtype=bool)
-        for a in range(0, len(self.tracks) if len(out) else 0, 512):
-            tr = self.tracks[a:a + 512]
-            out[:, tr] = geometry.teleports(geometry.speeds(self.times, pos[:, tr]), limit, self.c)
-        return out
-
     def _teleporting(self, te: np.ndarray, tracks: np.ndarray) -> np.ndarray:
         """Whether the sources teleport at emission times te (n, B)."""
-        if not len(self.teleport):
+        if len(self.times) < 2:
             return np.zeros(te.shape, dtype=bool)
         k = np.clip(np.searchsorted(self.times, te, side="right") - 1, 0, len(self.times) - 2)
-        return self.teleport[k, tracks[None, :]]
+        return self.geo.teleport[k, tracks[None, :]]
 
     def retarded(self, t: np.ndarray, p: np.ndarray, tracks: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
         """Retarded delay (n, B), emitting position (n, B, 3) and velocity there (n, B, 3) for reception
@@ -589,19 +578,21 @@ class FarField:
         baked = sc.src_visibility if passed is None else passed
         if baked is None or sc.vis_frames is None or not len(sc.vis_frames):
             return open_w, occ_w
-        vt, dt = sc.seconds(sc.vis_frames), self.grid.step / self.grid.rate
-        for col, v in enumerate(voices):
-            if not (v.params["occlusion"] and sounds[col]):
-                continue
-            x = np.stack([np.interp(t, vt, baked[:, v.track, band]) for band in range(baked.shape[2])], axis=1)
-            x = barrier.follow(x, dt, v.follow)
-            v.follow = x[-1].copy()
-            if passed is None:
-                open_w[:, col] = x.mean(axis=1)
-                occ_w[:, col] = (1.0 - open_w[:, col]) * self.transmission
-            else:
-                low, open_w[:, col] = barrier.ends(x, self.occ_pole_hz)
-                occ_w[:, col] = low - open_w[:, col]
+        cols = np.array([col for col, v in enumerate(voices) if v.params["occlusion"] and sounds[col]], dtype=np.int64)
+        if not len(cols):
+            return open_w, occ_w
+        hidden = [voices[col] for col in cols]
+        state = np.array([np.full(baked.shape[2], np.nan) if v.follow is None else v.follow for v in hidden])
+        x = barrier.follow_tracks(t, sc.seconds(sc.vis_frames), baked, np.array([v.track for v in hidden]),
+                                  self.grid.step / self.grid.rate, state)
+        for v, last in zip(hidden, state):
+            v.follow = last
+        if passed is None:
+            open_w[:, cols] = x.mean(axis=2)
+            occ_w[:, cols] = (1.0 - open_w[:, cols]) * self.transmission
+        else:
+            low, open_w[:, cols] = barrier.ends(x, self.occ_pole_hz)
+            occ_w[:, cols] = low - open_w[:, cols]
         return open_w, occ_w
 
     def _voices(self, parts: list[Part], j0: int, j1: int, c0: int, c1: int, spans, peaks: dict) -> tuple:

@@ -70,13 +70,22 @@ def gains(visibility: np.ndarray, detours_m: np.ndarray, bands_hz: list[float], 
     return np.minimum(out, 1.0)
 
 
-def follow(x: np.ndarray, dt: float, state: np.ndarray | None = None) -> np.ndarray:
-    """Gains (n, F) smoothed with the occlusion attack and release; ``state`` (F,) continues an earlier part."""
-    down, up = math.exp(-dt / filters.OCCLUSION_ATTACK_S), math.exp(-dt / filters.OCCLUSION_RELEASE_S)
-    first = x[:1] if state is None else state[None]
-    padded = np.concatenate([first, x])
-    return np.stack([kernels.follow(np.ascontiguousarray(padded[:, i]), down, up, np.empty(len(padded)))[1:]
+def _pace(dt: float) -> tuple[float, float]:
+    return math.exp(-dt / filters.OCCLUSION_ATTACK_S), math.exp(-dt / filters.OCCLUSION_RELEASE_S)
+
+
+def follow(x: np.ndarray, dt: float) -> np.ndarray:
+    """Gains (n, F) smoothed with the occlusion attack and release."""
+    return np.stack([kernels.follow(np.ascontiguousarray(x[:, i]), *_pace(dt), np.empty(len(x)))
                      for i in range(x.shape[1])], axis=1)
+
+
+def follow_tracks(t: np.ndarray, at: np.ndarray, x: np.ndarray, tracks: np.ndarray, dt: float,
+                  state: np.ndarray) -> np.ndarray:
+    """``x`` (T, S, F), baked at the times ``at``, read at the times ``t`` (``dt`` apart) for the given tracks, smoothed
+    like ``follow``: (n, B, F). ``state`` (B, F), NaN at the start, carries on from one part of ``t`` to the next."""
+    return kernels.follow_tracks(t, at, x, tracks, *_pace(dt), state,
+                                 np.empty((len(t), len(tracks), x.shape[2])))
 
 
 def _ends(low: np.ndarray, high: np.ndarray, x: np.ndarray, u: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -159,9 +168,9 @@ class Occlusion:
 
 
 def ends(g: np.ndarray, pole_hz: float) -> tuple[np.ndarray, np.ndarray]:
-    """Gains at 0 Hz and far above the pole (n,), (n,) of the shelf with its pole at ``pole_hz`` that has the
-    lowest and the highest of the gains ``g`` (n, 3) at ``ANCHORS_HZ``."""
-    a, b = _ends(g[:, 0] ** 2, g[:, 2] ** 2, np.full(len(g), 1.0 / pole_hz ** 2), _squares(ANCHORS_HZ))
+    """Gains at 0 Hz and far above the pole (...,), (...,) of the shelf with its pole at ``pole_hz`` that has the
+    lowest and the highest of the gains ``g`` (..., 3) at ``ANCHORS_HZ``."""
+    a, b = _ends(g[..., 0] ** 2, g[..., 2] ** 2, np.full(g.shape[:-1], 1.0 / pole_hz ** 2), _squares(ANCHORS_HZ))
     return np.sqrt(np.minimum(a, 1.0)), np.sqrt(np.minimum(b, 1.0))
 
 

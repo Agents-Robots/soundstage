@@ -25,11 +25,11 @@ import numpy as np
 
 from soundstage.engine import barrier, emission
 from soundstage.engine.control import ControlGrid
-from soundstage.engine.geometry import near_sonic, speeds, teleport_speed, teleports
+from soundstage.engine.geometry import motion, speeds, teleport_speed, teleports
 from soundstage.engine.panning import panner_for
 from soundstage.engine.reverb import SendLaw
 from soundstage.engine.scene import Scene, Source
-from soundstage.levels import BOUND_MARGIN_DB, distance_gain, motion_gains, motion_strength, skip_mask
+from soundstage.levels import BOUND_MARGIN_DB, NEAR_SONIC, distance_gain, motion_gains, motion_strength, skip_mask
 
 BLOCK_S = 0.4
 """Length of the blocks the culling rule is applied to (EBU R 128 momentary-loudness window)."""
@@ -161,7 +161,8 @@ def before_setup(scene: Scene, sources: list[Source], spans: list[tuple[int, int
     about as fast as sound, whose reception times the bound does not know. ``levels``: the result of
     ``estimates`` when already computed."""
     bound, estimate = levels if levels is not None else estimates(scene, sources, spans, send)
-    known = np.array([src.spatial and not near_sonic(scene, src.track) for src in sources], dtype=bool)
+    mach = motion(scene)[1]
+    known = np.array([src.spatial and mach[src.track] < NEAR_SONIC for src in sources], dtype=bool)
     skip = skip_mask(bound, [src.group for src in sources], budget_db - BOUND_MARGIN_DB, cullable=known,
                      totals=estimate)
     return skip.all(axis=1) & known
