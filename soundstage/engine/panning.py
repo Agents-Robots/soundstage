@@ -7,13 +7,14 @@
   close to the head, scaled by ``near_ild``; Woodworth ITD scaled by ``itd_scale``, Brown-Duda head
   shadow per ear scaled by ``head_shadow``, rear cue) and ``binaural`` (measured ears, ``engine/hrtf.py``, for
   headphones only). For another output than stereo (setting ``channels``) there is a panner of its own:
-  ``AmbisonicPanner``. A panner states the channels it renders (``engine/layout.py``) and supplies, from the
+  ``AmbisonicPanner``, ``SurroundPanner``. A panner states the channels it renders (``engine/layout.py``) and supplies, from the
   path, the signals that make them (``Feed``, ADR 0009). Many sounds at once, the far field and the reverberation,
   may be summed in other channels first (``bus``, ``decoder``).
 - Screen-relative panning (setting ``pan_reference = "screen"``, the default): the lateral sine is remapped so
   that a source in the frame is heard, on loudspeakers at +-30 deg, where a viewer sees it on a
   screen whose edges are ``screen_edge_deg`` from the centre (tangent law); off-screen directions
-  are stretched to +-90 deg, directions behind the camera are kept.
+  are stretched to +-90 deg, directions behind the camera are kept. With loudspeakers all around the
+  same is done to the direction itself (``through_screen``).
 
 Spec: docs/spec/signal-model.md#panning; decision: ADR 0007.
 """
@@ -26,7 +27,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from soundstage.engine import ambisonics, filters, hrtf, layout
+from soundstage.engine import ambisonics, filters, hrtf, layout, surround
 
 
 def sine_law(lateral: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -74,8 +75,11 @@ def direction_distance(r: np.ndarray, head_radius: float) -> np.ndarray:
 
 
 def through_lens(settings: dict) -> bool:
-    """Whether directions are heard where a viewer sees them on the screen. Ears of their own take them as they are."""
-    return settings["channels"] == "stereo" and settings["panner"] != "binaural" and settings["pan_reference"] == "screen"
+    """Whether directions are heard where a viewer sees them on the screen. Ears of their own take them as they are, and so
+    does ambisonics."""
+    on_loudspeakers = settings["channels"] in layout.SURROUND or (
+        settings["channels"] == "stereo" and settings["panner"] != "binaural")
+    return on_loudspeakers and settings["pan_reference"] == "screen"
 
 
 def screen_lateral(q: np.ndarray, tan_left: np.ndarray, tan_right: np.ndarray, edge_deg: float, law,
@@ -106,6 +110,36 @@ def screen_lateral(q: np.ndarray, tan_left: np.ndarray, tan_right: np.ndarray, e
     mapped = np.where(theta > th_r, right, np.where(theta < th_l, left, inside))
     lam = np.where(ok & front, mapped, lam)
     return lam * horizontal / r_e
+
+
+def through_screen(q: np.ndarray, tan_left: np.ndarray, tan_right: np.ndarray, edge_deg: float) -> np.ndarray:
+    """Places in camera space (n, 3), turned about the vertical to where loudspeakers around the listener play them:
+    ``screen_lateral`` for the direction itself. In the frame that is atan(u * tan(edge_deg)), between the
+    frame edges and +-90 deg the azimuth runs linearly on to there."""
+    x, z = q[:, 0], q[:, 2]
+    theta = np.arctan2(x, -z)
+    turned = np.isfinite(tan_left) & np.isfinite(tan_right) & (tan_right > tan_left) & (np.abs(theta) <= np.pi / 2)
+    tl, tr = np.where(turned, tan_left, -1.0), np.where(turned, tan_right, 1.0)
+    th_l, th_r, edge = np.arctan(tl), np.arctan(tr), np.radians(edge_deg)
+    u = np.clip((np.tan(theta) - 0.5 * (tr + tl)) / (0.5 * (tr - tl)), -1.0, 1.0)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        right = edge + (np.pi / 2 - edge) * (theta - th_r) / (np.pi / 2 - th_r)
+        left = -edge - (np.pi / 2 - edge) * (th_l - theta) / (th_l + np.pi / 2)
+    to = np.where(theta > th_r, right, np.where(theta < th_l, left, np.arctan(u * np.tan(edge))))
+    horizontal = np.hypot(x, z)
+    out = q.copy()
+    out[:, 0] = np.where(turned, horizontal * np.sin(to), x)
+    out[:, 2] = np.where(turned, -horizontal * np.cos(to), z)
+    return out
+
+
+def on_screen(q: np.ndarray, frame: tuple[np.ndarray, np.ndarray], settings: dict) -> tuple[np.ndarray, np.ndarray]:
+    """Places in camera space (n, 3) as a panner gets them, and their lateral sines, with the picture's edges ``frame``
+    (tan left, tan right). Loudspeakers around the listener take the places, stereo the sines."""
+    if settings["channels"] in layout.SURROUND:
+        q = through_screen(q, *frame, settings["screen_edge_deg"])
+        return q, _directions(q, settings["head_radius"])[:, 0]
+    return q, screen_lateral(q, *frame, settings["screen_edge_deg"], PAN_LAWS[settings["pan_law"]], settings["head_radius"])
 
 
 def limited_lateral(lateral: np.ndarray, knee: float, limit: float) -> np.ndarray:
@@ -289,7 +323,10 @@ class AmbisonicPanner:
 
     def __init__(self, settings: dict):
         self.head_radius = settings["head_radius"]
-        self.layout = self.bus = layout.ambisonic(settings["ambisonic_order"])
+        self.layout = self.bus = self.layout_of(settings)
+
+    def layout_of(self, settings: dict) -> layout.Layout:
+        return layout.ambisonic(settings["ambisonic_order"])
 
     def decoder(self, rate: int) -> None:
         return None
@@ -308,6 +345,21 @@ class AmbisonicPanner:
         return ambisonics.bed(x, self.layout.order)
 
 
+class SurroundPanner(AmbisonicPanner):
+    """Loudspeakers around the listener (``engine/surround.py``). The ears are the listener's own."""
+
+    def layout_of(self, settings: dict) -> layout.Layout:
+        return layout.SURROUND[settings["channels"]]
+
+    def gains(self, q: np.ndarray) -> np.ndarray:
+        return surround.gains(_directions(q, self.head_radius), self.layout)
+
+    def bed(self, x: np.ndarray) -> np.ndarray:
+        return surround.bed(x, self.layout)
+
+
 def panner_for(settings: dict):
     """The panner of a render."""
-    return AmbisonicPanner(settings) if settings["channels"] == "ambisonic" else PANNERS[settings["panner"]](settings)
+    if settings["channels"] == "stereo":
+        return PANNERS[settings["panner"]](settings)
+    return (AmbisonicPanner if settings["channels"] == "ambisonic" else SurroundPanner)(settings)

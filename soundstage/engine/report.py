@@ -1,8 +1,7 @@
 """Render report (``<mix>.report.json``).
 
-Metrics: sample peak, true peak (4x oversampling), integrated loudness (pyloudnorm, ITU-R BS.1770),
-loudness range (EBU Tech 3342), per group (stems) and per source, plus the render's warnings and
-hints (advice.py). The report is how agents verify renders without listening (NFR-6).
+Metrics: sample peak, true peak (4x oversampling), integrated loudness and loudness range (loudness.py),
+per group (stems) and per source, plus the render's warnings and hints (advice.py). The report is how agents verify renders without listening (NFR-6).
 
 Format: docs/spec/cli.md#report-mixreportjson.
 """
@@ -14,10 +13,8 @@ from dataclasses import asdict
 from pathlib import Path
 
 import numpy as np
-import pyloudnorm
-from pyloudnorm.iirfilter import IIRfilter
 
-from soundstage.engine import advice, mix
+from soundstage.engine import advice, loudness, mix
 from soundstage.engine.filters import gain_to_db
 from soundstage.engine.layout import STEREO, Layout
 from soundstage.engine.render import RenderResult
@@ -29,45 +26,17 @@ def _db(value: float) -> float | None:
     return None if not np.isfinite(value) or value <= 0 else round(float(gain_to_db(value)), 2)
 
 
-def _k_weighted(audio: np.ndarray, rate: int) -> np.ndarray:
-    """BS.1770 K-weighting (the two pyloudnorm filter stages: high shelf, then high-pass) of (n, channels)."""
-    x = np.asarray(audio, dtype=np.float64).T  # pyloudnorm filters along the last axis
-    for f in (IIRfilter(4.0, 1 / np.sqrt(2), 1500.0, rate, "high_shelf"), IIRfilter(0.0, 0.5, 38.0, rate, "high_pass")):
-        x = f.apply_filter(x)
-    return x.T
-
-
-def loudness_range(audio: np.ndarray, rate: int, layout: Layout = STEREO) -> float | None:
-    """EBU Tech 3342 loudness range: short-term loudness (3 s windows every 0.1 s), absolute gate
-    -70 LUFS, relative gate -20 LU below the gated mean, then the 10th to 95th percentile spread."""
-    win, hop = int(3.0 * rate), int(0.1 * rate)
-    if len(audio) < win:
-        return None
-    k = _k_weighted(layout.heard(audio), rate)
-    power = (k ** 2).sum(axis=1)
-    c = np.concatenate([[0.0], np.cumsum(power)])
-    starts = np.arange(0, len(power) - win + 1, hop)
-    ms = (c[starts + win] - c[starts]) / win
-    st = -0.691 + 10 * np.log10(np.maximum(ms, 1e-20))
-    st = st[st > -70.0]
-    if len(st) < 2:
-        return None
-    rel = -0.691 + 10 * np.log10(np.mean(10 ** ((st + 0.691) / 10))) - 20.0
-    st = st[st > rel]
-    if len(st) < 2:
-        return None
-    return round(float(np.percentile(st, 95) - np.percentile(st, 10)), 2)
-
-
 def metrics(audio: np.ndarray, rate: int, layout: Layout = STEREO) -> dict:
     peak = float(np.abs(audio).max()) if audio.size else 0.0
     true_peak = float(mix.true_peak(audio).max()) if audio.size else 0.0
-    lufs = None
-    if len(audio) >= int(0.4 * rate) and peak > 0:
-        value = pyloudnorm.Meter(rate).integrated_loudness(layout.heard(audio))
-        lufs = round(float(value), 2) if np.isfinite(value) else None
-    return {"peak_dbfs": _db(peak), "true_peak_dbtp": _db(true_peak), "lufs_integrated": lufs,
-            "loudness_range_lu": loudness_range(audio, rate, layout) if peak > 0 else None}
+    lufs, lra = -np.inf, None
+    if peak > 0:
+        power = loudness.weighted_power(audio, rate, layout)
+        lufs = loudness.integrated(loudness.windows(power, rate, loudness.BLOCK_S))
+        lra = loudness.loudness_range(loudness.windows(power, rate, loudness.SHORT_TERM_S))
+    return {"peak_dbfs": _db(peak), "true_peak_dbtp": _db(true_peak),
+            "lufs_integrated": round(lufs, 2) if np.isfinite(lufs) else None,
+            "loudness_range_lu": None if lra is None else round(lra, 2)}
 
 
 def build_report(scene: Scene, result: RenderResult, output: Path, settings_overrides: dict,

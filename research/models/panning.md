@@ -2,7 +2,7 @@
 
 Left/right placement on two loudspeakers by level difference. Panning is the primary direction cue;
 [ITD](itd.md) and the [head shadow](head-shadow.md) add to it in the `hybrid` panner. For 360° videos the
-direction goes into the file instead: [ambisonics](ambisonics.md). For headphones a measured head can take the place of all three:
+direction goes into the file instead: [ambisonics](ambisonics.md). Loudspeakers around the listener have a page of their own: [surround](surround.md). For headphones a measured head can take the place of all three:
 [binaural](binaural.md).
 
 ## Model

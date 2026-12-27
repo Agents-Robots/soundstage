@@ -139,6 +139,9 @@ SCENE: dict[str, Label] = {
                             "one place to the other; off: three times the speed of sound", "m/s", (100, 5000), 1029.0),
     "channels": Label("Format", "What the sound is for", choices={
         "stereo": ("Stereo", "For films: two channels, for headphones and loudspeakers"),
+        "5.1": ("5.1 Surround", "For films in cinemas and home theaters: five loudspeakers around the listener. The channel "
+                "of the subwoofer stays empty"),
+        "7.1": ("7.1 Surround", "As 5.1, with loudspeakers at the sides and behind"),
         "ambisonic": ("360°", "For 360° videos and VR: the sound from all around (ambisonics, AmbiX), which the player turns "
                               "with the head of the viewer")}),
     "ambisonic_order": Label("360° Detail", "How exactly the player can tell directions: the order of the ambisonics. 1 "

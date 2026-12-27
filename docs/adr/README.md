@@ -34,3 +34,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0022](0022-sources-faster-than-sound.md) | A source faster than sound is heard twice at once, and its boom has to be asked for | Accepted |
 | [0023](0023-ambisonics-for-360-degree-videos.md) | A 360° video gets ambisonics (AmbiX) with the camera's axes | Accepted |
 | [0024](0024-binaural-through-a-measured-head.md) | A mix for headphones goes through a measured head, kept as harmonics of the direction | Accepted |
+| [0025](0025-loudspeakers-around-the-listener.md) | 5.1 and 7.1 are channels of the output, played by the two loudspeakers beside a source | Accepted |

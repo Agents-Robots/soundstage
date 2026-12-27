@@ -1,7 +1,8 @@
 """The channels of an output: their names and order in the file, and which of them make up its loudness.
 
 A panner (``engine/panning.py``) states the layout it renders. Everything after it (buses, reverb, loudness,
-files) takes the channels from there.
+files) takes the channels from there. For loudspeakers around the listener the layout says where they stand:
+the positions and the weights of ITU-R BS.2051 (systems B and I) and BS.1770.
 
 Spec: docs/spec/signal-model.md#channels.
 """
@@ -19,6 +20,8 @@ class Layout:
     channels: tuple[str, ...]  # in the order of the file
     weights: tuple[float, ...]  # of each channel's power in the loudness (ITU-R BS.1770); 0: not measured
     order: int | None = None  # of ambisonics; None: every channel is a loudspeaker's
+    azimuths: tuple[float | None, ...] = ()  # of the loudspeakers in surround (degrees, to the right); None: LFE
+    mask: int = 0  # the loudspeakers as a WAV file names them (dwChannelMask); 0: none
 
     @property
     def count(self) -> int:
@@ -29,7 +32,14 @@ class Layout:
         return x if min(self.weights) > 0 else x[:, [c for c, w in enumerate(self.weights) if w > 0]]
 
 
-STEREO = Layout("stereo", ("L", "R"), (1.0, 1.0))
+STEREO = Layout("stereo", ("L", "R"), (1.0, 1.0), mask=0x3)
+SURROUND = {
+    "5.1": Layout("5.1", ("L", "R", "C", "LFE", "Ls", "Rs"), (1.0, 1.0, 1.0, 0.0, 1.41, 1.41),
+                  azimuths=(-30.0, 30.0, 0.0, None, -110.0, 110.0), mask=0x3F),
+    "7.1": Layout("7.1", ("L", "R", "C", "LFE", "Lrs", "Rrs", "Lss", "Rss"), (1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.41, 1.41),
+                  azimuths=(-30.0, 30.0, 0.0, None, -135.0, 135.0, -90.0, 90.0), mask=0x63F),
+}
+"""Loudspeakers around the listener, by the setting ``channels``, in the order of WAV and FLAC files."""
 
 
 def ambisonic(order: int) -> Layout:

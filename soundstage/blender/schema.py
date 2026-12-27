@@ -35,7 +35,7 @@ class Field:
 AXES = ("X", "-X", "Y", "-Y", "Z", "-Z")
 # Model names; the engine's registries must offer the same names (tests/test_models.py).
 DISTANCE_MODELS = ("inverse_clamped", "linear_clamped", "exponential_clamped", "none")
-CHANNELS = ("stereo", "ambisonic")
+CHANNELS = ("stereo", "5.1", "7.1", "ambisonic")
 PANNERS = ("amplitude", "hybrid", "binaural")
 PAN_LAWS = ("sine", "power")
 QUALITIES = ("standard", "high")
@@ -201,7 +201,7 @@ def _check(key: str, field: Field, value: object) -> str | None:
         return f"{key}: expected a string, got {value!r}"
     if kind == "bool" and not isinstance(value, bool):
         return f"{key}: expected true/false, got {value!r}"
-    if kind == "choice" and value not in field.choices:
+    if kind == "choice" and str(value) not in field.choices:  # channels=5.1 in a script is a number
         return f"{key}: {value!r} is not one of {', '.join(field.choices)}"
     if kind == "ground":
         try:
@@ -312,8 +312,9 @@ def validate_settings(settings: dict) -> list[str]:
 
 
 def resolve_settings(settings: dict) -> dict:
-    """Scene settings with every key filled in. The settings must be valid."""
-    return {key: settings.get(key, field.default) for key, field in SCENE_SETTINGS.items()}
+    """Scene settings with every key filled in, and choices as text. The settings must be valid."""
+    out = {key: settings.get(key, field.default) for key, field in SCENE_SETTINGS.items()}
+    return out | {key: str(out[key]) for key, field in SCENE_SETTINGS.items() if field.kind == "choice"}
 
 
 def speed_of_sound(settings: dict) -> float:

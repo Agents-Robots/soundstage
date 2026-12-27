@@ -12,7 +12,8 @@ Decisions behind this model: ADR [0006](../adr/0006-propagation-retarded-time-de
 [0010](../adr/0010-occlusion-fresnel-visibility-box-occluders.md) (occlusion),
 [0011](../adr/0011-reverb-efx-presets-synthetic-ir.md) (reverb),
 [0023](../adr/0023-ambisonics-for-360-degree-videos.md) (360° videos),
-[0024](../adr/0024-binaural-through-a-measured-head.md) (headphones). Research behind the choices:
+[0024](../adr/0024-binaural-through-a-measured-head.md) (headphones),
+[0025](../adr/0025-loudspeakers-around-the-listener.md) (5.1 and 7.1). Research behind the choices:
 [research/](../../research/README.md), one page per model.
 
 ## Coordinate frames
@@ -79,7 +80,7 @@ emission side (mono, emission rate f_e = f_s · oversample):
   takes (file, level, pitch) ─▶ decode, downmix, resample to f_e, pitch ─▶ dry timeline x(t_e)
         ─▶ animated pitch and volume ─▶ air absorption ─▶ rear low-pass ─▶ delay line (emission samples)
 
-reception side (per ear, f_s; for ambisonics one read without ITD for all channels):
+reception side (per ear, f_s; for surround and ambisonics one read without ITD for all channels):
   τ_read,L/R(t) (Doppler factor, sync, ITD, rate clamp) ─▶ fractional-delay read
         [ + second read at τ_read + τ_g ─▶ ground filter ] ─▶ directivity shelf
         ─▶ occlusion low-pass ─▶ head shadow, or the ear's filters (per ear)
@@ -110,10 +111,12 @@ The scene setting `channels` says what the channels of the output are (`engine/l
 | `channels` | Channels, in the order of the file | A source is placed by | Loudness of |
 |---|---|---|---|
 | `stereo` (default) | L, R | the `panner`: [panning](#panning) with [rear cue](#rear-cue), or for headphones the filters of two [ears](#binaural) | L and R |
+| `5.1` | L, R, C, LFE, Ls, Rs | the two loudspeakers beside its direction: [surround](#surround) | all but LFE, Ls and Rs with 1.41 times their power |
+| `7.1` | L, R, C, LFE, Lrs, Rrs, Lss, Rss | the same | all but LFE, Lss and Rss with 1.41 times their power |
 | `ambisonic` | `(ambisonic_order + 1)²`: W, Y, Z, X, … | the harmonics of its direction: [ambisonics](#ambisonics) | W |
 
 Everything after the placing (group buses, reverb return, stems, limiter, files) has these channels. What follows is
-written for stereo; where ambisonics differ it says so.
+written for stereo; where surround and ambisonics differ it says so.
 
 ## Dry timeline
 
@@ -505,7 +508,7 @@ tan 30°)`. The last line keeps elevation and the fade within the head of camera
 the frame edges and at ±90°, monotonic across the front. Distance, delay, Doppler, occlusion and
 the rear cue keep the physical geometry: a zoom changes the picture, not where the camera is.
 The mapping is calibrated for amplitude panning on loudspeakers at ±30° (the `hybrid` panner's ITD
-and head shadow use the same remapped direction).
+and head shadow use the same remapped direction). [Surround](#surround) turns the direction itself to the same place.
 
 ## Binaural
 
@@ -572,6 +575,43 @@ order 1:   W = s,   Y = s · Y,   Z = s · Z,   X = s · X
 - The [ground's reflection](#ground-reflection) comes from the direction of the direct sound.
 - A **bed** comes from two loudspeakers at ±90°: `W = L + R`, `Y = L − R`, the higher channels as the harmonics of these directions. A player
   that makes stereo of the file after RFC 8486, `(W + Y) / 2` and `(W − Y) / 2`, gives L and R back.
+
+## Surround
+
+With `channels = "5.1"` or `"7.1"` the output is for loudspeakers around the listener ([ADR
+0025](../adr/0025-loudspeakers-around-the-listener.md), [model](../../research/models/surround.md)), at these azimuths (right positive;
+ITU-R BS.2051, systems B and I). The order is the one of the channel mask in a WAV file:
+
+| | L | R | C | LFE | then | mask |
+|---|---|---|---|---|---|---|
+| `5.1` | −30° | 30° | 0° | – | Ls −110°, Rs 110° | 0x3F |
+| `7.1` | −30° | 30° | 0° | – | Lrs −135°, Rrs 135°, Lss −90°, Rss 90° | 0x63F |
+
+**Screen.** With `pan_reference = "screen"` the retarded position is turned about the camera's vertical axis first, to the azimuth `θ_s`, so
+that a source in the frame is heard where the viewer sees it. With `θ`, `u`, `θ_L`, `θ_R` and `S` as in [panning](#panning):
+
+```
+in the frame:                          θ_s = atan(u · tan S)
+right of the frame (θ_R < θ ≤ 90°):    θ_s = S + (90° − S) · (θ − θ_R) / (90° − θ_R)
+left of the frame (−90° ≤ θ < θ_L):    mirrored
+behind (|θ| > 90°) or no frame:        θ_s = θ
+```
+
+**Gains.** With `x`, `z` the components of the turned position over `r_e`, and the loudspeakers `1` and `2` to the left and right of `θ_s`
+at `θ_1` and `θ_2`:
+
+```
+a = sin²(θ_2 − θ_s),   b = sin²(θ_s − θ_1)                            tangent law at constant power
+o = max(1 − 2 (x² + z²), 0)²                                          0 up to 45° of elevation, 1 overhead
+g_1² = (1 − o) · a / (a + b) + o · D²,   g_2² = (1 − o) · b / (a + b) + o · D²,   every other g² = o · D²
+```
+
+`D²` is 1 / (number of loudspeakers but C) for these, and 0 for C and LFE. The squares add up to 1. `r_e` makes the direction shorter than 1
+within two head radii, so what passes through the camera comes from all around for a moment.
+
+- There is no ITD, head shadow, level-difference limit or [rear cue](#rear-cue): `panner`, `pan_law` and the settings of ears and rear have no effect.
+- The [ground's reflection](#ground-reflection) comes from the direction of the direct sound.
+- A **bed** is L and R as they are. **LFE** stays silent.
 
 ## Rear cue
 
@@ -731,7 +771,7 @@ the distance alone, whatever the source's `gain_db` and `ref_distance`
 
 `L` brings the impulse response to the distance `d_c` at which reverberation (without `b`) and direct
 sound are equally loud. `E_mid` is the energy of the response between 500 Hz and 2 kHz, both channels
-together (of ambisonics W alone), relative to a unit impulse. `d_c` is `reverb_critical_m`. Without it, it follows from the
+together (all channels of surround; of ambisonics W alone), relative to a unit impulse. `d_c` is `reverb_critical_m`. Without it, it follows from the
 preset: the critical distance of the place, `1 / sqrt(E_preset)` with `E_preset` the mid-band energy
 that its gains and decay times give (closed form, at 48 kHz), times 2.5 for the 23 presets of open-air
 places; and for the mix 10 dB less reverberation than there, `· 10^(10/20)`, a value chosen by ear
@@ -753,26 +793,29 @@ stereo mix.
 The sum of all sends is convolved once per chunk (FFT overlap-add, tail carried to the next chunk)
 with an impulse response that has the channels of the output:
 
-- **EFX preset** (`reverb` = a name from `soundstage presets`): synthesized, seeded by the name.
-  Early reflections: `8 + 16 · density` sparse ±1 taps per channel between `reflections_delay` and
-  `reflections_delay + late_reverb_delay`, decaying by e⁻³ across that span. Late tail from
-  `reflections_delay + late_reverb_delay`: noise (Gaussian, or velvet noise with
-  `300 + 3700 · diffusion²` pulses/s when `diffusion` < 0.99), split into complementary 1/3-octave
-  bands from 20 Hz (raised-cosine crossfades on a log-frequency axis, summing to 1), each band times
-  `exp(−3 ln 10 · t / T60(f_c))`, with
-  `1/T60(f) = 1/T_m + (1/T_l − 1/T_m) / (1 + (f/f_l)⁴) + (1/T_h − 1/T_m) · (f/f_h)⁴ / (1 + (f/f_h)⁴)`,
-  `T_m = decay_time`, `T_l = T_m · decay_lf_ratio`, `T_h = T_m · decay_hf_ratio` (limited to
-  `60 / (−20 log₁₀(air_absorption_gain_hf) · 343)` when `decay_hf_limit`), `f_l = lf_reference`,
-  `f_h = hf_reference`; 5 ms fade-in. Section energies per channel: `(gain · reflections_gain)²` and
-  `(gain · late_reverb_gain)²`. Then first-order shelves: `gain_hf` above `hf_reference`, `gain_lf`
-  below `lf_reference`. Length `late start + 1.1 · max(T)`, at most 15 s. For ambisonics the early taps of both stereo channels
-  go into one response, each as a reflection from its own random direction, evenly spread over the sphere; the tail is independent noise
-  per channel with `√2 / √(2l + 1)` of the level, a diffuse field. W then has the energy of both stereo channels.
+- **EFX preset** (`reverb` = a name from `soundstage presets`): synthesized, seeded by the name. Early reflections: `8 + 16 · density`
+  sparse ±1 taps per channel between `reflections_delay` and `reflections_delay + late_reverb_delay`, decaying by e⁻³ across that span. Late
+  tail from `reflections_delay + late_reverb_delay`: noise (Gaussian, or velvet noise with `300 + 3700 · diffusion²` pulses/s when
+  `diffusion` < 0.99), split into complementary 1/3-octave bands from 20 Hz (raised-cosine crossfades on a log-frequency axis, summing to
+  1), each band times `exp(−3 ln 10 · t / T60(f_c))`, with
+  `1/T60(f) = 1/T_m + (1/T_l − 1/T_m) / (1 + (f/f_l)⁴) + (1/T_h − 1/T_m) · (f/f_h)⁴ / (1 + (f/f_h)⁴)`, `T_m = decay_time`,
+  `T_l = T_m · decay_lf_ratio`, `T_h = T_m · decay_hf_ratio` (limited to `60 / (−20 log₁₀(air_absorption_gain_hf) · 343)` when
+  `decay_hf_limit`), `f_l = lf_reference`, `f_h = hf_reference`; 5 ms fade-in. Section energies per channel: `(gain · reflections_gain)²`
+  and `(gain · late_reverb_gain)²`. Then first-order shelves: `gain_hf` above `hf_reference`, `gain_lf` below `lf_reference`. Length
+  `late start + 1.1 · max(T)`, at most 15 s. For ambisonics the early taps of both stereo channels go into one response, each as a
+  reflection from its own random direction, evenly spread over the sphere; the tail is independent noise per channel with `√2 / √(2l + 1)`
+  of the level, a diffuse field. W then has the energy of both stereo channels. For surround each loudspeaker but C and LFE gets a tail of
+  independent noise with the level `√2 · D`, and each early tap comes from a direction, drawn as for ambisonics, by the gains of
+  [surround](#surround). The power of all channels is that of both stereo channels.
 - **File** (`reverb` = a path): WAV, FLAC, OGG or AIFF, resampled to `fs`, mono duplicated to
   stereo (first two channels of multichannel files), used as recorded (no normalization); room
   rolloff 0 unless `reverb_room_rolloff` is set; `T` measured on the file. For ambisonics a file with `(n + 1)²` channels,
   4 and up, is AmbiX (missing higher channels stay silent, extra ones are left out); any other one comes from the left and the right as a bed does, a
   mono one with `√½` on each side. For reverberation from all around, use a preset or an AmbiX response.
+- **Surround**: a file with as many channels as the output is used as recorded, in the order of the output. One with 4, 9, 16, … channels is
+  AmbiX and decoded: its field in 5000 directions that are evenly spread over the sphere, each through the gains of [surround](#surround);
+  degree `l` tapered by `P_l(r)`, `r` the largest root of `P_(n+1)`; scaled so that a diffuse field keeps the power of W. Any other file
+  plays on L and R.
 - **Binaural**: a preset and an AmbiX file are made for ambisonics of order 3 and decoded to the two [ears](#binaural); any other file is used as
   recorded, left and right.
 
@@ -795,26 +838,26 @@ start of the render (or of a `--frames` sub-range) has its reverberation from th
 
 ## Mixing and output
 
-- Each source contributes `(g · y_L, g · y_R)` to its group bus, with
-  `g = gain · g_dist · g_motion · g_cone · g_rear · G_occ` and pan gains applied per channel; for ambisonics `g · y · Y_lm`; for headphones what
-  the [ears'](#binaural) filters make of `g · y`.
+- Each source contributes `(g · y_L, g · y_R)` to its group bus, with `g = gain · g_dist · g_motion · g_cone · g_rear · G_occ` and pan gains
+  applied per channel; for [surround](#surround) `g · y` times the gain of each loudspeaker, for ambisonics `g · y · Y_lm`; for headphones
+  what the [ears'](#binaural) filters make of `g · y`.
 - Master = Σ groups + reverb return, times `master_gain_db`. Stems are the group buses and the
   reverb return, kept as float32; they sum to the master (to about 1e-7).
 - Off by default (final mixing happens in Resolve), in this order when requested
   ([model](../../research/models/mixing-and-loudness.md)):
-  1. `--normalize LUFS`: one gain that brings the integrated loudness (BS.1770, pyloudnorm) to the
+  1. `--normalize LUFS`: one gain that brings the integrated loudness (BS.1770-4) to the
      target within 0.005 LU. It is measured again with the gain applied and corrected until it
      holds, since the meter's gate at −70 LUFS lets in more of a mix that is raised. A mix that lies
-     below the gate as a whole is raised to a peak of −20 dBFS for the first measurement. The loudness of ambisonics is that
-     of W, measured as a mono file.
+     below the gate as a whole is raised to a peak of −20 dBFS for the first measurement. Of ambisonics W is measured, as a mono file.
+     The [table](#channels) has the weights of the other channels.
   2. `--limit DBTP`: offline true-peak limiter. Needed gain per sample `min(1, ceiling / tp)` from the
      8× oversampled true peak; sliding minimum over ±5 ms (look-ahead), then a moving average over
      5 ms, then release `level += (g − level)(1 − e^(−1/(0.08 s · fs)))` where the gain rises
      (instant fall); up to four passes until the 8× true peak is at the ceiling. The true peak is the highest of all
      channels, and all get the same gain.
   The same gains are applied to the stems.
-- Output via libsndfile: WAV as `FLOAT` (32-bit float, default) or `PCM_24` with TPDF dither, FLAC,
-  MP3 or OGG ([cli.md](cli.md#sound-files)).
+- Output via libsndfile, for surround with the channel mask in the header (`WAVE_FORMAT_EXTENSIBLE`): WAV as `FLOAT` (32-bit float, default)
+  or `PCM_24` with TPDF dither, FLAC, MP3 or OGG ([cli.md](cli.md#sound-files)).
 
 ## Culling
 
@@ -854,7 +897,7 @@ chunks, and a voice skips a chunk when every block of it allows that.
    group totals are summed from the estimate itself:
 
    ```
-   P = (g_L² F_L + g_R² F_R + g_send² F_send) · ms_dry(t − τ)          (ambisonics: W for L and R)
+   P = (g_L² F_L + g_R² F_R + g_send² F_send) · ms_dry(t − τ)          (ambisonics: W for L and R; surround: all channels)
    F_x = Σ_b w_b · Π_stages |H(p · f_b)|²
    ```
 
@@ -890,7 +933,7 @@ far field, sample for sample. A near source's renderer is built for its run of n
 (on a part of the control grid, with the 50 ms warm-up before it), so memory follows the near
 voices alive at a time. At a change of tier both tiers render the first 100 ms of the chunk and
 crossfade with gains `a, b` that keep the level for the expected correlation ρ of the two renders
-(`a² + b² + 2ρab = 1`): ρ = 1 at pitch 1 with the `amplitude` panner and for ambisonics (the same dry signal and loop
+(`a² + b² + 2ρab = 1`): ρ = 1 at pitch 1 with the `amplitude` panner, for surround and for ambisonics (the same dry signal and loop
 phase), 0.7 with `binaural` (the decoded far field against a source's own filters), 0.5 with `hybrid` (ITD and head shadow
 decorrelate the highs), 0 at any other pitch.
 
@@ -904,19 +947,18 @@ y_L,R += x · g(t) · g_L,R(λ) · w_bus(t)               into the group's buses
 ```
 
 `g` is gain × distance law × level of motion × cone × rear level × fades. The cone of a source with a size has the level
-`√(B + g_cone² (1 − B))`, with `B = Σ_b w_b / (1 + (f_b/f_c)²)` over the 1/3-octave bands of the sample. For the direct sound, `g` is also × the level
-that a [ground](#ground-reflection) gives the sample's spectrum, at the baked positions; `g_L,R` the pan law on the
-same lateral sine as the full chain (screen mode included), or for ambisonics and `binaural` the harmonics `Y_lm` of the same direction. Geometry is evaluated every 4 control
-points from the baked positions, linear between baked samples, with Newton steps for the retarded
-delay, and interpolated (the delay with Catmull-Rom). The buses are a distance band (none, then 25 m
-to 12.8 km, √2 apart: 20 bands) × open / occluded: a voice's weight goes to the two bands around its
-distance (linear in log distance) times a share for each of open and occluded. Each bus is filtered by the air
-absorption of its band distance; the occluded buses also by a low-pass, common to all. With `src_detour` that is
-a one-pole at 500 Hz, and a voice has the shares `√(B/X)` (open) and `√A − √(B/X)` (occluded) of the shelf with
-this pole that has its [gains](#occlusion) at 62.5 Hz and 4 kHz; without it, the transmission's at `occlusion_cutoff_hz`, and the shares are its visibility
-v and `(1 − v) · 10^(occlusion_gain_db/20)`. With `binaural` the sum of a group's buses is then [decoded](#binaural) for the two ears. The reverb send gets `g` with the send's distance law and goes to one mono
-bus per distance band (the same two bands and weights, open and occluded together), filtered by the
-band's air absorption.
+`√(B + g_cone² (1 − B))`, with `B = Σ_b w_b / (1 + (f_b/f_c)²)` over the 1/3-octave bands of the sample. For the direct sound, `g` is also ×
+the level that a [ground](#ground-reflection) gives the sample's spectrum, at the baked positions; `g_L,R` the pan law on the same lateral
+sine as the full chain (screen mode included), for surround the [gains](#surround) of the loudspeakers, or for ambisonics and `binaural` the
+harmonics `Y_lm` of the same direction. Geometry is evaluated every 4 control points from the baked positions, linear between baked samples,
+with Newton steps for the retarded delay, and interpolated (the delay with Catmull-Rom). The buses are a distance band (none, then 25 m to
+12.8 km, √2 apart: 20 bands) × open / occluded: a voice's weight goes to the two bands around its distance (linear in log distance) times a
+share for each of open and occluded. Each bus is filtered by the air absorption of its band distance; the occluded buses also by a low-pass,
+common to all. With `src_detour` that is a one-pole at 500 Hz, and a voice has the shares `√(B/X)` (open) and `√A − √(B/X)` (occluded) of
+the shelf with this pole that has its [gains](#occlusion) at 62.5 Hz and 4 kHz; without it, the transmission's at `occlusion_cutoff_hz`, and
+the shares are its visibility v and `(1 − v) · 10^(occlusion_gain_db/20)`. With `binaural` the sum of a group's buses is then
+[decoded](#binaural) for the two ears. The reverb send gets `g` with the send's distance law and goes to one mono bus per distance band (the
+same two bands and weights, open and occluded together), filtered by the band's air absorption.
 
 With culling on, the skip before setup applies as usual; far voices are gated per decision block
 by the rule on the estimates (10-control-point ramps), and near voices, the loudest of their group,
@@ -942,8 +984,8 @@ visibility.
 ## Report metrics
 
 - Master and each group (stem): sample peak (dBFS), true peak (dBTP, ITU-R BS.1770-4: 4×
-  oversampled through a Kaiser low-pass with 32 taps per phase, β 8), integrated loudness (LUFS,
-  pyloudnorm), loudness range (LU, EBU Tech 3342: 3 s windows every 0.1 s, K-weighted, gated at
+  oversampled through a Kaiser low-pass with 32 taps per phase, β 8), integrated loudness (LUFS, ITU-R BS.1770-4 with pyloudnorm's K-weighting;
+  a last window that is not full does not count), loudness range (LU, EBU Tech 3342: 3 s windows every 0.1 s, K-weighted, gated at
   −70 LUFS and 20 LU below the mean, 95th minus 10th percentile). Peaks are the highest of all channels; loudness is that of
   the channels that the [table](#channels) names.
 - `channels`, `channel_names`: what the channels are, in the order of the file.
@@ -982,7 +1024,7 @@ by ear.
 | Faster than sound | looked for from Mach 0.8; emission grid 1 ms; followed back 60 s | engine constants `levels.NEAR_SONIC`, `branches.*` |
 | Sonic boom | none; shape factor 0.087, rise 1 ms at 47.88 Pa, at most 5 % of the duration; formulas from Mach 1.05 | source `boom_length_m`, `boom_db`; engine constants in `boom.py` |
 | Interpolator | `optimal2x` (standard), `sinc` (high) | scene `quality` |
-| Channels | `stereo`; ambisonics of order 1 (4 channels), at most 7 | scene `channels`, `ambisonic_order` |
+| Channels | `stereo`; loudspeakers of `5.1` and `7.1` at the azimuths of [surround](#surround); ambisonics of order 1 (4 channels), at most 7 | scene `channels`, `ambisonic_order` |
 | Pan law | `sine` (tuned) | scene `pan_law` |
 | Pan reference | `screen`, with the screen edge at 16.5° (16:9 at 3 picture heights) | scene `pan_reference`, `screen_edge_deg` |
 | Air temperature / humidity | 20 °C / 50 % | scene `air_temperature_c`, `air_humidity_pct` |
@@ -1031,6 +1073,9 @@ by ear.
   Least Squares", arXiv:2501.18224, 2025 (decoder).
 - C. Nachbar, F. Zotter, E. Deleflie, A. Sontacchi, "ambiX – A Suggested Ambisonics Format", Ambisonics Symposium 2011; RFC 8486,
   *Ambisonics in an Ogg Opus Container*, 2018 (order and normalization of the channels, stereo from them).
+- V. Pulkki, "Virtual Sound Source Positioning Using Vector Base Amplitude Panning", J. Audio Eng. Soc. 45(6), 1997; F. Zotter,
+  M. Frank, "All-round ambisonic panning and decoding", J. Audio Eng. Soc. 60(10), 2012 (surround).
+- ITU-R BS.775-4 (5.1, LFE, folding down to stereo) and BS.2051-3 (azimuths of 5.1 and 7.1), 2022.
 - H. W. Carlson, *Simplified Sonic-Boom Prediction*, NASA TP-1122, 1978; J. B. Lonzaga et al., *PCBoom 7 Technical
   Reference*, 2nd ed., NASA/TM-20250003228, 2025 (rise time).
 - ISO 9613-1:1993, attenuation of sound during propagation outdoors, part 1: absorption by the

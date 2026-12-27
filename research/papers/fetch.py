@@ -28,6 +28,8 @@ PAPERS = {
     "fink2016": "https://www.hsu-hh.de/ant/wp-content/uploads/sites/699/2017/10/"
                 "Fink-Holters-Z%C3%B6lzer-2016-Signal-matched-power-complementary-cross-fading-and-dry-wet-mixing.pdf",
     "itu1770": "https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.1770-4-201510-S!!PDF-E.pdf",
+    "itu775": "https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.775-4-202212-I!!PDF-E.pdf",
+    "itu2051": "https://www.itu.int/dms_pubrec/itu-r/rec/bs/R-REC-BS.2051-3-202205-I!!PDF-E.pdf",
     "dynamicsound2026": "https://arxiv.org/pdf/2601.15433",
     # Phase 3
     "tsingos1997": "https://graphicsinterface.org/wp-content/uploads/gi1997-2.pdf",

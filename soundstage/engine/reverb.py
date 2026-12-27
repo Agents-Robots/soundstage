@@ -5,8 +5,8 @@
   exponentially decaying noise whose decay time follows the preset's low/mid/high decay times over
   frequency (Moorer: decaying noise is a natural late reverberation; high frequencies decay
   faster), in complementary 1/3-octave bands. Low diffusion gives a sparse ("velvet") tail. Left
-  and right use independent noise (decorrelated); in ambisonics every reflection has a direction, and the tail comes
-  from all sides alike. Each section's energy is set by the preset's gains; ``gain_hf``/``gain_lf`` shelve the whole
+  and right use independent noise (decorrelated); in ambisonics and in surround every reflection has a direction, and
+  the tail comes from all sides alike. Each section's energy is set by the preset's gains; ``gain_hf``/``gain_lf`` shelve the whole
   response. Seeded from the preset name: renders are reproducible (NFR-2).
 - Files: a WAV/FLAC impulse response, resampled to the output rate, used as recorded.
 - For the ears of a head (``engine/hrtf.py``) presets and AmbiX files are decoded from ambisonics once, as
@@ -37,7 +37,7 @@ import numpy as np
 from scipy.fft import next_fast_len
 from scipy.signal import oaconvolve, sosfilt
 
-from soundstage.engine import ambisonics, hrtf
+from soundstage.engine import ambisonics, hrtf, surround
 from soundstage.engine.layout import STEREO, Layout, ambisonic
 from soundstage.engine.signals import resample
 from soundstage.presets import OPEN_AIR, is_file, preset
@@ -121,6 +121,16 @@ def _decaying(noise: np.ndarray, p: dict, rate: int) -> np.ndarray:
     return out
 
 
+def _diffuse(layout: Layout) -> np.ndarray:
+    """Amplitude of every channel in a sound from all sides, as loud as a source of level 1."""
+    return surround.diffuse(layout) if layout.order is None else ambisonics.diffuse(layout.order)
+
+
+def _placed(towards: np.ndarray, layout: Layout) -> np.ndarray:
+    """Gains (n, channels) of sounds from the directions ``towards`` (n, 3)."""
+    return surround.gains(towards, layout) if layout.order is None else ambisonics.encode(towards, layout.order)
+
+
 def synthesize(p: dict, rate: int, seed: int, layout: Layout = STEREO) -> np.ndarray:
     """Impulse response (n, channels) for EFX preset parameters ``p``. The channels that make up the loudness have
     together the energy of a stereo one."""
@@ -129,7 +139,7 @@ def synthesize(p: dict, rate: int, seed: int, layout: Layout = STEREO) -> np.nda
     late_start = p["reflections_delay"] + p["late_reverb_delay"]
     n = int(min(late_start + 1.1 * max(t_lf, t_mid, t_hf), MAX_SECONDS) * rate)
     ir = np.zeros((n, layout.count))
-    strength = np.ones(2) if layout.order is None else math.sqrt(2.0) * ambisonics.diffuse(layout.order)
+    strength = np.ones(2) if layout == STEREO else math.sqrt(2.0) * _diffuse(layout)
 
     # early reflections: sparse taps between the first reflection and the start of the late tail
     e0 = int(p["reflections_delay"] * rate)
@@ -141,13 +151,13 @@ def synthesize(p: dict, rate: int, seed: int, layout: Layout = STEREO) -> np.nda
         early = np.zeros(n)
         np.add.at(early, pos, amp)
         level = p["gain"] * p["reflections_gain"] / math.sqrt(np.sum(early ** 2))
-        if layout.order is None:
+        if layout == STEREO:
             early *= level
             ir[:, ch] += early
         else:
             towards = rng.standard_normal((taps, 3))
             towards /= np.linalg.norm(towards, axis=1, keepdims=True)
-            np.add.at(ir, pos, level * amp[:, None] * ambisonics.encode(towards, layout.order))
+            np.add.at(ir, pos, level * amp[:, None] * _placed(towards, layout))
 
     # late tail: decaying noise per band; sparse (velvet) when diffusion is low
     l0 = int(late_start * rate)
@@ -165,6 +175,8 @@ def synthesize(p: dict, rate: int, seed: int, layout: Layout = STEREO) -> np.nda
         return noise
 
     for ch, share in enumerate(strength):
+        if share == 0.0:
+            continue
         late = _decaying(excitation(next_fast_len(m, real=True)), p, rate)[:m]
         late[:ramp] *= np.linspace(0.0, 1.0, ramp)  # no click at the onset
         late *= share * p["gain"] * p["late_reverb_gain"] / math.sqrt(np.sum(late ** 2))
@@ -297,13 +309,21 @@ def _is_ambix(data: np.ndarray) -> bool:
 
 def _recorded(data: np.ndarray, layout: Layout) -> np.ndarray:
     """A recorded impulse response (n, any number of channels) in the channels of the output. Ambisonics takes a file in
-    AmbiX as it is, whatever its order, and a stereo one as from the left and the right."""
+    AmbiX as it is, whatever its order, and a stereo one as from the left and the right. Surround takes a file with its
+    own channels as it is, plays one in AmbiX on its loudspeakers, and a stereo one on those in front."""
+    if layout.azimuths:
+        if data.shape[1] == layout.count:
+            return data
+        if _is_ambix(data):
+            return data @ surround.decoder(math.isqrt(data.shape[1]) - 1, layout)
     if layout.order is not None and _is_ambix(data):
         out = np.zeros((len(data), layout.count))
         out[:, : data.shape[1]] = data[:, : layout.count]
         return out
     mono = data.shape[1] == 1
     data = np.repeat(data, 2, axis=1) if mono else data[:, :2]
+    if layout.azimuths:
+        return surround.bed(data, layout)
     if layout.order is None:
         return data
     return ambisonics.bed(data, layout.order) * (math.sqrt(0.5) if mono else 1.0)  # as loud as in stereo

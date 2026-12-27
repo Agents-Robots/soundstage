@@ -16,8 +16,8 @@
   two neighbours are not the same ground any more (a roof edge, a bridge), the reflection fades out,
   changes the plane and fades in again.
 - ``Path``: everything the models need for one source on the control grid (ADR 0009). With
-  ``pan_reference = "screen"`` its lateral sine follows the frame through the lens
-  (``panning.screen_lateral``, from the baked frame edges).
+  ``pan_reference = "screen"`` its direction follows the frame through the lens
+  (``panning.on_screen``, from the baked frame edges).
 
 Blender camera axes: +X right, +Y up, -Z forward.
 Spec: docs/spec/signal-model.md#coordinate-frames, #trajectories-and-control-rate,
@@ -481,8 +481,7 @@ class SceneGeometry:
         settings = self.scene.settings
         d = derived(q, settings["head_radius"])
         if self.frame is not None:
-            d["lateral"] = panning.screen_lateral(q, *self.frame, settings["screen_edge_deg"],
-                                                  panning.PAN_LAWS[settings["pan_law"]], settings["head_radius"])
+            q, d["lateral"] = panning.on_screen(q, self.frame, settings)
         pos, fwd = self.tracks(track)
         to_listener = -rel / np.maximum(np.linalg.norm(rel, axis=1, keepdims=True), 1e-12)
         v = pos(emitted, piece, nu=1) / self.c

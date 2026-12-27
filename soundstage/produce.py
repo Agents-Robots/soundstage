@@ -129,9 +129,9 @@ def produce(job: Job) -> int:
                               louder=job.louder)
     hints, rep["hints"] = rep["hints"], job.hinted + rep["hints"]
     try:
-        mix.write_sound(out, result.audio, result.rate, pcm24=job.pcm24)
+        mix.write_sound(out, result.audio, result.rate, pcm24=job.pcm24, layout=result.layout)
         for group, audio in result.stems.items() if job.stems else ():
-            mix.write_sound(mix.stem_path(out, group), audio, result.rate, pcm24=job.pcm24)
+            mix.write_sound(mix.stem_path(out, group), audio, result.rate, pcm24=job.pcm24, layout=result.layout)
         plotted = plot.write_plot(job.plot, scene, result) if plot else None
         if job.report:
             report.write_report(job.report, rep)

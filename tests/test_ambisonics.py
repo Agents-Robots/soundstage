@@ -196,7 +196,7 @@ def test_files(make_scene, sine, tmp_path, capsys, monkeypatch):
         err = capsys.readouterr().err
         assert words in err and ".wav" in err
     monkeypatch.setattr(mix, "WAV_BYTES", 1000)
-    mix.write_wav(tmp_path / "large.wav", np.ones((1000, 4)) * 0.5, RATE)
+    mix.write_wav(tmp_path / "large.wav", np.ones((1000, 4)) * 0.5, RATE, layout=layout.ambisonic(1))
     assert open(tmp_path / "large.wav", "rb").read(4) == b"RF64"
     assert sf.read(tmp_path / "large.wav")[0] == pytest.approx(0.5)
 

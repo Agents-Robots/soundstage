@@ -1,6 +1,6 @@
 """Master processing and file output.
 
-- ``normalize_gain``: gain that brings the master to a loudness target (ITU-R BS.1770, pyloudnorm).
+- ``normalize_gain``: gain that brings the master to a loudness target (``engine/loudness.py``).
 - ``true_peak``: per-sample true peak (ITU-R BS.1770-4 Annex 2): 4x oversampled through a
   Kaiser low-pass flat to 20 kHz at 48 kHz (32 taps per phase).
 - ``true_peak_limiter``: offline look-ahead limiter on the true peak, checked 8x oversampled, so
@@ -11,7 +11,8 @@
   the master and to every stem, so stems keep summing to the master.
 - ``write_sound``: the file format by the file name (``FORMATS``). WAV holds 32-bit float by default, or
   24-bit PCM; FLAC 24 bits; both 24-bit forms have TPDF dither (seeded, deterministic). MP3 at 320 kb/s
-  and Ogg Vorbis for handing around, in stereo. Sample 0 = the first frame of the rendered range.
+  and Ogg Vorbis for handing around, in stereo. A WAV file in surround names its loudspeakers. Sample 0 = the
+  first frame of the rendered range.
 
 Off by default (final mixing happens in Resolve, FR-64). Model and choices:
 research/models/mixing-and-loudness.md; spec: docs/spec/signal-model.md#mixing-and-output.
@@ -21,15 +22,16 @@ from __future__ import annotations
 
 import functools
 import re
+import struct
 from pathlib import Path
 
 import numba
 import numpy as np
-import pyloudnorm
 import soundfile as sf
 from scipy.ndimage import minimum_filter1d, uniform_filter1d
 from scipy.signal import firwin, resample_poly
 
+from soundstage.engine import loudness
 from soundstage.engine.layout import STEREO, Layout
 
 OVERSAMPLE = 4  # true-peak meter (BS.1770-4)
@@ -61,13 +63,15 @@ def normalize_gain(audio: np.ndarray, rate: int, target_lufs: float, layout: Lay
     promised. So the loudness is measured again with the gain applied until it holds; every correction
     has the sign of the first one, two to four passes are usual. A mix that lies below the gate as a
     whole is raised to ``FIRST_PEAK`` first."""
-    meter, audio = pyloudnorm.Meter(rate), layout.heard(audio)
-    peak = float(np.abs(audio).max()) if audio.size else 0.0
-    if len(audio) < meter.block_size * rate or peak < SILENT_PEAK:
+    peak = float(np.abs(layout.heard(audio)).max()) if audio.size else 0.0
+    if peak < SILENT_PEAK:
         return None
-    gain = 1.0 if np.isfinite(meter.integrated_loudness(audio)) else FIRST_PEAK / peak
+    blocks = loudness.windows(loudness.weighted_power(audio, rate, layout), rate, loudness.BLOCK_S)
+    if not len(blocks):
+        return None
+    gain = 1.0 if np.isfinite(loudness.integrated(blocks)) else FIRST_PEAK / peak
     for _ in range(NORMALIZE_PASSES):
-        lufs = meter.integrated_loudness(audio * gain)
+        lufs = loudness.integrated(blocks * gain ** 2)
         if not np.isfinite(lufs):
             return None
         if abs(target_lufs - lufs) < NORMALIZE_TOLERANCE_LU:
@@ -158,8 +162,9 @@ def check_output(path: str | Path, rate: int, layout: Layout = STEREO) -> None:
         raise ValueError(f"{path}: MP3 cannot hold the scene's sample rate of {rate} Hz; use .flac or .wav, or "
                          f"--set sample_rate={MP3_RATES[-1]}")
     if suffix in COMPRESSED and layout != STEREO:
+        use = ".wav" if layout.count > FLAC_CHANNELS else ".wav or .flac"
         raise ValueError(f"{path}: {FORMATS[suffix]} holds stereo here; for the {layout.count} channels of "
-                         f"channels={layout.name} use .wav")
+                         f"channels={layout.name} use {use}")
     if suffix == ".flac" and layout.count > FLAC_CHANNELS:
         raise ValueError(f"{path}: FLAC holds {FLAC_CHANNELS} channels, the mix has {layout.count}; use .wav")
 
@@ -169,12 +174,12 @@ def holds_overshoots(path: str | Path, pcm24: bool = False) -> bool:
     return Path(path).suffix.lower() == ".wav" and not pcm24
 
 
-def write_sound(path: str | Path, audio: np.ndarray, rate: int, *, pcm24: bool = False) -> Path:
-    """Write a mix in the format its file name says. ``pcm24`` concerns WAV only."""
+def write_sound(path: str | Path, audio: np.ndarray, rate: int, *, pcm24: bool = False, layout: Layout = STEREO) -> Path:
+    """Write a mix in the format its file name says. ``pcm24`` and ``layout`` concern WAV only."""
     path = Path(path)
     suffix = path.suffix.lower()
     if suffix == ".wav":
-        return write_wav(path, audio, rate, pcm24=pcm24)
+        return write_wav(path, audio, rate, pcm24=pcm24, layout=layout)
     path.parent.mkdir(parents=True, exist_ok=True)
     if suffix == ".flac":
         sf.write(path, _dithered24(audio), rate, subtype="PCM_24")
@@ -193,10 +198,12 @@ def _dithered24(audio: np.ndarray) -> np.ndarray:
     return np.clip(audio + dither, -1.0, 1.0 - lsb)
 
 
-def write_wav(path: str | Path, audio: np.ndarray, rate: int, *, pcm24: bool = False) -> Path:
+def write_wav(path: str | Path, audio: np.ndarray, rate: int, *, pcm24: bool = False, layout: Layout = STEREO) -> Path:
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    container = "RF64" if audio.size * (3 if pcm24 else 4) > WAV_BYTES else "WAV"
+    container = "WAVEX" if layout.azimuths else "WAV"  # the extensible form, which says where the channels belong
+    if audio.size * (3 if pcm24 else 4) > WAV_BYTES:
+        container = "RF64"
     if pcm24:
         sf.write(path, _dithered24(audio), rate, subtype="PCM_24", format=container)
     else:
@@ -207,4 +214,19 @@ def write_wav(path: str | Path, audio: np.ndarray, rate: int, *, pcm24: bool = F
             except AttributeError:  # another soundfile build: the file is still correct, only its bytes vary
                 pass
             f.write(audio.astype(np.float32))
+    if container != "WAV":
+        _name_channels(path, layout.mask)
     return path
+
+
+def _name_channels(path: Path, mask: int) -> None:
+    """Write which loudspeakers the channels of an extensible WAV file are for. libsndfile puts in what it guesses from
+    their number: for four a square, for eight the old 7.1 with five in front."""
+    with open(path, "r+b") as f:
+        f.seek(12)
+        while (name := f.read(4)) != b"fmt ":
+            if len(name) < 4:
+                raise RuntimeError(f"{path}: no format chunk")
+            f.seek(struct.unpack("<I", f.read(4))[0], 1)
+        f.seek(4 + 20, 1)  # its size, then the fields before the mask
+        f.write(struct.pack("<I", mask))

@@ -120,7 +120,7 @@ def _properties(key: str, field: schema.Field, label: labels.Label, read: Callab
         items = [(c, *label.choices[c], i) for i, c in enumerate(field.choices)]
         return {key: EnumProperty(
             **words, items=items, set=lambda self, i: set_(self, field.choices[i]),
-            get=lambda self: field.choices.index(v) if (v := read(self.id_data, key)) in field.choices else 0)}
+            get=lambda self: field.choices.index(v) if (v := str(read(self.id_data, key))) in field.choices else 0)}
     if field.kind == "ground":
         return _grounds(key, words, [("OFF", "None", "Sound comes to the camera on the straight way alone")],
                         lambda owner: read(owner, key),

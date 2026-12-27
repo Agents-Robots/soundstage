@@ -23,10 +23,10 @@ flowchart LR
 - **Stems** are the group buses (`group` of each source) plus the reverb return. Normalization and
   limiting apply the same gains to every stem, so the stems always sum to the master; in Fairlight
   they can be rebalanced and still match the master when left alone.
-- **Loudness** (integrated, ITU-R BS.1770-4 with gating) through pyloudnorm, the reference Python
-  implementation. **Loudness range** (EBU Tech 3342) is computed by the report: short-term loudness
-  (3 s, K-weighted with pyloudnorm's filter stages) every 0.1 s, gated at −70 LUFS and 20 LU below
-  the gated mean, 95th minus 10th percentile. In ambisonics both are measured [on the first channel](ambisonics.md#loudness).
+- **Loudness** (integrated, ITU-R BS.1770-4): the power of the channels after the K-weighting (pyloudnorm's filter stages), in blocks of
+  0.4 s every 0.1 s, gated at −70 LUFS and 10 LU below the gated mean. **Loudness range** (EBU Tech 3342): the same power over 3 s
+  every 0.1 s, gated at −70 LUFS and 20 LU below the gated mean, 95th minus 10th percentile. In 5.1 and 7.1 the channels
+  [count by their direction](surround.md#loudness), in ambisonics [only the first does](ambisonics.md#loudness).
 - **True peak** (BS.1770-4 Annex 2): 4× oversampling with a defined interpolation filter (32 taps per
   phase, Kaiser β 8, flat to 20 kHz), the maximum of the absolute values.
 - **Normalization**: one gain to a target (−23 LUFS EBU R128 broadcast, −24 LKFS ATSC A/85, about
@@ -51,7 +51,7 @@ flowchart LR
 |---|---|---|
 | Master processing by default | Off | On: the final mix happens in Resolve; normalizing or limiting there is the editor's decision (FR-64). |
 | Stem split | By `group`, plus the reverb return | Per source: dozens of files for a city shot. Dry/wet per group: doubles the files; the reverb stem serves the usual need (rebalance the space). |
-| Loudness meter | pyloudnorm (already a dependency) | Own implementation: pyloudnorm is the reference and matches ffmpeg's `ebur128` within 0.06 LU ([E14](../experiments/E14-loudness-and-limiter.md)). |
+| Loudness meter | Our own (`engine/loudness.py`), with the filters of pyloudnorm | pyloudnorm's meter: at most five channels, so 7.1 would need another one beside it. It matches ffmpeg's `ebur128` within 0.06 LU ([E14](../experiments/E14-loudness-and-limiter.md)) and is what the tests compare ours with. It also counts a last block that is a little short of 0.4 s; BS.1770 leaves that out, and so do ffmpeg and we. |
 | Limiter type | Offline look-ahead with a gain curve, true peak at 8× | A real-time compressor/limiter design (attack/release detectors, Giannoulis et al.): needed only for real time. `pedalboard.Limiter`: sample peak only, and its gain cannot be applied to the stems. Clipping: distortion. |
 | Normalize, then limit | That order; the gain is settled before the limiter and not corrected after it | Iterating to hit the loudness target after limiting (ffmpeg `loudnorm` style): heavy limiting would then push the mix harder; the report states the final loudness, and mastering stays in Resolve. |
 | Debug plot | Six rows per source on a frame axis, up to the 12 loudest sources | Per-source files: more to look at. Spectrograms: on request in experiments. |

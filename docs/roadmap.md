@@ -87,6 +87,7 @@ Picked when a shot needs them, in any order:
 
 - Binaural output for headphones, from a measured head (FR-52).
 - AmbiX ambisonic output for 360° videos (FR-53).
+- 5.1 and 7.1 for loudspeakers around the listener (FR-74).
 - Sounds at contacts of objects and bones (FR-12, FR-33), simulations included (FR-34).
 - Random variation of one-shots (FR-54).
 - The reflection of the ground (FR-72), after a comparison by ear on a film scene.

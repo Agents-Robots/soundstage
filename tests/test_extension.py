@@ -108,7 +108,7 @@ assert shown(panels.ENVIRONMENT_MAIN, panels.ENVIRONMENT, panels.RENDER) == impl
 for part, fields in ((panels.SOUND, schema.SOURCE_KEYS), (panels.ENVIRONMENT, schema.SCENE_SETTINGS)):
     for section in part.values():
         needs = [*section.needs.values(), *([section.all_need] if section.all_need else [])]
-        assert set(section.needs) <= set(section.keys) and {need[0] for need in needs} <= set(fields)
+        assert set(section.needs) <= set(section.keys) and {key for need in needs for key in need[:-1]} <= set(fields)
 """)
 
 
@@ -349,19 +349,20 @@ assert place.strip_of(s) is None and not radio.data.muted
     assert (tmp_path / "elsewhere" / "mix.flac").exists() and (tmp_path / "elsewhere" / "mix_stem_sfx.flac").exists()
 
 
-def test_a_mix_for_360_degrees_stays_out_of_the_sequencer(run, hum, tmp_path):
-    """Blender's sequencer would play its channels as loudspeakers."""
+@pytest.mark.parametrize("channels, count", [("5.1", 6), ("ambisonic", 4)])
+def test_other_formats_stay_out_of_the_sequencer(run, hum, tmp_path, channels, count):
+    """Blender's sequencer would fold loudspeakers down to stereo, and take the channels of a 360° mix for loudspeakers."""
     run(f"""
 save()
 bpy.ops.object.speaker_add(location=(0, 5, 0))
 radio = bpy.context.object
 ops.add_sound(**file({hum!r}), plays="loop")
 assert ops.render() == {{"FINISHED"}} and place.strip_of(s) and radio.data.muted
-s.soundstage.settings.channels = "ambisonic"
+s.soundstage.settings.channels = {channels!r}
 assert ops.render() == {{"FINISHED"}}
 assert place.strip_of(s) is None and not radio.data.muted  # the strip of the stereo mix played the same file
 """)
-    assert sf.info(tmp_path / "shot.wav").channels == 4
+    assert sf.info(tmp_path / "shot.wav").channels == count
 
 
 def test_ears_from_a_file(run, hum, tmp_path):

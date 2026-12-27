@@ -41,7 +41,7 @@ surroundings add, and how this holds up across cuts and many sources.
 full: 9 min 53 s. Not shown, because there is nothing to see or hear: loudness normalization,
 limiter, stems, solo and mute (named on the end card), quality modes and sample rate, Speaker
 objects (another way to create a source). Newer than these scenes: variation of repeated sounds, sounds at
-contacts, animated volume and pitch, ambisonic output for 360° videos, binaural output for headphones.
+contacts, animated volume and pitch, ambisonic output for 360° videos, binaural output for headphones, 5.1 and 7.1.
 
 ## Cuts
 

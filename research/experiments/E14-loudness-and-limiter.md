@@ -10,7 +10,7 @@ the stems summing to the master?
 durations: Tech 3341 for loudness, Tech 3342 for loudness range, and a sine at fs/4 with 45° phase,
 whose sample peaks are 3.01 dB below its true peak), a tone of 50 Hz followed by one of 1 kHz at the same level,
 whose loudness differs by the K-weighting alone, and a rendered mix (three sources with the city
-reverb, 12 s). Each is measured by the report (`report.metrics`: pyloudnorm for integrated
+reverb, 12 s). Each is measured by the report (`report.metrics`: BS.1770-4 with pyloudnorm's filters for integrated
 loudness, EBU Tech 3342 loudness range, 4× true peak) and by ffmpeg 7.0's `ebur128` filter
 (`peak=true`), an independent implementation that reports to 0.1.
 

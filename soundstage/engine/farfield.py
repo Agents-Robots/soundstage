@@ -224,7 +224,6 @@ class FarField:
         self.c = float(s["speed_of_sound"])
         self.buffers = Buffers(self.rate)
         self.times = np.asarray(scene.seconds(scene.frames), dtype=np.float64)
-        self.law = panning.PAN_LAWS[s["pan_law"]]
         self.rear_cue = ctx.panner.rear_cue
         self.decoder = ctx.panner.decoder(ctx.rate)
         self.lead_s = self.decoder.lead / ctx.rate if self.decoder else 0.0
@@ -417,9 +416,8 @@ class FarField:
         flat = qc.reshape(-1, 3)
         dc = geometry.derived(flat, s["head_radius"])
         if geo.frame is not None:
-            fl, fr = geo.frame[0][jh], geo.frame[1][jh]
-            lat_c = panning.screen_lateral(flat, np.repeat(fl, b), np.repeat(fr, b), s["screen_edge_deg"],
-                                           self.law, s["head_radius"]).reshape(nc, b)
+            flat, lat_c = panning.on_screen(flat, tuple(np.repeat(edge[jh], b) for edge in geo.frame), s)
+            qc, lat_c = flat.reshape(qc.shape), lat_c.reshape(nc, b)
         else:
             lat_c = dc["lateral"].reshape(nc, b)
         te_c = tc[:, None] - tau_c

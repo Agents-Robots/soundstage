@@ -80,7 +80,7 @@ available as `pan_reference = "screen"`, with the frame edges baked per sample (
 | soundfile (libsndfile) | Read WAV/FLAC/OGG, write WAV float/PCM | Core |
 | soxr (python-soxr) | High-quality sample-rate conversion | Core; better and faster than `resample_poly` for arbitrary ratios |
 | numba | Per-sample kernels: time-varying filters, fractional-delay reads, control-rate interpolation; `nogil` so sources render in parallel threads | Core (ADR 0002) |
-| pyloudnorm | BS.1770 integrated loudness, normalization, K-weighting filters (for the loudness range) | Core (report) |
+| pyloudnorm | BS.1770: the K-weighting filters, for a meter of our own that knows 7.1 ([mixing and loudness](models/mixing-and-loudness.md)) | Core (report) |
 | pedalboard (Spotify) | Limiter, reverb, VST3 hosting | Considered for Phase 3, not used: its limiter works on sample peaks and its gain cannot be applied to stems; the reverb is synthesized from EFX presets instead ([mixing and loudness](models/mixing-and-loudness.md), [reverb](models/reverb.md)) |
 | matplotlib | Debug plot | Optional extra `plot` |
 | h5py | Read SOFA files, which are HDF5 (a head of the user's own for the `binaural` panner) | Optional extra `hrtf`; the few fields needed are read directly. sofar and python-sofa read the whole format, spaudiopy brings ambisonics and spherical harmonics as well, hrtfpykit is research-oriented (2026) |
@@ -101,7 +101,7 @@ CIPIC set, all available as SOFA files.
   video standard and Resolve's default project rate. Float avoids clipping before the final mix in
   Fairlight. Not chosen: embedding audio in the video (Resolve handles them separately anyway),
   ADM BWF / Atmos (needs Atmos tooling), ambisonics as default (stereo is the target; it is the output for 360° videos,
-  ADR 0023).
+  ADR 0023, as 5.1 and 7.1 are for loudspeakers around the listener, ADR 0025).
 - **Resolve import**: multichannel WAVs are split or mapped per channel; mono files with `.L`/`.R`
   suffixes group into one clip (18.6+). Stereo WAVs import as stereo clips. Resolve Studio reads
   ambisonic WAVs in AmbiX (ACN, SN3D) up to the fifth order since version 19, with ambisonics switched on for the clip

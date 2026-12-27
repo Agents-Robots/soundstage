@@ -455,6 +455,44 @@ In the panel: *Environment*, *Listener and Format*, *Ears* `Headphones Only`.
 - Switch off what players and headphones add of their own under names such as *virtual surround*: it filters the sound once more.
 - A source takes about twice the time to render ([measured](../research/experiments/E33-binaural.md)).
 
+## Surround (5.1, 7.1)
+
+For a home theater or a cinema, SoundStage gives every loudspeaker around the listener a channel of its own. A sound behind the camera then
+comes from behind, and one that flies over the camera passes the listener.
+
+```bash
+.venv/bin/soundstage make shot.blend -o shot_51.wav --set channels=5.1
+# both versions from one bake
+.venv/bin/soundstage make shot.blend
+.venv/bin/soundstage render shot.wav.soundstage -o shot_51.wav --set channels=5.1 --normalize -16 --limit -1
+```
+
+In the panel: *Environment*, *Listener and Format*, *Format* `5.1 Surround` or `7.1 Surround`.
+
+- **Render the stereo version as well**, and do not leave it to a player to fold the surround mix down. Folded down, a sound gets up to 2.3 dB louder
+  in the picture and 3 dB softer behind the camera, with less reverb.
+- **5.1 or 7.1.** Both place what is in the picture equally well. 5.1 has nothing between the front loudspeakers and those behind the
+  listener's ears: a sound at the side is heard further ahead, and one behind is left, right or in the middle. 7.1 has loudspeakers there
+  ([measured](../research/experiments/E34-surround.md)).
+- **What is where.** The centre has what is seen in the middle of the picture. The subwoofer's channel (LFE) stays empty, because the
+  standard keeps it for additional effects; the bass is in the other channels, and receivers send it to the subwoofer. Music and ambience
+  without a place (`spatial=False`) come from left and right in front. The reverb presets surround the listener; an impulse response from a
+  file does so only if it was recorded in ambisonics.
+- **YouTube** takes 5.1 [beside a stereo track](https://support.google.com/youtube/answer/1722171), in AAC or Opus, and no 7.1:
+
+  ```bash
+  ffmpeg -framerate 30 -start_number 1 -i renders/%04d.png -i shot.wav -i shot_51.wav -map 0:v -map 1:a -map 2:a \
+      -c:v libx264 -crf 16 -pix_fmt yuv420p -c:a aac -b:a:0 384k -b:a:1 512k shot.mp4
+  ```
+
+- **In a mixing program**, check a 7.1 file by its channels. The file has the order of WAV files (L R C LFE, backs, sides) and says so in
+  its header. Programs that go by the number of the channel instead expect the sides first; exchange channels 5 and 6 with 7 and 8 there.
+  5.1 has only one order. No import into DaVinci Resolve was tried yet.
+- **Format of the file**: `.wav` or `.flac`; MP3 and OGG hold stereo here. `--stems` gives every group in the same channels.
+- `preview` plays the mix folded down to stereo, which is enough to check sync.
+- Nobody has listened to these mixes on loudspeakers yet; what is known about them is
+  [calculated](../research/models/surround.md#what-the-format-can-do) for a listener in the middle.
+
 ## 360° videos
 
 Whoever watches a 360° video turns the head, and the sounds have to stay where the picture shows them. The mix for one

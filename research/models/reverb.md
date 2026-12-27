@@ -13,7 +13,7 @@ parameter set: decay time and its low/high ratios at reference frequencies, refl
 gains and delays, density, diffusion, overall gain and HF/LF gain.
 
 **Synthetic impulse response** from those parameters (stereo, seeded by the preset name; [ambisonics](ambisonics.md) get one channel per harmonic,
-each reflection with a direction of its own):
+[5.1 and 7.1](surround.md) one per loudspeaker around the listener, and in both each reflection has a direction of its own):
 
 ```mermaid
 flowchart LR

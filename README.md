@@ -154,8 +154,9 @@ frames. The final check is by ear.
   ([E18](research/experiments/E18-traffic.md)).
 - **Output**: WAV (48 kHz, 32-bit float), FLAC, MP3 or OGG, aligned to the first frame; stereo, or sound from all
   around for a [360° video](docs/usage.md#360-videos) (AmbiX ambisonics, orders 1 to 7,
-  [E32](research/experiments/E32-ambisonics.md)), or for [headphones](docs/usage.md#headphones) through the ears of a measured head
-  ([E33](research/experiments/E33-binaural.md)); stems per group for Fairlight, a loudness report (LUFS, true peak), normalization and true-peak limiting, a
+  [E32](research/experiments/E32-ambisonics.md)), for [headphones](docs/usage.md#headphones) through the ears of a measured head
+  ([E33](research/experiments/E33-binaural.md)), or for [loudspeakers around the listener](docs/usage.md#surround-51-71) (5.1, 7.1,
+  [E34](research/experiments/E34-surround.md)); stems per group for Fairlight, a loudness report (LUFS, true peak), normalization and true-peak limiting, a
   debug plot, an MP4 preview for sync checks. Warnings and hints name what a scene lacks: a source
   that is never heard and why, reverb that covers the direct sound, a setting without effect.
 - **Reproducible**: the bake is headless, tags can live in scripts, the same inputs on the same

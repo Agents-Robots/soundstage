@@ -9,7 +9,7 @@ is picture frame ``first + k``. The audio is trimmed or delayed by a whole numbe
 that its sample at picture frame N is the mix's sample of frame N, padded with silence if the
 picture runs longer, to exactly the picture's length. A video must run at the mix's frame rate
 (within half a frame of drift over its length). A mix in ambisonics is played as from two microphones that
-point to the left and the right.
+point to the left and the right, one in surround is folded down to stereo as television does it (ITU-R BS.775).
 Runs in the repo venv; needs ffmpeg and ffprobe (``--ffmpeg``, ``$SOUNDSTAGE_FFMPEG`` or ``PATH``).
 """
 
@@ -144,7 +144,11 @@ def audio_filter(offset_samples: int, length_samples: int) -> str:
 
 def stereo_filter(channels: int) -> str | None:
     """From a mix in ambisonics (4, 9, 16 ... channels) to stereo: cardioids to the left and the right of the first two
-    channels, which give a stereo bed back as it was. None: the mix is for loudspeakers."""
+    channels, which give a stereo bed back as it was. From one in surround (6, 8): the centre and the loudspeakers at
+    the sides and behind 3 dB lower in the front ones, without the LFE channel. None: the mix is stereo."""
+    if channels in (6, 8):
+        left, right = ("".join(f"+0.7071*c{c}" for c in (2, *range(first, channels, 2))) for first in (4, 5))
+        return f"pan=stereo|c0=c0{left}|c1=c1{right}"
     if channels < 4 or math.isqrt(channels) ** 2 != channels:
         return None
     return "pan=stereo|c0=0.5*c0+0.5*c1|c1=0.5*c0-0.5*c1"

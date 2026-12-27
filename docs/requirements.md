@@ -15,7 +15,7 @@ image sequence.
 Decisions taken with the user (2026-10-25):
 
 - Sound sources are **tagged on Blender objects** by the generator scripts (ADR [0003](adr/0003-tags-as-custom-properties.md)).
-- Main playback target is **stereo for speakers and any device**; binaural is an option, for headphones (ADR [0007](adr/0007-stereo-ear-model.md), [0024](adr/0024-binaural-through-a-measured-head.md)), ambisonics is for 360° videos (ADR [0023](adr/0023-ambisonics-for-360-degree-videos.md)).
+- Main playback target is **stereo for speakers and any device**; binaural is an option, for headphones (ADR [0007](adr/0007-stereo-ear-model.md), [0024](adr/0024-binaural-through-a-measured-head.md)), ambisonics is for 360° videos (ADR [0023](adr/0023-ambisonics-for-360-degree-videos.md)), 5.1 and 7.1 are for films heard on loudspeakers around the listener (ADR [0025](adr/0025-loudspeakers-around-the-listener.md)).
 - Typical shots have **a handful to about 50** simultaneous sources.
 - **Cinematic air physics**: air everywhere (also in space scenes), speed of sound 343 m/s (at 20 °C), real
   propagation delay and Doppler, every constant overridable (ADR [0008](adr/0008-cinematic-air-physics.md)).
@@ -99,12 +99,13 @@ Decisions taken with the user (2026-10-25):
 | FR-59 | After a change that concerns the sounds alone, a bake can take positions, visibility, animated values and contacts from the last one. It follows the motion again, and says why, where something it can compare no longer fits. | 4 |
 | FR-72 | Sound reflected by the ground is heard with the direct sound, with the interference that depends on heights, distance and what the ground is made of; the ground is found in the scene, and may be uneven and move. Off unless the scene says what is ground. | 4 |
 | FR-73 | A source faster than sound is heard as in air: silence until its Mach cone passes the listener, then its flight away and its approach backwards at once. With the length of what flies, the cone brings a sonic boom of the strength and duration that follow from length, speed and distance. | 4 |
+| FR-74 | Optional 5.1 and 7.1 output for loudspeakers around the listener: every source is heard from its side, those behind the camera from behind, and those in the picture where the screen shows them; the environment surrounds the listener. | 4 |
 
 ### Output and mixing
 
 | ID | Requirement | Phase |
 |---|---|---|
-| FR-60 | Output is a WAV at 48 kHz, 32-bit float by default, 24-bit PCM optional; stereo unless the scene asks for other channels (FR-53). | 1 |
+| FR-60 | Output is a WAV at 48 kHz, 32-bit float by default, 24-bit PCM optional; stereo unless the scene asks for other channels (FR-53, FR-74). | 1 |
 | FR-61 | Sample 0 of the output corresponds exactly to the first frame of the shot; the length equals the shot length. Works for fractional frame rates (23.976, 29.97). | 1 |
 | FR-62 | Optional stems: one file per group, which sum to the master. | 3 |
 | FR-63 | Render report (`.report.json`): sample peak, true peak, integrated loudness (LUFS), per source the distance range, playback-rate range, audible intervals and peak contribution, and all warnings. | 1 (basic), 3 (full) |

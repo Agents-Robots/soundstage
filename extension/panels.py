@@ -16,8 +16,9 @@ from soundstage.blender import animated, emitters, labels, schema, tag
 
 from . import access, job, operators, place
 
-Need = tuple[str, object]
-"""A setting and the value it must have for another one to matter; a callable takes the value and says so."""
+Need = tuple
+"""A setting and the value it must have for another one to matter. In place of the value, a callable takes it and
+says so; it can take the values of several settings, which then all stand before it."""
 
 
 @dataclass(frozen=True)
@@ -66,6 +67,7 @@ ENVIRONMENT_MAIN = ("reverb", "reverb_send_db", "ground")
 _HEAD = ("panner", "hybrid")
 _ANY_HEAD = ("panner", lambda ears: ears != "amplitude")
 _NOT_MEASURED = ("panner", lambda ears: ears != "binaural")
+_LOUDSPEAKERS = ("channels", "panner", lambda channels, ears: channels != "ambisonic" and (channels, ears) != ("stereo", "binaural"))
 ENVIRONMENT = {
     "echo": Section("Echo", ("reverb_send_law", "reverb_critical_m", "reverb_radius_m", "reverb_room_rolloff"),
                     {"reverb_critical_m": ("reverb_send_law", "power"),
@@ -75,13 +77,14 @@ ENVIRONMENT = {
         "teleport_speed")),
     "obstacles": Section("Obstacles and Ground", (
         "occlusion_gain_db", "occlusion_cutoff_hz", "occluder_min_size", "occlusion_rate")),
-    "listener": Section("Listener and Format", ("listener", "channels", "ambisonic_order"),
-                        {"ambisonic_order": ("channels", "ambisonic")}),
+    "listener": Section("Listener and Format", (
+        "listener", "channels", "ambisonic_order", "panner", "hrtf", "pan_reference", "screen_edge_deg"),
+        {"ambisonic_order": ("channels", "ambisonic"), "panner": ("channels", "stereo"),
+         "hrtf": ("channels", "panner", lambda channels, ears: (channels, ears) == ("stereo", "binaural")),
+         "pan_reference": _LOUDSPEAKERS, "screen_edge_deg": _LOUDSPEAKERS}),
     "stereo": Section("Stereo", (
-        "panner", "hrtf", "pan_reference", "screen_edge_deg", "itd_scale", "ild_limit_db", "near_ild", "head_shadow",
-        "head_radius", "pan_law", "rear_gain_db", "rear_cutoff_hz"),
-        {"hrtf": ("panner", "binaural"), "pan_reference": _NOT_MEASURED, "screen_edge_deg": ("pan_reference", "screen"),
-         "itd_scale": _HEAD, "ild_limit_db": _HEAD, "near_ild": _ANY_HEAD, "head_shadow": _HEAD, "head_radius": _ANY_HEAD,
+        "itd_scale", "ild_limit_db", "near_ild", "head_shadow", "head_radius", "pan_law", "rear_gain_db", "rear_cutoff_hz"),
+        {"itd_scale": _HEAD, "ild_limit_db": _HEAD, "near_ild": _ANY_HEAD, "head_shadow": _HEAD, "head_radius": _ANY_HEAD,
          "pan_law": _NOT_MEASURED, "rear_gain_db": _NOT_MEASURED, "rear_cutoff_hz": _NOT_MEASURED},
         all_need=("channels", "stereo")),
 }
@@ -186,8 +189,8 @@ def draw_section(layout, group, section: Section, fields: dict, value, sound: ac
     def met(need: Need | None) -> bool:
         if need is None:
             return True
-        key, wanted = need
-        return wanted(value(key)) if callable(wanted) else value(key) == wanted
+        *keys, wanted = need
+        return wanted(*map(value, keys)) if callable(wanted) else value(keys[0]) == wanted
 
     layout.active = met(section.all_need)
     layout.use_property_split = True
@@ -526,8 +529,8 @@ def draw_result(context, layout, done: job.Job) -> None:
         for message in done.hints:
             say(message, "INFO")
         if done.place and not done.stereo:
-            say("The file is for players of 360° videos, not for Blender's sequencer. To hear the scene here, render it in "
-                "Stereo", "INFO")
+            made_for = "players of 360° videos" if done.report["channels"] == "ambisonic" else "loudspeakers around the listener"
+            say(f"The file is for {made_for}, not for Blender's sequencer. To hear the scene here, render it in Stereo", "INFO")
     if done.log:
         box.operator("soundstage.copy_log", icon="COPYDOWN")
 

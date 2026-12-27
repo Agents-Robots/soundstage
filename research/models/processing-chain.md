@@ -36,7 +36,7 @@ flowchart LR
     P --> REAR
     P --> HS
     P --> G
-    G --> OUT["contribution in stereo<br/>or ambisonics → group bus"]
+    G --> OUT["contribution to the channels<br/>of the output → group bus"]
     SG --> SEND["mono send<br/>→ reverb bus (one convolution)"]
 ```
 
@@ -58,6 +58,7 @@ flowchart LR
 | Cone, shelf of a source with a size, what the send gets | [directivity](directivity.md) | `engine/directivity.py`, `filters.cone_gain` |
 | Pan law | [panning](panning.md) | `panning.PAN_LAWS` |
 | Ambisonics | [ambisonics](ambisonics.md) | `engine/ambisonics.py`, `panning.AmbisonicPanner`, `engine/layout.py` |
+| Surround | [surround](surround.md) | `engine/surround.py`, `panning.SurroundPanner`, `engine/layout.py` |
 | Filter structures | [time-varying filters](time-varying-filters.md) | `engine/kernels.py` |
 | Cuts and teleports | [cuts and teleports](cuts-and-teleports.md) | `source._Branch`, `control.ControlGrid` (jump-aware) |
 | Occlusion | [occlusion](occlusion.md) | bake: `blender/occlusion.py`, `blender/detours.py`; engine: `engine/barrier.py`, and for scene files without the ways around `filters.occlusion_filter`, `filters.fit_onepole_cutoff`, `filters.GridOnePoleStage` |

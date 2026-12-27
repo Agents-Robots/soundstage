@@ -273,7 +273,7 @@ def test_loudness_range_matches_ebu_tech_3342_cases(pair, expected):
     t = np.arange(20 * RATE) / RATE
     parts = [10 ** (db / 20) * np.sin(2 * np.pi * 1000 * t) for db in pair]
     x = np.concatenate(parts)
-    assert report.loudness_range(np.stack([x, x], axis=1), RATE) == pytest.approx(expected, abs=0.1)
+    assert report.metrics(np.stack([x, x], axis=1), RATE)["loudness_range_lu"] == pytest.approx(expected, abs=0.1)
 
 
 def test_loudness_range_weights_frequencies():
@@ -288,7 +288,7 @@ def test_loudness_range_weights_frequencies():
     x = 0.1 * np.concatenate([np.sin(2 * np.pi * f * t) for f in (50.0, 1000.0)])
     expected = 20 * np.log10(high / low)
     assert expected > 3.0
-    assert report.loudness_range(np.stack([x, x], axis=1), 48000) == pytest.approx(expected, abs=0.1)
+    assert report.metrics(np.stack([x, x], axis=1), 48000)["loudness_range_lu"] == pytest.approx(expected, abs=0.1)
 
 
 def test_plot_is_written(make_scene, sine, tmp_path):
