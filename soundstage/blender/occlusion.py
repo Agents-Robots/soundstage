@@ -241,7 +241,7 @@ class Occluders:
         self.static_keys = static  # occluder index -> (instancer, persistent id, object name, island)
         self.tree, self.static_owner = _tree(boxes, verts, tris)
         self.sunken = SUNKEN_M / scale
-        self.static_all = _box_arrays(boxes)  # every static occluder's box: containment and reflector tests
+        self.static_boxes = _plain(boxes)  # every static occluder's box: containment and reflector tests
         self.static_solid = np.array([v is None for v in verts])  # occluders represented by their box
         self.moving_order = sorted(moving, key=lambda k: (k[0] or "", k[1], k[2], k[3]))  # plain objects: no instancer
         self.moving_local = [first[k][1] for k in self.moving_order]
@@ -323,7 +323,7 @@ class Occluders:
             mats[:, :3, 3] += np.where(np.isfinite(then), then - centres, 0.0)
         boxes = [(mats[i], self.moving_local[i]) for i in np.nonzero(present)[0]]
         self.moving_keys = [self.moving_order[i] for i in np.nonzero(present)[0]]
-        self.moving_boxes = _box_arrays(boxes)
+        self.moving_boxes = _plain(boxes)
         self.moving_tree, self.moving_owner = _tree(boxes, [None] * len(boxes), [None] * len(boxes))
 
     def _moving(self, depsgraph) -> tuple[np.ndarray, np.ndarray]:
@@ -348,28 +348,31 @@ class Occluders:
         return mats, np.einsum("mij,mj->mi", mats[:, :3, :3], self.moving_mid) + mats[:, :3, 3]
 
     def blocked(self, a: np.ndarray, b: np.ndarray, listener: np.ndarray | None = None,
-                sources: np.ndarray | None = None, by: list | None = None) -> np.ndarray:
+                sources: np.ndarray | None = None, by: list | None = None, known: dict | None = None) -> np.ndarray:
         """Segments a -> b (R, 3) that hit an occluder (see ``hits``)."""
-        return np.isfinite(self.hits(a, b, listener, sources, by))
+        return np.isfinite(self.hits(a, b, listener, sources, by, known=known))
 
     def hits(self, a: np.ndarray, b: np.ndarray, listener: np.ndarray | None = None, sources: np.ndarray | None = None,
-             by: list | None = None, around: bool = False) -> np.ndarray:
+             by: list | None = None, around: bool = False, known: dict | None = None) -> np.ndarray:
         """How far from a the segments a -> b (R, 3) hit an occluder, infinite where they do not. With the
-        path's ``listener`` and ``sources`` (R, 3), an occluder does not block a path when its box contains
+        path's ``listener`` (3,) and ``sources`` (R, 3), an occluder does not block a path when its box contains
         the listener or the source (the emitter's own body, the camera's cockpit, a box too coarse to
         tell), or when it lies beyond both (a ground under both, a wall behind both: it reflects); the ray
         goes on past it. ``by`` (a list of R entries) receives the name of the object that blocks each
         segment. With ``around``, for ways that leave the line of sight, what lies beyond both blocks them
-        too, and the distance is that of the nearest occluder rather than of any."""
+        too, and the distance is that of the nearest occluder rather than of any. ``known`` (a dict) keeps
+        what lets the paths pass for the next call with the same listener and ``around``."""
+        known = {} if known is None else known
         hit = np.full(len(a), np.inf)
         start, along = a.tolist(), (b - a).tolist()  # lists: a Vector from an array takes longer than its ray
+        ear = listener.tolist() if listener is not None else None
         source = [tuple(s) for s in sources.tolist()] if sources is not None else None
         for tree, owner, boxes, solid, keys in (
-                (self.tree, self.static_owner, self.static_all, self.static_solid, self.static_keys),
+                (self.tree, self.static_owner, self.static_boxes, self.static_solid, self.static_keys),
                 (self.moving_tree, self.moving_owner, self.moving_boxes, None, self.moving_keys)):
             if tree is None:
                 continue
-            passes: dict = {}
+            passes: dict = known.setdefault(solid is None, {})  # (box, source); (box, None): it holds the listener
             for i in range(len(a)) if around else np.nonzero(np.isinf(hit))[0]:
                 d = Vector(along[i])
                 length = min(d.length * 0.999, hit[i])
@@ -387,9 +390,10 @@ class Occluders:
                     key = (j, source[i])
                     if key not in passes:
                         boxed = solid is None or bool(solid[j])  # its box stands for it (not "mesh")
-                        passes[key] = (boxed and (_inside(boxes, j, listener[i], self.sunken)
-                                                  or _inside(boxes, j, sources[i], self.sunken))
-                                       or (not around and _reflector(boxes, j, listener[i], sources[i])))
+                        if (j, None) not in passes:
+                            passes[j, None] = boxed and _inside(boxes[j], ear, self.sunken)
+                        passes[key] = (passes[j, None] or boxed and _inside(boxes[j], source[i], self.sunken)
+                                       or not around and _reflector(boxes[j], ear, source[i]))
                     if not passes[key]:
                         hit[i] = gone + dist
                         if by is not None:
@@ -464,16 +468,16 @@ def _carried(mats: list, cams: list, local: np.ndarray, min_size_bu: float) -> b
     return np.ptp(rel, axis=0).max() < size and np.ptp(world, axis=0).max() > size
 
 
-def _reflector(boxes: dict, j: int, listener: np.ndarray, source: np.ndarray) -> bool:
-    """Whether box j lies beyond both endpoints: both outside the same face, and no face plane
+def _reflector(box: tuple, listener: list[float], source: tuple[float, ...]) -> bool:
+    """Whether a box lies beyond both endpoints: both outside the same face, and no face plane
     between them (then it reflects, as the ground does; a wall or barrier between them has a face
     plane with the listener on one side and the source on the other)."""
-    h = boxes["h"][j]
-    lo = boxes["u"][j] @ (listener - boxes["c"][j])
-    so = boxes["u"][j] @ (source - boxes["c"][j])
-    same = np.any(((lo > h) & (so > h)) | ((lo < -h) & (so < -h)))
-    between = np.any(((lo > h) & (so < -h)) | ((lo < -h) & (so > h)))
-    return bool(same and not between)
+    same = False
+    for at, to, half in zip(_along(box, listener), _along(box, source), box[2]):
+        if at > half and to < -half or at < -half and to > half:
+            return False
+        same = same or at > half and to > half or at < -half and to < -half
+    return same
 
 
 def _tree(boxes: list, verts: list, tris: list) -> tuple[BVHTree | None, np.ndarray | None]:
@@ -502,11 +506,11 @@ def _tree(boxes: list, verts: list, tris: list) -> tuple[BVHTree | None, np.ndar
     return tree, np.concatenate(owner)
 
 
-def _box_arrays(boxes: list) -> dict | None:
-    """Centres ``c`` (M, 3), unit axes ``u`` (M, 3, 3) as rows and half extents ``h`` (M, 3) of
-    oriented boxes."""
+def _plain(boxes: list) -> list[tuple]:
+    """Centre, unit axes and half extents of each oriented box. In plain floats: they are looked at one box at
+    a time, ten times as fast as numpy with three numbers."""
     if not boxes:
-        return None
+        return []
     m = np.array([b[0] for b in boxes])  # (M, 4, 4)
     local = np.array([b[1] for b in boxes])  # (M, 8, 3) bounding-box corners
     lo, hi = local.min(axis=1), local.max(axis=1)
@@ -516,41 +520,41 @@ def _box_arrays(boxes: list) -> dict | None:
     c = np.einsum("mij,mj->mi", r, (lo + hi) / 2) + m[:, :3, 3]
     u = np.transpose(r / size[:, None, :], (0, 2, 1))
     h = np.maximum((hi - lo) / 2 * size, 1e-6)
-    return {"c": c, "u": u, "h": h}
+    return list(zip(c.tolist(), u.tolist(), h.tolist()))
 
 
-def _inside(boxes: dict, j: int, point: np.ndarray, least: float) -> bool:
-    """Whether box j holds the point; upwards and downwards it reaches at least ``least`` from its middle.
-    In plain floats: asked once or more per ray, and ten times as fast as numpy with three numbers."""
-    x, y, z = (point - boxes["c"][j]).tolist()
-    for (ux, uy, uz), half in zip(boxes["u"][j].tolist(), boxes["h"][j].tolist()):
-        if abs(ux * x + uy * y + uz * z) > max(half, least * abs(uz)):
-            return False
-    return True
+def _inside(box: tuple, point: list[float] | tuple[float, ...], least: float) -> bool:
+    """Whether a box holds the point; upwards and downwards it reaches at least ``least`` from its middle."""
+    return all(abs(at) <= max(half, least * abs(uz)) for at, half, (_, _, uz) in zip(_along(box, point), box[2], box[1]))
 
 
-def fresnel_points(listener: np.ndarray, source: np.ndarray, scale: float, min_radius_m: float,
+def _along(box: tuple, point: list[float] | tuple[float, ...]) -> list[float]:
+    """Where the point is from the middle of a box along its three axes."""
+    x, y, z = (p - c for p, c in zip(point, box[0]))
+    return [ux * x + uy * y + uz * z for ux, uy, uz in box[1]]
+
+
+def fresnel_points(listener: np.ndarray, sources: np.ndarray, scale: float, min_radius_m: np.ndarray,
                    speed_of_sound: float = SPEED_OF_SOUND) -> np.ndarray:
-    """Secondary-source points (1 + bands * points, 3) in Blender units: the direct-path midpoint,
-    then per band the points on the median ring of the first Fresnel zone."""
-    d_bu = source - listener
-    dist_m = float(np.linalg.norm(d_bu)) * scale
-    mid = (listener + source) / 2
-    n = d_bu / max(np.linalg.norm(d_bu), 1e-9)
-    helper = np.array([0.0, 0.0, 1.0]) if abs(n[2]) < 0.9 else np.array([1.0, 0.0, 0.0])
-    u = np.cross(n, helper)
-    u /= np.linalg.norm(u)
+    """Secondary-source points (S, 1 + bands * points, 3) in Blender units of the paths to ``sources`` (S, 3):
+    the direct-path midpoint, then per band the points on the median ring of the first Fresnel zone."""
+    line = sources - listener
+    dist = np.linalg.norm(line, axis=1, keepdims=True)
+    mid = (listener + sources) / 2
+    n = line / np.maximum(dist, 1e-9)
+    u = np.cross(n, np.where(np.abs(n[:, 2:]) < 0.9, [[0.0, 0.0, 1.0]], [[1.0, 0.0, 0.0]]))
+    u /= np.linalg.norm(u, axis=1, keepdims=True)
     v = np.cross(n, u)
     pts = [mid]
     for b, f in enumerate(BANDS_HZ):
-        radius_m = max(0.5 * math.sqrt(speed_of_sound / f * dist_m) / math.sqrt(2), min_radius_m)
-        r = radius_m / scale
+        zone_m = 0.5 * np.sqrt(speed_of_sound / f * dist * scale) / math.sqrt(2)
+        r = np.maximum(zone_m, min_radius_m[:, None]) / scale
         for k in range(POINTS_PER_BAND):
             # rings turned 22.5, 37.5, 52.5 degrees: no two points of a band cross a horizontal or
             # vertical edge together, and no band's points sit on another band's
             phi = 2 * math.pi * k / POINTS_PER_BAND + math.radians(RING_OFFSET_DEG + RING_STEP_DEG * b)
             pts.append(mid + r * (math.cos(phi) * u + math.sin(phi) * v))
-    return np.array(pts)
+    return np.stack(pts, axis=1)
 
 
 def direct_visibility(occluders: Occluders, listener: np.ndarray, sources: np.ndarray,
@@ -558,9 +562,8 @@ def direct_visibility(occluders: Occluders, listener: np.ndarray, sources: np.nd
     """Visibility (S, bands) of sources (S, 3) from the direct path alone: 0 or 1, the same in every
     band (far-field sources, which use one broadband visibility). A blocked direct path counts as
     ``PATHS`` blocked paths in ``blockers``, so the shares stay comparable with ``visibility``."""
-    lis = np.repeat(listener[None], len(sources), axis=0)
     by = [None] * len(sources) if blockers is not None else None
-    open_ = ~occluders.blocked(lis, sources, lis, sources, by)
+    open_ = ~occluders.blocked(np.repeat(listener[None], len(sources), axis=0), sources, listener, sources, by)
     if blockers is not None:
         for k, name in enumerate(by):
             if name is not None:
@@ -574,8 +577,7 @@ def visibility(occluders: Occluders, listener: np.ndarray, sources: np.ndarray, 
     direct path is closed (S,). ``blockers`` (a list of S Counters) counts, per source, the blocked paths by
     object name."""
     n_pts = 1 + len(BANDS_HZ) * POINTS_PER_BAND
-    pts = np.concatenate([fresnel_points(listener, s, scale, r, speed_of_sound)
-                          for s, r in zip(sources, radii_m)])  # (S*n, 3)
+    pts = fresnel_points(listener, sources, scale, np.asarray(radii_m), speed_of_sound).reshape(-1, 3)  # (S*n, 3)
     src = np.repeat(sources, n_pts, axis=0)
     lis = np.repeat(listener[None], len(pts), axis=0)
     # direct path: listener -> source; others: listener -> point -> source
@@ -583,8 +585,9 @@ def visibility(occluders: Occluders, listener: np.ndarray, sources: np.ndarray, 
     b1 = np.where(direct[:, None], src, pts)
     by1 = [None] * len(pts) if blockers is not None else None
     by2 = [None] * int((~direct).sum()) if blockers is not None else None
-    open_ = ~occluders.blocked(lis, b1, lis, src, by1)
-    open_[~direct] &= ~occluders.blocked(pts[~direct], src[~direct], lis[~direct], src[~direct], by2)
+    known: dict = {}
+    open_ = ~occluders.blocked(lis, b1, listener, src, by1, known)
+    open_[~direct] &= ~occluders.blocked(pts[~direct], src[~direct], listener, src[~direct], by2, known)
     if blockers is not None:
         names = np.array(by1, dtype=object)
         second = names[~direct]

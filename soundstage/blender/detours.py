@@ -50,14 +50,14 @@ def detours(occluders, listener: np.ndarray, sources: np.ndarray, scale: float) 
     if not len(row):
         return out
     out_of_line = np.stack([over, -right, right, -over], axis=1)[row, way]
-    ends = np.repeat(listener[None], len(row), axis=0), sources[row]
-    reach = np.maximum(REACH * dist, REACH_M / scale)[row]
+    ends = np.stack([np.repeat(listener[None], len(row), axis=0), sources[row]])
+    reach, known = np.maximum(REACH * dist, REACH_M / scale)[row], {}
 
-    def cast(which: int, rows: np.ndarray, slope: np.ndarray) -> np.ndarray:
-        return _hits(occluders, ends[which][rows], ends[1 - which][rows], out_of_line[rows], slope, reach[rows],
-                     listener, sources[row[rows]])
+    def cast(end: int | np.ndarray, rows: np.ndarray, slope: np.ndarray) -> np.ndarray:
+        return _hits(occluders, ends[end, rows], ends[1 - end, rows], out_of_line[rows], slope, reach[rows],
+                     listener, sources[row[rows]], known)
 
-    fans = [_fan(lambda rows, slope, end=end: cast(end, rows, slope), len(row)) for end in (0, 1)]
+    fans = _fan(lambda rows, slope: cast(*np.divmod(rows, len(row)), slope), 2 * len(row)).reshape(2, len(row), -1)
     rows, closed, free, at = _shortest(*fans, dist[row], reach)
     for _ in range(HALVINGS if len(rows) else 0):
         for end in (0, 1):
@@ -92,14 +92,14 @@ def fill_nearest(ways: np.ndarray, hiding: np.ndarray | None = None) -> np.ndarr
 
 
 def _hits(occluders, a: np.ndarray, b: np.ndarray, out_of_line: np.ndarray, slope: np.ndarray, reach: np.ndarray,
-          listener: np.ndarray, sources: np.ndarray) -> np.ndarray:
+          listener: np.ndarray, sources: np.ndarray, known: dict) -> np.ndarray:
     """How far along the line from ``a`` to ``b`` the rays that leave it with ``slope`` hit an obstacle;
     infinite for those that are free."""
     line = b - a
     ray = line + out_of_line * (slope * np.linalg.norm(line, axis=1))[:, None]
     aside = slope * np.linalg.norm(line, axis=1)
     ray *= np.minimum(1.0, reach / np.maximum(aside, 1e-9))[:, None]
-    hit = occluders.hits(a, a + ray, np.repeat(listener[None], len(a), axis=0), sources, around=True)
+    hit = occluders.hits(a, a + ray, listener, sources, around=True, known=known)
     return hit / np.sqrt(1.0 + slope ** 2)
 
 

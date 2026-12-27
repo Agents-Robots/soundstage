@@ -206,7 +206,7 @@ class Boxes:
     def __init__(self, low: np.ndarray, high: np.ndarray):
         self.low, self.high = low, high
 
-    def hits(self, a, b, listener, sources, by=None, around=False):
+    def hits(self, a, b, listener, sources, by=None, around=False, known=None):
         out, ray = np.full(len(a), np.inf), b - a
         ray = np.where(np.abs(ray) < 1e-12, 1e-12, ray)
         for low, high in zip(self.low, self.high):

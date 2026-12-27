@@ -28,20 +28,21 @@ def overtaking(times: np.ndarray, positions: np.ndarray, speed_of_sound: float) 
     return np.any((mach >= SONIC) & (mach <= JUMP), axis=0)
 
 
-def retarded_positions(times: np.ndarray, positions: np.ndarray, listener: np.ndarray,
-                       speed_of_sound: float, fast: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
+def retarded_positions(times: np.ndarray, positions: np.ndarray, listener: np.ndarray, speed_of_sound: float,
+                       fast: np.ndarray | None = None, cols: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray]:
     """Where the sources were when they emitted the sound the listener hears at ``times[-1]``, and their
     velocities there.
 
     Solves ``tau = |x(t - tau) - listener| / c`` by Newton steps (as the engine's far field), with positions
     linear between the samples so far: ``times`` (K,), ``positions`` (K, S, 3) and ``listener`` (3,) in metres.
     Before the first sample: the first. The sources ``fast`` (S,), see ``overtaking``, are heard from several
-    places at once or not at all: theirs is the latest one, or the one that will be heard first.
+    places at once or not at all: theirs is the latest one, or the one that will be heard first. ``cols`` are the
+    columns of ``positions`` that hold the sources, all by default.
     """
-    x = positions[-1]
+    cols = np.arange(positions.shape[1]) if cols is None else cols
+    x = positions[-1, cols]
     if len(times) < 2:
         return x, np.zeros_like(x)
-    cols = np.arange(positions.shape[1])
     tau = np.linalg.norm(x - listener, axis=1) / speed_of_sound
     for _ in range(STEPS):
         te = times[-1] - tau
@@ -62,7 +63,7 @@ def retarded_positions(times: np.ndarray, positions: np.ndarray, listener: np.nd
     a, b = positions[i - 1, cols], positions[i, cols]
     places, velocities = a * (1 - w) + b * w, (b - a) * moving[:, None]
     if fast is not None and fast.any():
-        places[fast], velocities[fast] = _latest(times, positions[:, fast], listener, speed_of_sound)
+        places[fast], velocities[fast] = _latest(times, positions[:, cols[fast]], listener, speed_of_sound)
     return places, velocities
 
 

@@ -35,7 +35,7 @@ class Visibility:
         return cls(scene, shot, spatial, wanted, settings, changes) if wanted and settings["occlusion_rate"] > 0 else None
 
     def __init__(self, scene, shot: Shot, spatial: list[dict], wanted: list[int], settings: dict, changes: Animated):
-        self.shot, self.spatial, self.wanted = shot, spatial, wanted
+        self.shot, self.spatial, self.wanted = shot, spatial, np.array(wanted)
         self.radii = [spatial[j]["occlusion_radius"] for j in wanted]
         self.speed_of_sound = schema.speed_of_sound(settings)
         self.every = max(1, round(shot.fps * shot.substeps / settings["occlusion_rate"]))
@@ -81,20 +81,20 @@ class Visibility:
         # the path of the sound heard now: from where the source emitted it to the listener and occluders now
         self.occluders.update(depsgraph, now, listener, c / scale)
         self.update_seconds += time.perf_counter() - t0
-        times, places = self.shot.frames[:k + 1] / self.shot.fps, src_pos[:, self.wanted]
-        self.fast |= heard.overtaking(times[self.last:], places[self.last:], c)
+        times = self.shot.frames[:k + 1] / self.shot.fps
+        self.fast |= heard.overtaking(times[self.last:], src_pos[self.last:, self.wanted], c)
         self.last = k
-        emitted, velocity = heard.retarded_positions(times, places, listener * scale, c, self.fast)
+        emitted, velocity = heard.retarded_positions(times, src_pos, listener * scale, c, self.fast, self.wanted)
         v = np.ones((len(self.spatial), len(occlusion.BANDS_HZ)), dtype=np.float32)
         hidden = np.zeros(len(self.wanted), dtype=bool)
         todo, direct = np.arange(len(self.wanted)), np.zeros(len(self.wanted), dtype=bool)
         if self.culler is not None:
             todo, direct = self.culler.keep(now, listener * scale, emitted, velocity, src_pos[k])
-            v[np.setdiff1d(self.wanted, np.asarray(self.wanted)[todo])] = np.nan  # filled in by finish
+            v[np.setdiff1d(self.wanted, self.wanted[todo])] = np.nan  # filled in by finish
         for few, part in ((False, todo[~direct]), (True, todo[direct])):
-            sel = [self.wanted[i] for i in part]
+            sel = self.wanted[part]
             counts = [Counter() for _ in sel]
-            if not sel:
+            if not len(sel):
                 continue
             if few:  # far-field sources: one broadband visibility
                 v[sel] = occlusion.direct_visibility(self.occluders, listener, emitted[part] / scale, counts)
@@ -106,7 +106,7 @@ class Visibility:
                 self.blockers[j].update(blocked)
         t1 = time.perf_counter()
         ways = np.where(np.isnan(v[:, :1]), np.nan, np.zeros((1, len(detours.WAYS))))
-        ways[np.asarray(self.wanted)[hidden]] = self._ways(listener, emitted / scale, hidden, todo[direct], cuts)
+        ways[self.wanted[hidden]] = self._ways(listener, emitted / scale, hidden, todo[direct], cuts)
         self.ways_seconds += time.perf_counter() - t1
         self.frames.append(float(self.shot.frames[k]))
         self.values.append(v)

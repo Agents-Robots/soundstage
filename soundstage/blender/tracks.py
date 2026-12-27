@@ -95,10 +95,13 @@ class Tracks:
     def sample(self, k: int, places: emitters.Places, listener) -> np.ndarray:
         """Note sample ``k``, at which ``places`` stand. Returns where the listener is, in scene units."""
         ear = self._listener(k, listener, listener.evaluated_get(places.depsgraph))
-        for j, (mw, off, axis) in enumerate(zip(self._matrices(places), self.offsets, self.axes)):
-            self.src_pos[k, j] = np.array(mw @ off) * self.shot.scale
+        at, ahead = [], []
+        for mw, off, axis in zip(self._matrices(places), self.offsets, self.axes):
+            at.append((mw @ off).to_tuple())
             fwd = mw.to_3x3() @ axis
-            self.src_fwd[k, j] = np.array(fwd.normalized() if fwd.length > 1e-12 else axis)
+            ahead.append((fwd.normalized() if fwd.length > 1e-12 else axis).to_tuple())
+        self.src_pos[k] = np.reshape(at, (-1, 3)) * self.shot.scale
+        self.src_fwd[k] = np.reshape(ahead, (-1, 3))
         if k == self.shot.sample_of(self.shot.start):
             self.src_pos[:k + 1], self.continued = runup.continued(
                 self.src_pos[:k + 1], self.ahead, self.shot.substeps, self.shot.sample_of(self.shot.opening))

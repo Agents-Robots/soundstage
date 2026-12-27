@@ -15,7 +15,7 @@ class Boxes:
     def __init__(self, *boxes):
         self.boxes = [np.array(box, dtype=float) for box in boxes]
 
-    def hits(self, a, b, listener, sources, by=None, around=False):
+    def hits(self, a, b, listener, sources, by=None, around=False, known=None):
         assert around
         out, ray = np.full(len(a), np.inf), b - a
         ray = np.where(np.abs(ray) < 1e-12, 1e-12, ray)
