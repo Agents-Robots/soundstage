@@ -72,6 +72,18 @@ class ControlGrid:
         f = f.reshape(f.shape + (1,) * (values.ndim - 1))
         return values[i] * (1.0 - f) + values[i + 1] * f
 
+    def between(self, a: int, b: int) -> slice:
+        """The control points that output samples [a, b) are interpolated from."""
+        last = self.count - 2
+        return slice(min(self.index_of(a), last), min(self.index_of(b - 1), last) + 2)
+
+    def spread(self, y: np.ndarray, values: np.ndarray, first: int, a: int, out: np.ndarray, column: int, jumps=None) -> None:
+        """Write the samples ``y`` from output sample ``a`` on, times ``values`` (points, channels) as ``linear``
+        interpolates them, into the channels of ``out`` (n, ...) from ``column`` on. ``values`` begins with control
+        point ``first`` (``between``)."""
+        kernels.spread(y, np.ascontiguousarray(values), first, self.count - 2, self._jump_mask(jumps), self.start, self.step,
+                       a, out, column)
+
     def cubic(self, values: np.ndarray, a: int, b: int, jumps=None) -> np.ndarray:
         """Values (count,) at output samples [a, b), Catmull-Rom interpolated (ends clamped).
 

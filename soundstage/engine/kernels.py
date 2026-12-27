@@ -99,11 +99,12 @@ def read_optimal2x(buf, pos, out):
 
 
 @_jit
-def _far_range(buf, period, offset, origin, pitch, phase, e_ctl, gl, gr, gs, lo, wts, frac, n_bands, ctl_start, step,
-               a, i0, i1, buses, sends, peaks, bus, w_start, w_step, sbus, s_start, s_step):
+def _far_range(buf, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo, wts, frac, n_bands, ctl_start,
+               step, a, i0, i1, buses, sends, peaks, bus, w_start, w_step, sbus, s_start, s_step, v, dv, xs):
     """Samples [i0, i1) of one far voice (see ``far_mix``)."""
     c = OPT2X_6P5O
     count = e_ctl.shape[0]
+    channels = pan.shape[1]
     i = i0
     while i < i1:
         k = min(max(int(math.floor((a + i - ctl_start) / step)), 0), count - 2)
@@ -175,8 +176,13 @@ def _far_range(buf, period, offset, origin, pitch, phase, e_ctl, gl, gr, gs, lo,
             s_start[r] = s_start[r] + (w_end - s_start[r]) * f0
         de = (e_ctl[k + 1] - e_ctl[k]) * inv
         e = e_ctl[k] + (e_ctl[k + 1] - e_ctl[k]) * f0
-        dl, dr = (gl[k + 1] - gl[k]) * inv, (gr[k + 1] - gr[k]) * inv
-        vl, vr = gl[k] + (gl[k + 1] - gl[k]) * f0, gr[k] + (gr[k + 1] - gr[k]) * f0
+        q, q1 = k // every, (k + 1) // every
+        h, h1 = (k - q * every) / every, (k + 1 - q1 * every) / every
+        for ch in range(channels):
+            start = g[k] * (pan[q, ch] + (pan[q + 1, ch] - pan[q, ch]) * h if h > 0.0 else pan[q, ch])
+            stop = g[k + 1] * (pan[q1, ch] + (pan[q1 + 1, ch] - pan[q1, ch]) * h1 if h1 > 0.0 else pan[q1, ch])
+            dv[ch] = (stop - start) * inv
+            v[ch] = start + (stop - start) * f0
         u = (e - origin) * pitch + phase
         du = de * pitch
         if period > 0:
@@ -196,41 +202,43 @@ def _far_range(buf, period, offset, origin, pitch, phase, e_ctl, gl, gr, gs, lo,
                 sends[sbus[r], j] += x * s_start[r]
                 s_start[r] += s_step[r]
             if m > 0:
-                xl, xr = x * vl, x * vr
+                for ch in range(channels):
+                    xs[ch] = x * v[ch]
+                    peak = max(peak, abs(xs[ch]))
                 for r in range(m):
                     bb = bus[r]
-                    buses[bb, j, 0] += xl * w_start[r]
-                    buses[bb, j, 1] += xr * w_start[r]
+                    for ch in range(channels):
+                        buses[bb, j, ch] += xs[ch] * w_start[r]
                     w_start[r] += w_step[r]
-                peak = max(peak, abs(xl), abs(xr))
             u += du
             if period > 0:
                 while u >= period:
                     u -= period
                 while u < 0.0:
                     u += period
-            vl += dl
-            vr += dr
+            for ch in range(channels):
+                v[ch] += dv[ch]
         peaks[k] = peak
         i = end
 
 
 @_jit
-def far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, gl, gr, gs, lo, wts, frac, n_bands,
-            ctl_start, step, a, block, buses, sends, peaks):
-    """Far-field voices added into ``buses`` (n_bus, n, 2) and the send buses ``sends`` (n_bands, n)
+def far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo, wts, frac,
+            n_bands, ctl_start, step, a, block, buses, sends, peaks):
+    """Far-field voices added into ``buses`` (n_bus, n, channels) and the send buses ``sends`` (n_bands, n)
     over output samples [a, a + n), in blocks of ``block`` samples (every voice per block, so the
     buses stay in cache).
 
     Per voice v: its buffer ``bufs[buf_start[v]: buf_start[v] + buf_len[v]]``; control values every
     ``step`` output samples from ``ctl_start`` (linear in between): emission index ``e_ctl[v]``,
-    gains ``gl``, ``gr``, ``gs``, the lower distance band ``lo[v]`` and the weights ``wts[v]``
+    gains ``g`` and ``gs``, ``pan[v]`` (points, channels) with the share of each channel at every ``every``-th control
+    value, the lower distance band ``lo[v]`` and the weights ``wts[v]``
     (count, 4) of the buses lo, lo + 1 (open) and n_bands + lo, n_bands + lo + 1 (occluded); the send
     ``gs`` goes to the send buses lo and lo + 1 with the weights 1 - ``frac[v]`` and ``frac[v]``.
     Buffer position at emission index e: ``u = (e - origin) * pitch + phase``; a loop
     (``period`` > 0) reads ``offset + (u mod period)`` from a buffer padded with the cycle's ends, a
     one-shot reads ``u`` directly (zero outside). ``peaks[v]`` (count,) gets the largest
-    |gain * x| per interval (left or right), before the buses' filters."""
+    |gain * x| per interval (of any channel), before the buses' filters."""
     n = buses.shape[1]
     bus = np.empty(8, np.int64)
     w_start = np.empty(8)
@@ -238,13 +246,14 @@ def far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ct
     sbus = np.empty(4, np.int64)
     s_start = np.empty(4)
     s_step = np.empty(4)
+    v_, dv, xs = np.empty(pan.shape[2]), np.empty(pan.shape[2]), np.empty(pan.shape[2])
     for b0 in range(0, n, block):
         b1 = min(n, b0 + block)
         for v in range(e_ctl.shape[0]):
             buf = bufs[buf_start[v]: buf_start[v] + buf_len[v]]
-            _far_range(buf, period[v], offset[v], origin[v], pitch[v], phase[v], e_ctl[v], gl[v], gr[v], gs[v],
-                       lo[v], wts[v], frac[v], n_bands, ctl_start, step, a, b0, b1, buses, sends, peaks[v], bus,
-                       w_start, w_step, sbus, s_start, s_step)
+            _far_range(buf, period[v], offset[v], origin[v], pitch[v], phase[v], e_ctl[v], g[v], pan[v],
+                       every, gs[v], lo[v], wts[v], frac[v], n_bands, ctl_start, step, a, b0, b1, buses, sends,
+                       peaks[v], bus, w_start, w_step, sbus, s_start, s_step, v_, dv, xs)
 
 
 @_jit
@@ -494,6 +503,22 @@ def control_linear(values, jump, start, step, a, out):
 
 
 @_jit
+def spread(y, values, first, last, jump, start, step, a, out, column):
+    """``y`` times each column of the control values, interpolated as by ``control_linear``, into the columns of
+    ``out`` from ``column`` on. ``values`` begins with control point ``first``; the last step of the grid begins at
+    control point ``last``."""
+    for i in range(y.shape[0]):
+        u = (a + i - start) / step
+        k = min(max(int(math.floor(u)), 0), last)
+        f = min(max(u - k, 0.0), 1.0)
+        if jump[k + 1]:
+            f = 1.0
+        for c in range(values.shape[1]):
+            out[i, column + c] = y[i] * (values[k - first, c] * (1.0 - f) + values[k - first + 1, c] * f)
+    return out
+
+
+@_jit
 def control_cubic(values, jump, start, step, a, out):
     """Catmull-Rom interpolation of control values to samples; neighbours never across a jump."""
     last = values.shape[0] - 1
@@ -558,7 +583,7 @@ def warmup() -> None:
     buf, pos, one = np.zeros(16), np.full(2, 8.0), np.ones(2)
     read_optimal2x(buf, pos, np.empty(2))
     far_mix(buf, np.zeros(1, np.int64), np.full(1, 16, np.int64), np.full(1, 8.0), np.full(1, 4.0), np.zeros(1),
-            np.ones(1), np.zeros(1), np.zeros((1, 2)), np.ones((1, 2)), np.ones((1, 2)), np.ones((1, 2)),
+            np.ones(1), np.zeros(1), np.zeros((1, 2)), np.ones((1, 2)), np.ones((1, 2, 2)), 1, np.ones((1, 2)),
             np.zeros((1, 2), np.int64), np.ones((1, 2, 4)), np.zeros((1, 2)), 2, 0, 48, 0, 1024,
             np.zeros((4, 2, 2)), np.zeros((2, 2)), np.zeros((1, 2)))
     read_hermite4(buf, pos, np.empty(2))
@@ -569,6 +594,7 @@ def warmup() -> None:
     flags = np.zeros(4, dtype=np.uint8)
     control_linear(buf[:2], flags, 0, 48, 0, np.empty(2))
     control_cubic(buf[:2], flags, 0, 48, 0, np.empty(2))
+    spread(buf[:2], np.zeros((2, 1)), 0, 0, flags, 0, 48, 0, np.empty((2, 2)), 1)
     svf_cascade(buf[:2], np.ones((1, 4)), np.zeros((1, 2)), np.empty(2))
     svf_cascade_track(buf[:2], 0, 48000, np.arange(2.0), np.ones((2, 1, 4)), np.zeros((1, 2)), np.empty(2))
     rear_shelf_track(buf[:2], 0, 48000, np.arange(2.0), one, 0.5, np.zeros(1), np.empty(2))
@@ -595,13 +621,13 @@ def ref_read_optimal2x(buf: np.ndarray, pos: np.ndarray) -> np.ndarray:
     return np.polyval(coeffs[::-1], z)
 
 
-def ref_far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, gl, gr, gs, lo, wts, frac,
-                n_bands: int, ctl_start: int, step: int, a: int, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+def ref_far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every: int, gs, lo,
+                wts, frac, n_bands: int, ctl_start: int, step: int, a: int, n: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """``far_mix`` per output sample with numpy: control values interpolated at every sample, the
-    weights summed per bus at the control points. Returns buses (2 n_bands, n, 2), send buses
+    weights summed per bus at the control points. Returns buses (2 n_bands, n, channels), send buses
     (n_bands, n) and peaks."""
     count = e_ctl.shape[1]
-    buses, sends, peaks = np.zeros((2 * n_bands, n, 2)), np.zeros((n_bands, n)), np.zeros(e_ctl.shape)
+    buses, sends, peaks = np.zeros((2 * n_bands, n, pan.shape[2])), np.zeros((n_bands, n)), np.zeros(e_ctl.shape)
     fpos = (a + np.arange(n) - ctl_start) / step
     k = np.clip(np.floor(fpos).astype(np.int64), 0, count - 2)
     f = fpos - k
@@ -619,12 +645,21 @@ def ref_far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, 
         for q in range(4):
             np.add.at(w, (lo[v] + (q & 1) + (n_bands if q >= 2 else 0), np.arange(count)), wts[v][:, q])
         wb = w[:, k] + (w[:, k + 1] - w[:, k]) * f
-        xl, xr = x * lerp(gl[v]), x * lerp(gr[v])
-        buses[:, :, 0] += xl * wb
-        buses[:, :, 1] += xr * wb
+        at = np.arange(count) / every
+        shares = np.stack([np.interp(at, np.arange(pan.shape[1]), p) for p in pan[v].T])
+        y = np.stack([x * lerp(g[v] * share) for share in shares], axis=1)
+        buses += y * wb[:, :, None]
         on = (w[:, k] != 0).any(axis=0) | (w[:, k + 1] != 0).any(axis=0)
-        np.maximum.at(peaks[v], k[on], np.maximum(np.abs(xl), np.abs(xr))[on])
+        np.maximum.at(peaks[v], k[on], np.abs(y).max(axis=1)[on])
     return buses, sends, peaks
+
+
+def ref_spread(y: np.ndarray, values: np.ndarray, jump: np.ndarray, start: int, step: int, a: int) -> np.ndarray:
+    """``values`` (points, channels) are those of all control points here."""
+    u = (a + np.arange(len(y)) - start) / step
+    k = np.clip(np.floor(u).astype(int), 0, len(values) - 2)
+    f = np.where(jump[k + 1], 1.0, np.clip(u - k, 0.0, 1.0))[:, None]
+    return y[:, None] * (values[k] * (1.0 - f) + values[k + 1] * f)
 
 
 def ref_read_hermite4(buf: np.ndarray, pos: np.ndarray) -> np.ndarray:

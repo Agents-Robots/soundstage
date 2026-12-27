@@ -1,14 +1,15 @@
 """Per-source rendering: the processing chain of ADR 0009 for one source or voice.
 
 ``SpatialRenderer``: emission side (dry timeline at the emission rate, pre-emphasis for the
-interpolator, air absorption and rear low-pass) feeding a delay line; reception side (per-ear read
-delays, fractional-delay read, ear stages, gains and pan). The emission side depends on where the
+interpolator, air absorption and rear low-pass) feeding a delay line; reception side: for each signal that the
+panner asks for (``panning.Feed``: one per ear, or one for all channels) the fractional-delay read, filters, and
+the gain into its channels. The emission side depends on where the
 sound is received (distance, rear factor), so each segment between jumps (cuts, teleports) has its
 own emission stages and delay line: after a cut to a farther camera the read goes back in emission
 time, to samples that must be filtered for the new camera, not the old one. At a jump a branch with
 every parameter held at its value before the jump reads the old line and is crossfaded out over
 10 ms. ``BedRenderer``: non-spatial sources, gain and fades only. Both render output samples
-``[a, b)`` chunk by chunk, keep their state in between, and return the stereo contribution and the
+``[a, b)`` chunk by chunk, keep their state in between, and return their contribution to the output's channels and the
 mono reverb send (None without a reverb or for beds without ``reverb_send_db``). A spatial renderer
 asked to continue after a gap (a chunk skipped by culling) restarts its delay line and filters with
 a warm-up; ``power`` estimates the output power per control point for culling. A one-shot renders
@@ -73,7 +74,7 @@ class RenderContext:
 class BedRenderer:
     def __init__(self, ctx: RenderContext, source: Source, dry: signals.DryGenerator):
         p = source.params
-        self.source, self.grid, self.dry = source, ctx.grid, dry
+        self.source, self.grid, self.dry, self.panner = source, ctx.grid, dry, ctx.panner
         self.gain = float(filters.db_to_gain(p["gain_db"]))
         self.send = None
         if ctx.send is not None and p["reverb_send_db"] is not None:
@@ -83,10 +84,10 @@ class BedRenderer:
 
     def render(self, a: int, b: int) -> tuple[np.ndarray, np.ndarray | None]:
         dry = self.dry.window(a, b)
-        return dry * self.gain, (dry.mean(axis=1) * self.send if self.send is not None else None)
+        return self.panner.bed(dry * self.gain), (dry.mean(axis=1) * self.send if self.send is not None else None)
 
     def power(self) -> np.ndarray:
-        """Estimated output power per control point (both channels and the send), for culling."""
+        """Estimated output power per control point (all channels and the send), for culling."""
         g = self.grid
         a = g.samples - g.step // 2
         return (self.gain ** 2 + (self.send or 0.0) ** 2) * self.dry.energy(a, a + g.step) / g.step
@@ -97,13 +98,11 @@ class _Branch:
 
     def __init__(self, start: int, index: int, r: SpatialRenderer):
         self.start, self.end = start, start + r.crossfade
-        d = r.delays
-        self.tau_l, self.tau_r = float(d.left[index]), float(d.right[index])
-        self.gain_l, self.gain_r = float(r.gain_l[index]), float(r.gain_r[index])
-        self.ear_l = [st.held(index) for st in r.ear_l]
-        self.ear_r = [st.held(index) for st in r.ear_r]
+        self.taus = [float(tau[index]) for tau in r.taus]
+        self.gains = [r.gain[index] * feed.pan(slice(index, index + 1))[0] for feed in r.feeds]
+        self.stages = [[st.held(index) for st in feed.stages] for feed in r.feeds]
         self.send_stages = [st.held(index) for st in r.send_stages]
-        self.tau_c = float(d.centre[index])
+        self.tau_c = float(r.delays.centre[index])
         self.send = float(r.send[index]) if r.send is not None else None
         self.later = float(r.ground.delay[index]) if r.ground is not None else 0.0
         self.banks = [st.held(index) for st in r.banks]
@@ -112,22 +111,21 @@ class _Branch:
     def render(self, r: SpatialRenderer, a: int, b: int) -> tuple[np.ndarray, np.ndarray | None]:
         t = np.arange(a, b) / r.rate
         ones = np.ones(b - a)
-        yl = self.line.read(r.interp, (t - self.tau_l) * r.fe, ones)
-        yr = self.line.read(r.interp, (t - self.tau_r) * r.fe, ones)
-        if self.banks:
-            yl += self.banks[0].process(self.line.read(r.interp, (t - self.tau_l - self.later) * r.fe, ones), a, b)
-            yr += self.banks[1].process(self.line.read(r.interp, (t - self.tau_r - self.later) * r.fe, ones), a, b)
-        for st in self.ear_l:
-            yl = st.process(yl, a, b)
-        for st in self.ear_r:
-            yr = st.process(yr, a, b)
+        out = np.empty((b - a, r.channels))
+        for i, (feed, tau, gains, stages) in enumerate(zip(r.feeds, self.taus, self.gains, self.stages)):
+            y = self.line.read(r.interp, (t - tau) * r.fe, ones)
+            if self.banks:
+                y += self.banks[i].process(self.line.read(r.interp, (t - tau - self.later) * r.fe, ones), a, b)
+            for st in stages:
+                y = st.process(y, a, b)
+            out[:, feed.first: feed.first + len(gains)] = y[:, None] * gains
         send = None
         if self.send is not None:
             send = self.line.read(r.interp, (t - self.tau_c) * r.fe, ones)
             for st in self.send_stages:
                 send = st.process(send, a, b)
             send = send * self.send
-        return np.stack([yl * self.gain_l, yr * self.gain_r], axis=1), send
+        return out, send
 
 
 class SpatialRenderer:
@@ -146,13 +144,14 @@ class SpatialRenderer:
         self.crossfade = int(round(CROSSFADE_S * ctx.rate))
         p = params
 
-        # read delays
+        # read delays: at the centre of the head, and of every signal that the panner makes of the source
         k = s["doppler_factor"] * p["doppler"]
         sync = bool(p["sync_to_picture"]) and p["mode"] == "once"
         tau0 = self._reference_delay(ctx, sync)
         self.delays = propagation.read_delays(path.tau, grid.step / grid.rate, path.jumps, k=k, tau0=tau0, sync=sync,
-                                              itd=ctx.panner.itd(path), audible=path.audible,
-                                              mirror=grid.times if path.backwards else None)
+                                              audible=path.audible, mirror=grid.times if path.backwards else None)
+        self.feeds, self.channels = ctx.panner.feeds(path, ctx.rate), ctx.panner.layout.count
+        self.taus = [self.delays.centre + feed.later for feed in self.feeds]
 
         # gains on the control grid
         g = float(filters.db_to_gain(p["gain_db"])) * filters.distance_gain(
@@ -175,8 +174,7 @@ class SpatialRenderer:
             g = g * hidden.gain
         self.hidden = hidden
         self.visibility = path.visibility
-        gl, gr = ctx.panner.gains(path)
-        self.gain_l, self.gain_r = g * gl, g * gr
+        self.gain = g  # of all channels; the panner's feeds share it out
 
         # reverb send: the distance law with the environment's room rolloff (EFX) times the send law's
         # gain (reverb.SendLaw), no pan or ear cues
@@ -204,29 +202,27 @@ class SpatialRenderer:
         self.segments = np.concatenate([[0], np.asarray(path.jumps, dtype=np.int64), [grid.count]])
         # all control points at once, for the culling estimate (``power``)
         self.emission_stages = self._emission_stages(0, grid.count)
-        self.ear_l, self.ear_r = ctx.panner.ear_stages(path, ctx.rate)
         self.send_stages = []
         if hidden is not None and hidden.stage is not None:
-            self.ear_l = [hidden.stage()] + self.ear_l
-            self.ear_r = [hidden.stage()] + self.ear_r
+            for feed in self.feeds:
+                feed.stages.insert(0, hidden.stage())
             if p["occlusion_mode"] == "occlusion" and self.send is not None:
                 self.send_stages = [hidden.stage()]
         if self.beam is not None and self.beam.stage is not None:
-            self.ear_l = [self.beam.stage()] + self.ear_l
-            self.ear_r = [self.beam.stage()] + self.ear_r
+            for feed in self.feeds:
+                feed.stages.insert(0, self.beam.stage())
             if self.send is not None:
                 self.send_stages = [self.beam.send_stage()] + self.send_stages
 
-        # the ground reflection: a second read per ear, later by its extra delay, through a filter bank
+        # the ground reflection: a second read per signal, later by its extra delay, through a filter bank
         if "ground" not in shared:
             shared["ground"] = None if path.bounce is None else ground.Reflection(
                 grid, path.bounce, path.jumps, ctx.geometry.c, signals.seed_for(source.id))
         self.ground = shared["ground"]
-        self.banks = [] if self.ground is None else [self.ground.stage(), self.ground.stage()]
+        self.banks = [] if self.ground is None else [self.ground.stage() for _ in self.feeds]
 
         # the first and last delay with which this source reads
-        d = self.delays
-        self.latest, self.earliest = np.maximum(d.left, d.right), np.minimum(d.left, d.right)
+        self.latest, self.earliest = np.maximum.reduce(self.taus), np.minimum.reduce(self.taus)
         if self.ground is not None:
             self.latest = self.latest + np.maximum(self.ground.delay, 0.0)
             self.earliest = self.earliest + np.minimum(self.ground.delay, 0.0)  # turbulence, where it is 0 almost
@@ -304,22 +300,20 @@ class SpatialRenderer:
         g, d, jumps = self.grid, self.delays, self.path.jumps
         t = np.arange(a, b) / self.rate
         rate = g.linear(d.rate, a, b, jumps)
-        left, right = t - g.cubic(d.left, a, b, jumps), t - g.cubic(d.right, a, b, jumps)
-        yl = self.line.read(self.interp, left * self.fe, rate)
-        yr = self.line.read(self.interp, right * self.fe, rate)
-        if self.ground is not None:
-            if self.ground.heard(a, b):
-                later = g.cubic(self.ground.delay, a, b, self.ground.breaks)
-                yl += self.banks[0].process(self.line.read(self.interp, (left - later) * self.fe, rate), a, b)
-                yr += self.banks[1].process(self.line.read(self.interp, (right - later) * self.fe, rate), a, b)
-            else:
-                for st in self.banks:
-                    st.state[:] = 0.0
-        for st in self.ear_l:
-            yl = st.process(yl, a, b)
-        for st in self.ear_r:
-            yr = st.process(yr, a, b)
-        out = np.stack([yl * g.linear(self.gain_l, a, b, jumps), yr * g.linear(self.gain_r, a, b, jumps)], axis=1)
+        reflected = self.ground is not None and self.ground.heard(a, b)
+        later = g.cubic(self.ground.delay, a, b, self.ground.breaks) if reflected else None
+        part = g.between(a, b)
+        out = np.empty((b - a, self.channels))
+        for i, (feed, tau) in enumerate(zip(self.feeds, self.taus)):
+            te = t - g.cubic(tau, a, b, jumps)
+            y = self.line.read(self.interp, te * self.fe, rate)
+            if reflected:
+                y += self.banks[i].process(self.line.read(self.interp, (te - later) * self.fe, rate), a, b)
+            elif self.banks:
+                self.banks[i].state[:] = 0.0
+            for st in feed.stages:
+                y = st.process(y, a, b)
+            g.spread(y, self.gain[part, None] * feed.pan(part), part.start, a, out, feed.first, jumps)
         send = None
         if self.send is not None:
             yc = self.line.read(self.interp, (t - g.cubic(d.centre, a, b, jumps)) * self.fe, rate)
@@ -329,7 +323,7 @@ class SpatialRenderer:
         return out, send
 
     def power(self) -> np.ndarray:
-        """Estimated output power per control point (both ears and the reverb send), for culling:
+        """Estimated output power per control point (the channels and the reverb send), for culling:
         the gains times the share of the sample's power each path's filters pass (its band
         spectrum, shifted by the pitch, weighted by their responses every ``FILTER_STEP`` control
         points; of several spectra the one that passes most) times the dry signal's mean square
@@ -354,8 +348,8 @@ class SpatialRenderer:
             shares = [part @ w for part, (_, w) in zip(np.split(r, bounds, axis=1), self.spectra)]
             return np.interp(np.arange(n), idx, np.max(shares, axis=0))
 
-        ears = common if self.ground is None else common * self.ground.power_response(f, idx)
-        g2 = self.gain_l ** 2 * passed(self.ear_l, ears) + self.gain_r ** 2 * passed(self.ear_r, ears)
+        direct = common if self.ground is None else common * self.ground.power_response(f, idx)
+        g2 = self.gain ** 2 * sum(feed.power * passed(feed.stages, direct) for feed in self.feeds)
         if self.send is not None:
             g2 = g2 + self.send ** 2 * passed(self.send_stages, common)
         return g2 * self.dry.energy(a, b) / (b - a)
@@ -365,7 +359,7 @@ class SpatialRenderer:
         states, warmed up over ``WARMUP_S`` of output before ``a``."""
         s = max(a - int(WARMUP_S * self.rate), self.grid.start)
         self._open(self.grid.index_of(s))
-        for st in (*self.ear_l, *self.ear_r, *self.send_stages, *self.banks):
+        for st in (*(st for feed in self.feeds for st in feed.stages), *self.send_stages, *self.banks):
             st.state[:] = 0.0
         self.branches = []
         self.next = s
@@ -374,7 +368,7 @@ class SpatialRenderer:
 
     def render(self, a: int, b: int) -> tuple[np.ndarray, np.ndarray | None]:
         if self.span is not None and (b <= self.span[0] or a >= self.span[1]):
-            return np.zeros((b - a, 2)), (np.zeros(b - a) if self.send is not None else None)
+            return np.zeros((b - a, self.channels)), (np.zeros(b - a) if self.send is not None else None)
         if a != self.next and (self.next is not None or a - self.grid.start > int(WARMUP_S * self.rate)):
             self._restart(a)
         elif self.next is None:  # the grid starts a few steps early: a jump there is already past
@@ -386,7 +380,7 @@ class SpatialRenderer:
     def _run(self, a: int, b: int) -> tuple[np.ndarray, np.ndarray | None]:
         """Samples [a, b) through the chain, going on from its state. Also the warm-up of a restart, in
         silence before a one-shot's span too: a jump in it changes the segment that is read."""
-        out = np.empty((b - a, 2))
+        out = np.empty((b - a, self.channels))
         send_out = np.empty(b - a) if self.send is not None else None
         cuts = sorted(n for n in self.jump_starts if a < n < b)
         edges = [a, *cuts, b]
@@ -424,7 +418,7 @@ class SpatialRenderer:
         # per-frame tracks for the debug plot (control points nearest to each frame start)
         frames = np.arange(scene.frame_start, scene.frame_end + 1)
         idx = np.clip(((frames - scene.frame_start) / scene.fps * g.rate - g.start) // g.step, 0, g.count - 1).astype(int)
-        level = np.sqrt(self.gain_l ** 2 + self.gain_r ** 2)
+        level = np.abs(self.gain) * np.sqrt(sum(feed.power for feed in self.feeds))
         if self.beam is not None and self.beam.stage is not None:
             level = level * self.beam.level
         if self.dry.automation is not None:

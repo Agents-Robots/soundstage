@@ -5,8 +5,8 @@
 - Panners (registry ``PANNERS``, setting ``panner``): ``amplitude`` (pan law only) and ``hybrid``
   (pan law with the level difference limited to ``ild_limit_db`` off-screen and growing to that of a sphere
   close to the head, scaled by ``near_ild``; Woodworth ITD scaled by ``itd_scale``, Brown-Duda head
-  shadow per ear scaled by ``head_shadow``, rear cue). A panner supplies per-ear delays, per-ear
-  stages and gains from the path (ADR 0009); ``binaural`` follows in Phase 4.
+  shadow per ear scaled by ``head_shadow``, rear cue). A panner states the channels it renders
+  (``engine/layout.py``) and supplies, from the path, the signals that make them (``Feed``, ADR 0009).
 - Screen-relative panning (setting ``pan_reference = "screen"``, the default): the lateral sine is remapped so
   that a source in the frame is heard, on loudspeakers at +-30 deg, where a viewer sees it on a
   screen whose edges are ``screen_edge_deg`` from the centre (tangent law); off-screen directions
@@ -17,9 +17,12 @@ Spec: docs/spec/signal-model.md#panning; decision: ADR 0007.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
 import numpy as np
 
-from soundstage.engine import filters
+from soundstage.engine import filters, layout
 
 
 def sine_law(lateral: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -133,30 +136,51 @@ def woodworth_itd(lateral: np.ndarray, head_radius: float, speed_of_sound: float
     return scale * (head_radius / speed_of_sound) * (theta + np.sin(theta))
 
 
+@dataclass
+class Feed:
+    """One signal of a source on its way from the delay line to the output: read at its own time, through its own
+    filters, then into one or more channels."""
+
+    pan: Callable[[slice], np.ndarray]  # gains (points, channels) of a stretch of control points
+    power: np.ndarray | float  # the sum of their squares, over the channels that say how loud a sound is
+    first: int = 0  # its first channel in the output
+    later: np.ndarray | float = 0.0  # seconds after the centre of the head
+    stages: list = field(default_factory=list)
+
+
 class AmplitudePanner:
     name = "amplitude"
+    layout = layout.STEREO
     rear_cue = False
+    coherence = 1.0
+    """Expected correlation of what this panner makes of a sound with the pan law alone (the far field)."""
 
     def __init__(self, settings: dict):
         self.settings = settings
         self.law = PAN_LAWS[settings["pan_law"]]
 
-    def itd(self, path) -> np.ndarray | None:
-        return None
-
-    def ear_stages(self, path, rate: int) -> tuple[list, list]:
-        return [], []
-
     def pan_gains(self, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
         return self.law(lateral)
 
-    def gains(self, path) -> tuple[np.ndarray, np.ndarray]:
-        return self.pan_gains(path.lateral, path.distance)
+    def far(self, q: np.ndarray, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, int]:
+        """Gains (points, voices, channels) of voices in the far field, and how many control points these points are
+        apart. Given are the voices' places ``q`` (points, voices, 3) every ``farfield.COARSE`` control points, and
+        their lateral position and distance at every one."""
+        return np.stack(self.pan_gains(lateral, distance), axis=2), 1
+
+    def feeds(self, path, rate: int) -> list[Feed]:
+        gains = np.stack(self.pan_gains(path.lateral, path.distance), axis=1)
+        return [Feed(gains.__getitem__, (gains ** 2).sum(axis=1))]
+
+    def bed(self, x: np.ndarray) -> np.ndarray:
+        """A stereo bed (n, 2) in the output's channels."""
+        return x
 
 
 class HybridPanner(AmplitudePanner):
     name = "hybrid"
     rear_cue = True
+    coherence = 0.5  # time difference and head shadow decorrelate the highs
 
     def __init__(self, settings: dict):
         super().__init__(settings)
@@ -181,22 +205,20 @@ class HybridPanner(AmplitudePanner):
         gl[near], gr[near] = left / level, right / level
         return gl, gr
 
-    def itd(self, path) -> np.ndarray | None:
-        s = self.settings
-        if s["itd_scale"] <= 0:
-            return None
-        return woodworth_itd(path.lateral, s["head_radius"], s["speed_of_sound"], s["itd_scale"])
-
-    def ear_stages(self, path, rate: int) -> tuple[list, list]:
-        s = self.settings
-        if s["head_shadow"] <= 0:
-            return [], []
-        stages = []
-        for cos_theta in (-path.lateral, path.lateral):  # left ear axis -X, right ear +X
-            alpha = filters.head_shadow_alpha(cos_theta, s["head_shadow"])
-            b0, b1, a1 = filters.head_shadow_coefficients(alpha, s["head_radius"], s["speed_of_sound"], rate)
-            stages.append([filters.ShelfStage(path.grid, b0, b1, a1, path.jumps)])
-        return stages[0], stages[1]
+    def feeds(self, path, rate: int) -> list[Feed]:
+        """One for each ear."""
+        s, out = self.settings, []
+        half = 0.0
+        if s["itd_scale"] > 0:
+            half = 0.5 * woodworth_itd(path.lateral, s["head_radius"], s["speed_of_sound"], s["itd_scale"])
+        for ear, (side, gain) in enumerate(zip((-1.0, 1.0), self.pan_gains(path.lateral, path.distance))):
+            stages = []
+            if s["head_shadow"] > 0:
+                alpha = filters.head_shadow_alpha(side * path.lateral, s["head_shadow"])  # ear axis -X or +X
+                b0, b1, a1 = filters.head_shadow_coefficients(alpha, s["head_radius"], s["speed_of_sound"], rate)
+                stages = [filters.ShelfStage(path.grid, b0, b1, a1, path.jumps)]
+            out.append(Feed(gain[:, None].__getitem__, gain ** 2, ear, -side * half, stages))
+        return out
 
 
 PANNERS = {"amplitude": AmplitudePanner, "hybrid": HybridPanner}

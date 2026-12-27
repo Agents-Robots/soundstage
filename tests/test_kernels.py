@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from soundstage.engine import kernels as k
+from soundstage.engine.control import ControlGrid
 
 RATE = 48000
 rng = np.random.default_rng(7)
@@ -16,8 +17,8 @@ def test_optimal2x_and_hermite_match_references():
     assert np.allclose(k.read_hermite4(buf, pos, np.empty(len(pos))), k.ref_read_hermite4(buf, pos), atol=1e-12)
 
 
-@pytest.mark.parametrize("block", [1024, 37])
-def test_far_mix_matches_reference(block):
+@pytest.mark.parametrize("block, channels, every", [(1024, 2, 1), (37, 2, 1), (1024, 4, 4), (37, 1, 3)])
+def test_far_mix_matches_reference(block, channels, every):
     cycle, once = rng.standard_normal(200), rng.standard_normal(300)
     bufs = np.concatenate([cycle[-4:], cycle, cycle[:4], once])  # a loop padded with its ends, a one-shot
     n_bands, count, step, a, n = 5, 14, 32, 10, 400
@@ -27,20 +28,34 @@ def test_far_mix_matches_reference(block):
     period, offset = np.array([200.0, 0.0, 200.0, 0.0]), np.array([4.0, 0.0, 4.0, 0.0])
     origin, pitch, phase = rng.uniform(0, 50, voices), rng.uniform(0.85, 1.15, voices), rng.uniform(0, 199, voices)
     e_ctl = 2.0 * step * np.arange(count)[None, :] + rng.uniform(-3, 3, (voices, count)) + rng.uniform(-80, 40, (voices, 1))
-    gl, gr, gs = (rng.uniform(0, 1, (voices, count)) for _ in range(3))
+    g, gs = (rng.uniform(0, 1, (voices, count)) for _ in range(2))
+    pan = rng.uniform(-1, 1, (voices, (count - 1) // every + 2, channels))
     gs[1] = 0.0  # no reverb send
     lo = rng.integers(0, n_bands - 1, (voices, count))
     wts = rng.uniform(0, 1, (voices, count, 4)) * (rng.uniform(size=(voices, count, 4)) > 0.3)
     wts[2, 5:8] = 0.0  # silent intervals
     frac = rng.uniform(0, 1, (voices, count))
-    buses, sends, peaks = np.zeros((2 * n_bands, n, 2)), np.zeros((n_bands, n)), np.zeros((voices, count))
-    k.far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, gl, gr, gs, lo, wts, frac,
+    buses, sends, peaks = np.zeros((2 * n_bands, n, channels)), np.zeros((n_bands, n)), np.zeros((voices, count))
+    k.far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo, wts, frac,
               n_bands, 0, step, a, block, buses, sends, peaks)
-    ref = k.ref_far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, gl, gr, gs, lo, wts,
-                        frac, n_bands, 0, step, a, n)
+    ref = k.ref_far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo,
+                        wts, frac, n_bands, 0, step, a, n)
     for got, want in zip((buses, sends, peaks), ref):
         assert np.allclose(got, want, atol=1e-9)
     assert np.abs(buses).max() > 0.1 and np.abs(sends).max() > 0.1
+
+
+def test_spread_matches_reference_from_any_stretch_of_control_points():
+    grid = ControlGrid(start=-96, count=30, rate=RATE)
+    values, y = rng.uniform(-1, 1, (grid.count, 3)), rng.standard_normal(2000)
+    mask = np.zeros(grid.count + 2)
+    mask[[7, 8, 20]] = 1
+    for a, b in ((-150, 1500), (0, 48), (431, 432), (900, 1420)):  # beyond both ends, one step, one sample, a stretch
+        out, points = np.full((b - a, 5), 9.0), grid.between(a, b)
+        grid.spread(y[: b - a], values[points], points.start, a, out, 1, jumps=[7, 8, 20])
+        assert np.allclose(out[:, 1:4], k.ref_spread(y[: b - a], values, mask, grid.start, grid.step, a), atol=1e-12)
+        assert np.allclose(out[:, 1:4], y[: b - a, None] * grid.linear(values, a, b, [7, 8, 20]), atol=1e-12)
+        assert (out[:, [0, 4]] == 9.0).all()
 
 
 def test_svf_cascade_matches_the_bilinear_transform():

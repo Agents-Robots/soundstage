@@ -2,8 +2,8 @@
 
 Each far voice costs one interpolated read and a few multiply-adds per output sample
 (``kernels.far_mix``): the dry signal is read from a buffer shared by all voices of the same sample
-(pitch, Doppler and travel delay combined in the read position), scaled by its gains and amplitude
-pan, and added into per-group buses. The buses cluster the voices by distance and occlusion, not by
+(pitch, Doppler and travel delay combined in the read position), scaled by its gains and its share of
+every output channel, and added into per-group buses. The buses cluster the voices by distance and occlusion, not by
 direction: one bus per distance band (no air absorption, then 25 m to 12.8 km, sqrt(2) apart), open
 and occluded. A voice's contribution is split between the two bands around its distance (weights
 linear in log distance) and between open (visibility v) and occluded (1 - v, times the
@@ -61,15 +61,18 @@ BATCH = 64
 """Voices whose control arrays a task computes at once."""
 MIX_BLOCK = 1024
 """Output samples ``far_mix`` adds every voice of a batch into before moving on (cache-sized buses)."""
+BUS_SAMPLES = 400_000
+"""Samples (times channels) of a task's buses. A chunk of an output with more channels than two is mixed and filtered in
+pieces."""
 
 
-def coherence(params: dict, panner: str) -> float:
+def coherence(params: dict, panner) -> float:
     """Expected correlation of a source's near and far renders, for the crossfade law: the same dry
-    signal for one-shots and for loops at pitch 1 (the amplitude panner: identical but for the filters;
-    the hybrid panner's ITD and head shadow decorrelate the highs), unrelated phases for other loops."""
+    signal for one-shots and for loops at pitch 1, as far as the panner lets them be alike, unrelated phases for
+    other loops."""
     if params["mode"] == "loop" and (params["pitch"] != 1.0 or params["pitch_jitter"]):
         return 0.0
-    return 1.0 if panner == "amplitude" else 0.5
+    return panner.coherence
 
 
 def crossfade(u: np.ndarray, rho: float) -> tuple[np.ndarray, np.ndarray]:
@@ -389,8 +392,9 @@ class FarField:
 
     def _control(self, ids: list[int], parts: list[Part], j0: int, j1: int, c0: int, c1: int, spans):
         """Control arrays over control points j0..j1 for the voices ``ids``, vectorized over them:
-        emission index e, gains left, right and send (B, n), lower band (B, n), bus weights
-        (B, n, 4), the weight of the band above (B, n), and which voices sound at all (B,)."""
+        emission index e and gain (B, n), the share of every channel (B, points, channels) and how many control
+        points these are apart, send gain and lower band (B, n), bus weights (B, n, 4), the weight of the band above
+        (B, n), and which voices sound at all (B,)."""
         grid, geo, s = self.grid, self.geo, self.scene.settings
         J = np.arange(j0, j1 + 1)
         t = grid.times[J]
@@ -445,7 +449,7 @@ class FarField:
         tau_read = k * (tau - tau0) + np.where(sync, 0.0, tau0)
         e = (t[:, None] - tau_read) * self.fe
         ts = grid.samples[J]
-        # gains common to the stereo output and the send
+        # gains common to the output and the send
         common = self._jump_mask(bad)
         fade = int(round(TIER_FADE_S * self.rate))
         block_of = None
@@ -457,7 +461,7 @@ class FarField:
                     prm["frame"] is not None or prm["end_frame"] is not None):
                 common[:, col] *= self._envelope(v, e[:, col])
             if pt.fade_in or pt.fade_out:
-                fin, fout = crossfade((ts - c0) / fade, coherence(prm, s["panner"]))
+                fin, fout = crossfade((ts - c0) / fade, coherence(prm, self.ctx.panner))
                 common[:, col] *= fin if pt.fade_in else fout
             if pt.gate is not None:
                 if block_of is None:
@@ -477,7 +481,7 @@ class FarField:
         if self.scene.src_ground is not None:
             g = g * self._ground_gain(t, voices, sounds)
         open_w, occ_w = self._occlusion(t, voices, sounds)
-        gl, gr = self.ctx.panner.pan_gains(lateral, distance)
+        pan, every = self.ctx.panner.far(qc, lateral, distance)
         air = np.array([prm["air_absorption"] for prm in prms])
         lo, frac = band_weights(distance * air)
         w = np.stack([(1.0 - frac) * open_w, frac * open_w, (1.0 - frac) * occ_w, frac * occ_w], axis=2)
@@ -502,7 +506,7 @@ class FarField:
                 for key, (lo_, hi_) in ranges.items():
                     st = v.stats.get(key)
                     v.stats[key] = (min(st[0], lo_[col]), max(st[1], hi_[col])) if st else (lo_[col], hi_[col])
-        return (np.ascontiguousarray(e.T), np.ascontiguousarray((g * gl).T), np.ascontiguousarray((g * gr).T),
+        return (np.ascontiguousarray(e.T), np.ascontiguousarray(g.T), np.ascontiguousarray(pan.transpose(1, 0, 2)), every,
                 np.ascontiguousarray(gs.T), np.ascontiguousarray(lo.T), np.ascontiguousarray(w.transpose(1, 0, 2)),
                 np.ascontiguousarray(frac.T), sounds)
 
@@ -599,15 +603,54 @@ class FarField:
                 occ_w[:, col] = low - open_w[:, col]
         return open_w, occ_w
 
+    def _batch(self, parts: list[Part], j0: int, j1: int, c0: int, c1: int, spans, peaks: dict) -> tuple:
+        """What ``kernels.far_mix`` needs of those of the voices ``parts`` that sound: how each reads its buffer, its
+        control arrays, and the array for its peaks, which is entered in ``peaks``."""
+        e, g, pan, every, gs, lo, w, fr, sounds = self._control([pt.voice for pt in parts], parts, j0, j1, c0, c1, spans)
+        rows = np.nonzero(sounds)[0]
+        ids = np.array([parts[r].voice for r in rows], dtype=np.int64)
+        pk = np.zeros((len(rows), e.shape[1]))
+        for r, vi in enumerate(ids):
+            peaks[int(vi)] = pk[r]
+        return ((self.v_start[ids], self.v_len[ids], self.v_period[ids], self.v_offset[ids], self.v_origin[ids],
+                 self.v_pitch[ids], self.v_phase[ids]),
+                (e[rows], g[rows], pan[rows], every, gs[rows], lo[rows], w[rows], fr[rows]), pk)
+
+    def _filter(self, buses: np.ndarray, sends: np.ndarray, states: dict, y: np.ndarray, send: np.ndarray) -> None:
+        """Add the buses to ``y`` (n, channels) and the send buses to ``send`` (n,), each through the filters of its
+        distance and the occluded ones through their low-pass (``states`` carried)."""
+        n = len(y)
+        occ = np.full((n, 1), self.occ_gain)
+        for b in range(2 * N_BANDS):
+            band, occluded = b % N_BANDS, b >= N_BANDS
+            ringing = np.any(states["air"][b]) or occluded and np.any(states["occ"][band])
+            if not np.any(buses[b]) and not ringing:
+                continue
+            air = self.bus_air[band]
+            for ch in range(y.shape[1]):
+                x = np.ascontiguousarray(buses[b, :, ch])
+                if air is not None:
+                    x = kernels.svf_cascade(x, air, states["air"][b, ch], np.empty(n))
+                if occluded:
+                    x = kernels.onepole_cascade(x, occ, states["occ"][band, ch], np.empty(n))
+                y[:, ch] += x
+        for band in range(N_BANDS):
+            if not np.any(sends[band]) and not np.any(states["send"][band]):
+                continue
+            air = self.bus_air[band]
+            send += sends[band] if air is None else kernels.svf_cascade(
+                np.ascontiguousarray(sends[band]), air, states["send"][band], np.empty(n))
+
     def render(self, parts: list[Part], c0: int, c1: int, spans, pool) -> tuple[dict, dict, dict]:
-        """The far voices' contributions over output samples [c0, c1): per group stereo (n, 2) and
+        """The far voices' contributions over output samples [c0, c1): per group the output (n, channels) and
         mono send (n,), and per voice the peak per control point (for the report)."""
         if not parts:
             return {}, {}, {}
         grid = self.grid
         j0 = grid.index_of(c0)
         j1 = min(grid.index_of(c1 - 1) + 1, grid.count - 1)
-        n = c1 - c0
+        n, channels = c1 - c0, self.ctx.panner.layout.count
+        pieces = [(a, min(a + BUS_SAMPLES // channels, n)) for a in range(0, n, BUS_SAMPLES // channels)]
         groups: dict[str, list[Part]] = {}
         for pt in parts:
             groups.setdefault(self.voices[pt.voice].group, []).append(pt)
@@ -617,55 +660,25 @@ class FarField:
         # bus filter states (the filters are linear, so filtering per task equals filtering the sum)
         tasks = [(g, t, members[t::TASKS]) for g, members in groups.items() for t in range(TASKS)]
 
-        occ = np.full((n, 1), self.occ_gain)
-
         def task(item):
             g, t, members = item
             states = self.states.setdefault((g, t), {
-                "air": np.zeros((2 * N_BANDS, 2, filters.AIR_SECTIONS, 2)),  # per bus and channel
-                "occ": np.zeros((N_BANDS, 2, 1)),  # the occluded buses' low-pass
+                "air": np.zeros((2 * N_BANDS, channels, filters.AIR_SECTIONS, 2)),  # per bus and channel
+                "occ": np.zeros((N_BANDS, channels, 1)),  # the occluded buses' low-pass
                 "send": np.zeros((N_BANDS, filters.AIR_SECTIONS, 2))})
             if not members and not any(np.any(st) for st in states.values()):
                 return g, None, None, {}
-            buses = np.zeros((2 * N_BANDS, n, 2))
-            sends = np.zeros((N_BANDS, n))
-            peaks = {}
-            for a in range(0, len(members), BATCH):
-                batch = members[a:a + BATCH]
-                e, gl, gr, gs, lo, w, fr, sounds = self._control([pt.voice for pt in batch], batch, j0, j1, c0, c1,
-                                                                 spans)
-                if not sounds.any():
-                    continue
-                rows = np.nonzero(sounds)[0]
-                ids = np.array([batch[r].voice for r in rows], dtype=np.int64)
-                pk = np.zeros((len(rows), e.shape[1]))
-                kernels.far_mix(self.bufcat, self.v_start[ids], self.v_len[ids], self.v_period[ids],
-                                self.v_offset[ids], self.v_origin[ids], self.v_pitch[ids], self.v_phase[ids],
-                                e[rows], gl[rows], gr[rows], gs[rows], lo[rows], w[rows], fr[rows], N_BANDS,
-                                int(grid.samples[j0]), grid.step, c0, MIX_BLOCK, buses, sends, pk)
-                for r, vi in enumerate(ids):
-                    peaks[int(vi)] = pk[r]
-            y = np.zeros((n, 2))
-            for b in range(2 * N_BANDS):
-                band, occluded = b % N_BANDS, b >= N_BANDS
-                ringing = np.any(states["air"][b]) or occluded and np.any(states["occ"][band])
-                if not np.any(buses[b]) and not ringing:
-                    continue
-                air = self.bus_air[band]
-                for ch in (0, 1):
-                    x = np.ascontiguousarray(buses[b, :, ch])
-                    if air is not None:
-                        x = kernels.svf_cascade(x, air, states["air"][b, ch], np.empty(n))
-                    if occluded:
-                        x = kernels.onepole_cascade(x, occ, states["occ"][band, ch], np.empty(n))
-                    y[:, ch] += x
-            send = np.zeros(n)
-            for band in range(N_BANDS):
-                if not np.any(sends[band]) and not np.any(states["send"][band]):
-                    continue
-                air = self.bus_air[band]
-                send += sends[band] if air is None else kernels.svf_cascade(
-                    np.ascontiguousarray(sends[band]), air, states["send"][band], np.empty(n))
+            peaks, y, send = {}, np.zeros((n, channels)), np.zeros(n)
+            batches = (self._batch(members[a:a + BATCH], j0, j1, c0, c1, spans, peaks)
+                       for a in range(0, len(members), BATCH))
+            if len(pieces) > 1:  # every piece needs all of them
+                batches = list(batches)
+            for a, b in pieces:
+                buses, sends = np.zeros((2 * N_BANDS, b - a, channels)), np.zeros((N_BANDS, b - a))
+                for voices, controls, pk in batches:
+                    kernels.far_mix(self.bufcat, *voices, *controls, N_BANDS, int(grid.samples[j0]), grid.step, c0 + a,
+                                    MIX_BLOCK, buses, sends, pk)
+                self._filter(buses, sends, states, y[a:b], send[a:b])
             return g, y, send, peaks
 
         mixed, sends, peaks = {}, {}, {}

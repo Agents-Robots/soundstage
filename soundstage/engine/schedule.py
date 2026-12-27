@@ -133,11 +133,12 @@ def culled_voice(r, plan: np.ndarray | None, ci: int | None, c0: int, c1: int,
     if not (before or after) or not f:
         return None, None
     up = signals.raised_cosine(f)
-    out, send = np.zeros((c1 - c0, 2)), None
+    out, send = None, None
     for at, gain, wanted in ((c0, up[::-1], before), (c1 - f, up, after)):
         if not wanted:
             continue
         y, sd = r.render(at, at + f)  # fading in restarts the voice (warm-up) before at
+        out = np.zeros((c1 - c0, y.shape[1])) if out is None else out
         out[at - c0: at - c0 + f] += y * gain[:, None]
         if sd is not None:
             send = np.zeros(c1 - c0) if send is None else send
@@ -274,13 +275,13 @@ class Tiers:
             if ending or starting:
                 fade_in, fade_out = farfield.crossfade(
                     (np.arange(c0, b) - c0) / self.fade,
-                    farfield.coherence(self.sources[i].params, self.job.ctx.scene.settings["panner"]))
+                    farfield.coherence(self.sources[i].params, self.job.ctx.panner))
                 w = fade_out if ending else fade_in
                 y = y * w[:, None]
                 sd = sd * w if sd is not None else None
             contrib, send = plus(contrib, y), plus(send, sd)
         if contrib is not None and b < c1:
-            contrib = np.concatenate([contrib, np.zeros((c1 - b, 2))])
+            contrib = np.concatenate([contrib, np.zeros((c1 - b, contrib.shape[1]))])
             send = np.concatenate([send, np.zeros(c1 - b)]) if send is not None else None
         if contrib is not None and ci is not None:
             self.out.note_peaks(i, contrib, c0, c1)
