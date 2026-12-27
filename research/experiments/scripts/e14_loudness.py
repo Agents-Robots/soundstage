@@ -5,6 +5,7 @@ implementation; the true-peak limiter on a loud mix with transients.
 Writes research/figures/e14_limiter.png. Needs ffmpeg on PATH.
 """
 
+import itertools
 import re
 import subprocess
 import tempfile
@@ -21,8 +22,9 @@ from common import RATE, render, sample, save, scene, sine, table
 TMP = Path(tempfile.mkdtemp(prefix="e14_"))
 
 
-def tone(levels_db, seconds, f=1000.0) -> np.ndarray:
-    parts = [10 ** (db / 20) * np.sin(2 * np.pi * f * np.arange(int(s * RATE)) / RATE) for db, s in zip(levels_db, seconds)]
+def tone(levels_db, seconds, hz=(1000.0,)) -> np.ndarray:
+    parts = [10 ** (db / 20) * np.sin(2 * np.pi * f * np.arange(int(s * RATE)) / RATE)
+             for db, s, f in zip(levels_db, seconds, itertools.cycle(hz))]
     x = np.concatenate(parts)
     return np.stack([x, x], axis=1)
 
@@ -65,6 +67,7 @@ def main() -> None:
         ("Tech 3342 #2: -20/-15", tone([-20, -15], [20, 20]), "LRA 5"),
         ("Tech 3342 #3: -40/-20", tone([-40, -20], [20, 20]), "LRA 20"),
         ("Tech 3342 #4: -50/-35/-20/-35/-50", tone([-50, -35, -20, -35, -50], [20] * 5), "LRA 15"),
+        ("50 Hz, then 1 kHz, both -20 dBFS, 20 s each", tone([-20, -20], [20, 20], (50.0, 1000.0)), "-"),
         ("true peak: fs/4 at 45 degrees, amplitude 0.5", faded(np.stack([tp, tp], axis=1)), "TP -6.02"),
     ]
 

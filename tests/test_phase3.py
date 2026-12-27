@@ -276,6 +276,21 @@ def test_loudness_range_matches_ebu_tech_3342_cases(pair, expected):
     assert report.loudness_range(np.stack([x, x], axis=1), RATE) == pytest.approx(expected, abs=0.1)
 
 
+def test_loudness_range_weights_frequencies():
+    # a tone of 50 Hz, then one of 1 kHz as strong: the range is what the K-weighting makes of them, here from the
+    # coefficients that BS.1770 gives for 48 kHz
+    from scipy.signal import freqz
+
+    stages = [([1.53512485958697, -2.69169618940638, 1.19839281085285], [1.0, -1.69065929318241, 0.73248077421585]),
+              ([1.0, -2.0, 1.0], [1.0, -1.99004745483398, 0.99007225036621])]
+    low, high = np.prod([np.abs(freqz(b, a, [50.0, 1000.0], fs=48000)[1]) for b, a in stages], axis=0)
+    t = np.arange(20 * 48000) / 48000
+    x = 0.1 * np.concatenate([np.sin(2 * np.pi * f * t) for f in (50.0, 1000.0)])
+    expected = 20 * np.log10(high / low)
+    assert expected > 3.0
+    assert report.loudness_range(np.stack([x, x], axis=1), 48000) == pytest.approx(expected, abs=0.1)
+
+
 def test_plot_is_written(make_scene, sine, tmp_path):
     frames = np.array([1.0, 60.0])
     scene = make_scene([{"sample": sine}], [[3, 10, 0]], visibility=(frames, np.ones((2, 1, 3))))

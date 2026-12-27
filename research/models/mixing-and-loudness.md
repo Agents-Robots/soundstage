@@ -63,10 +63,10 @@ flowchart LR
   limited master; decaying noise at −45 LUFS, which one correction leaves 0.4 LU short, is normalized to
   −16 ± 0.01 LUFS; report LUFS equals pyloudnorm within 0.01; true peak of an fs/4 sine at 45° phase
   −6.02 ± 0.1 dBTP (sample peak −9.03); loudness range on the EBU Tech 3342 cases 10, 5 and 20 LU
-  within 0.1.
+  within 0.1, and between tones of 50 Hz and 1 kHz the difference that BS.1770's coefficients make.
 - [E14](../experiments/E14-loudness-and-limiter.md): EBU Tech 3341 and 3342 signals and a rendered mix
-  against ffmpeg's meter; the limiter holds −1 dBTP as ffmpeg and an ideal reconstruction measure it
-  (−0.99 dBTP), with the stems still summing to the master.
+  against ffmpeg's meter; the limiter holds −1 dBTP as ffmpeg measures it (an ideal reconstruction finds
+  −0.89 dBTP, on a click with all frequencies up to 24 kHz), with the stems still summing to the master.
 
 ## References
 

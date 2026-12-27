@@ -29,11 +29,11 @@ def _db(value: float) -> float | None:
 
 
 def _k_weighted(audio: np.ndarray, rate: int) -> np.ndarray:
-    """BS.1770 K-weighting (the two pyloudnorm filter stages: high shelf, then high-pass)."""
-    x = np.asarray(audio, dtype=np.float64)
+    """BS.1770 K-weighting (the two pyloudnorm filter stages: high shelf, then high-pass) of (n, channels)."""
+    x = np.asarray(audio, dtype=np.float64).T  # pyloudnorm filters along the last axis
     for f in (IIRfilter(4.0, 1 / np.sqrt(2), 1500.0, rate, "high_shelf"), IIRfilter(0.0, 0.5, 38.0, rate, "high_pass")):
         x = f.apply_filter(x)
-    return x
+    return x.T
 
 
 def loudness_range(audio: np.ndarray, rate: int) -> float | None:
