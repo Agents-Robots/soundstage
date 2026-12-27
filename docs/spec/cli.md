@@ -436,7 +436,7 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
     "peak_dbfs": -6.31,
     "true_peak_dbtp": -6.31,
     "lufs_integrated": -22.88,
-    "loudness_range_lu": 3.57
+    "loudness_range_lu": 3.24
   },
   "processing": {},
   "reverb": "city",
@@ -446,13 +446,13 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
       "peak_dbfs": -8.34,
       "true_peak_dbtp": -8.3,
       "lufs_integrated": -25.35,
-      "loudness_range_lu": 5.34
+      "loudness_range_lu": 5.76
     },
     "reverb": {
       "peak_dbfs": -24.08,
       "true_peak_dbtp": -24.07,
       "lufs_integrated": -38.54,
-      "loudness_range_lu": 3.54
+      "loudness_range_lu": 3.81
     },
     "…": "one entry per group"
   },
@@ -506,6 +506,10 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
         1.0,
         1.0
       ],
+      "occlusion_db": [
+        0.0,
+        0.0
+      ],
       "occluded_frames": 0
     },
     {
@@ -541,6 +545,10 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
       "visibility": [
         1.0,
         1.0
+      ],
+      "occlusion_db": [
+        0.0,
+        0.0
       ],
       "occluded_frames": 0
     }

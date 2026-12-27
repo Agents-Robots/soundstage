@@ -142,7 +142,6 @@ quieter and duller.
 | The pitch bends too much as it passes | `--set doppler_factor=0.5` (0 = not at all) |
 | Too much echo | `--set reverb_send_db=-6` |
 | A sound is muffled although it is in view | An invisible or open object stands in the way (a helper mesh, a fence): custom property `sfx_occluder` with value 0 on that object |
-| A car on a road sounds thin | Outdoors the road adds weight: custom property `sfx_ground` with the text `asphalt` on the road (`grass`, `gravel`, `snow` … for other ground) |
 | It should come from everywhere (music, wind) | custom property `sfx_spatial` with value 0 on the speaker: no place, no distance |
 | A click where the loop starts again | custom property `sfx_loop_crossfade` with value 0.5 (seconds) on the speaker |
 

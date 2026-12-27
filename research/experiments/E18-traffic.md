@@ -86,7 +86,8 @@ Render time (s) and peak memory (GB), 60 s shot, scenes baked with every path:
   least-squares fit over `detail_voices` 16–128 against the most near voices alive at once gives
   0.17–0.21 s per near voice, on a base that grows from 26 s at 500 cars to 148 s at 10 000: about
   15 ms per far car, 1/15 of the full chain. 10 000 cars at the default 64 render in 172 s with
-  11.5 GB (6bb16ec: 174 s, 16.7 GB).
+  11.5 GB (6bb16ec: 174 s, 16.7 GB). Timed again in December 2026 with `--report`, two runs each:
+  193 s and 15.3 GB at 4beff0d, 196 s and 12.3 GB at f4a71cd. The tables here are from the older code.
 - Memory follows the near voices alive at once, not the number of cars. They peak at about
   2 × `detail_voices` (hysteresis 1.5 and renderers overlapping at chunk boundaries). The same fit
   gives 23–34 MB per near voice at the peak (6bb16ec: 63–110 MB), on a base of 3–9 GB that grows

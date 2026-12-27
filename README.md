@@ -11,7 +11,7 @@ from: the light dots are flying cars, the amber ones music, crowds and signs.*
 
 You put sounds on objects in a Blender scene: an engine hum on a ship, a door slam at frame 240,
 a beacon beeping every two seconds. SoundStage follows the camera through the animation and
-renders one stereo audio file in which every sound sits where the picture shows it. Close sounds
+renders one audio file, stereo unless you ask for more, in which every sound sits where the picture shows it. Close sounds
 are louder, sounds on the left come from the left, passing objects shift in pitch (Doppler),
 distant ones arrive late, as they would in air, and a source behind a building is muffled. The
 file starts exactly on the first frame, so it drops straight onto the video editor's timeline
@@ -33,7 +33,7 @@ cut changes, one more run makes the sound fit the picture again. The same scene 
 samples give the same sound, sample for sample, on the same installation.
 
 ```
-Blender scene (sounds on objects) ──▶ bake (camera + object paths) ──▶ render ──▶ stereo sound file ──▶ video editor
+Blender scene (sounds on objects) ──▶ bake (camera + object paths) ──▶ render ──▶ sound file ──▶ video editor
 ```
 
 There are two ways to run it. Both read the same scenes and make the same sound:
@@ -150,7 +150,7 @@ frames. The final check is by ear.
   ([E26](research/experiments/E26-ground-reflection.md)), is an option.
 - **Scale**: thousands of sources. The loudest 64 of each group run the full chain, the rest a
   cheaper far field; culling skips what is inaudible within an error budget. 10 000 flying cars,
-  each with its engine, render 60 s in under 3 minutes and 12 GB
+  each with its engine, render 60 s in 3.3 minutes and 12 GB
   ([E18](research/experiments/E18-traffic.md)).
 - **Output**: WAV (48 kHz, 32-bit float), FLAC, MP3 or OGG, aligned to the first frame; stereo, or sound from all
   around for a [360° video](docs/usage.md#360-videos) (AmbiX ambisonics, orders 1 to 7,
@@ -177,7 +177,7 @@ curves are computed from the plane's baked path and the speed of sound alone.*
 
 | Effect | Model | Measured in the render, against the known answer |
 |---|---|---|
-| Doppler and delay | One time-varying delay per source, driven by the geometry (Smith, Serafin, Abel, Berners 2002) | A 1 kHz tone on four vehicles stays within 0.11 % of the geometry; a blow 171.5 m away arrives after 500.09 ms (500.00) |
+| Doppler and delay | One time-varying delay per source, driven by the geometry (Smith, Serafin, Abel, Berners 2002) | A 1 kHz tone on four vehicles stays within 0.12 % of the geometry; a blow 171.5 m away arrives after 500.09 ms (500.00) |
 | Distance and air | Inverse distance law (OpenAL 1.1); ISO 9613-1 | −24.15 dB over four doublings (−24.08); −48.6 dB around 8 kHz at 686 m (−48.8) |
 | Motion and level | The field of a moving monopole (Morse and Ingard 1968) | Within 0.02 dB of the exact field, at passes of 30 to 250 m/s ([E22](research/experiments/E22-source-motion.md)) |
 | Faster than sound | All emissions that arrive at a time; N-wave of Carlson (NASA TP-1122) | Within 0.002 dB of a field summed emission by emission, at Mach 1.5 to 2.9 ([E30](research/experiments/E30-faster-than-sound.md)) |
@@ -216,8 +216,9 @@ The tool alone, without the examples, is on PyPI: `pip install soundstage` (or
 `'soundstage[plot]'` for the debug plot) gives the `soundstage` command (make, scan, bake, render,
 preview and more, see `soundstage --help`).
 
-For your own animation, continue with the [tutorial](docs/tutorial.md), then with
-[usage](docs/usage.md): samples, speakers and tags, baking, rendering, importing into Resolve.
+For your own animation, continue with the tutorial ([in Blender's panel](docs/tutorial-extension.md) or
+[on the command line](docs/tutorial.md)), then with [usage](docs/usage.md): samples, speakers and tags, baking,
+rendering, importing into Resolve.
 
 ## How long it takes
 
@@ -244,7 +245,7 @@ memory follows the near voices, not the sources:
 
 | | per source | per near voice (at most about 2 × `detail_voices` at once) | 10 000 cars, default |
 |---|---|---|---|
-| render | 15 ms | 0.17–0.21 s, 23–34 MB | 2.9 min, 12 GB |
+| render | 15 ms | 0.17–0.21 s, 23–34 MB | 3.3 min, 12 GB |
 | bake | 0.14–0.17 s | | 25 min |
 
 The bake gives the sources ranked beyond 2 × `detail_voices` the direct path only for their
@@ -286,7 +287,8 @@ this was within 17 % of the measured time.
 
 ## Documentation
 
-- [Tutorial](docs/tutorial.md): your first shot with sound, without a script
+- Your first shot with sound: [in Blender's panel](docs/tutorial-extension.md), or
+  [with Speaker objects and one command](docs/tutorial.md)
 - [Usage](docs/usage.md): speakers and tags, baking, rendering, importing into Resolve
 - [How a race film got its sound](docs/race-film.md): one shot from the first speaker to the mix,
   with the film's numbers
