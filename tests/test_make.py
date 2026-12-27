@@ -120,7 +120,8 @@ def test_make_does_not_write_a_stem_over_a_sound(shot, wav, tmp_path, capsys):
 def test_a_sound_with_variants(shot, wav, hum, tmp_path, capsys):
     steps = [wav(f"step{i}.wav", 0.2 * np.random.default_rng(i).standard_normal(RATE // 10)) for i in range(3)]
     sf.write(tmp_path / "step3.aiff", 0.2 * np.random.default_rng(3).standard_normal(RATE // 10), RATE)
-    subprocess.run(["ffmpeg", "-loglevel", "error", "-i", steps[0], str(tmp_path / "step4.m4a")], check=False)
+    if shutil.which("ffmpeg"):
+        subprocess.run(["ffmpeg", "-loglevel", "error", "-i", steps[0], str(tmp_path / "step4.m4a")], check=False)
     more = [*steps[1:], str(tmp_path / "step3.aiff")]
     if (tmp_path / "step4.m4a").exists():
         more.append(str(tmp_path / "step4.m4a"))

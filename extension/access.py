@@ -306,11 +306,11 @@ def write_scene(scene, key: str, value: object) -> None:
 
 def relative(path: str) -> str:
     """A path as it is stored: from the .blend's folder (``//``) where that is possible, so that a project can
-    be moved as a whole."""
+    be moved as a whole, also to another system: with ``/`` between folders on Windows too."""
     if not path or path.startswith("//") or not bpy.data.filepath or not os.path.isabs(path):
         return path
     try:
-        return bpy.path.relpath(path)
+        return bpy.path.relpath(path).replace(os.sep, "/")
     except ValueError:  # another drive on Windows
         return path
 
