@@ -67,7 +67,7 @@
         <img loading="lazy" src="img/sci-doppler.webp" width="1440" height="900" alt="Line chart: the frequency of a 1 kilohertz tone over seven seconds around the moment of passing, for a race car at 252 km/h (from 1256 down to 831 hertz), a propeller plane at 216 km/h (1203 to 860), a moving train at 108 km/h (1087 to 913) and an ambulance at 72 km/h (1062 to 945). A dashed line from the geometry lies on each curve.">
         <h2>Pitch follows the motion</h2>
         <p>A 1&nbsp;kHz test tone rides on four vehicles. Its frequency in the render (coloured)
-          stays within 0.11&nbsp;% of the frequency computed from the positions (dashed): a fast,
+          stays within 0.12&nbsp;% of the frequency computed from the positions (dashed): a fast,
           close pass snaps, a distant one glides.</p>
         <p class="model">Smith, Serafin, Abel and Berners 2002</p>
       </article>
@@ -83,9 +83,9 @@
         <img loading="lazy" src="img/sci-occlusion.webp" width="1440" height="900" alt="Two spectrograms of a motorbike over nine seconds, up to 8 kilohertz. With occlusion off the sound is even. With occlusion on, four dark spans mark the moments the bike is behind a house: the high frequencies almost vanish there, the low ones remain.">
         <h2>A house in the way</h2>
         <p>The same motorbike, with occlusion off and on. Behind each house the treble goes first
-          and the low notes bend around the corner: 12&nbsp;dB less at 250&nbsp;Hz, 21&nbsp;dB less
-          at 4&nbsp;kHz, as the open share of the sound path predicts.</p>
-        <p class="model">Tsingos and Gascuel 1997; Kapralos, Jenkin and Milios 2007</p>
+          and the low notes find a way around: up to 14&nbsp;dB less at 250&nbsp;Hz and 23&nbsp;dB less
+          at 4&nbsp;kHz, as the length of the detour predicts.</p>
+        <p class="model">Tsingos and Gascuel 1997; Kapralos, Jenkin and Milios 2007; ISO&nbsp;9613-2</p>
       </article>
       <article class="card">
         <img loading="lazy" src="img/sci-reverb.webp" width="1440" height="900" alt="Line chart: the decay of the reverberation after a click in three rooms, in decibels over five seconds. Living room: 0.47 seconds measured, 0.50 set. Gymnasium: 3.13 measured, 3.14 set. Chapel: 4.64 measured, 4.62 set. Each curve is a straight line on the dashed line of its preset.">
@@ -98,10 +98,10 @@
     </div>
 
     <div class="stats science-stats">
-      <div><b>22</b><span>model pages: formulas, choices, alternatives and limits</span></div>
-      <div><b>20</b><span>experiments, each with a script that reproduces its numbers</span></div>
+      <div><b>30</b><span>model pages: formulas, choices, alternatives and limits</span></div>
+      <div><b>34</b><span>experiments, each with a script that reproduces its numbers</span></div>
       <div><b>475</b><span>checks on the rendered sound of the feature video</span></div>
-      <div><b>235</b><span>automated tests, 34 of them through Blender</span></div>
+      <div><b>906</b><span>automated tests, 118 of them through Blender</span></div>
     </div>
 
     <h2 class="sub">Measured against the known answer</h2>
@@ -116,11 +116,11 @@
           <tr><th scope="row">Loss in the air at 686&nbsp;m, octave around 8&nbsp;kHz<small>ISO 9613-1</small></th><td>&minus;48.8&nbsp;dB</td><td>&minus;48.6&nbsp;dB</td></tr>
           <tr><th scope="row">A 1&nbsp;kHz tone on an ambulance at 72&nbsp;km/h, approaching<small>geometry</small></th><td>1061.6&nbsp;Hz</td><td>1061.6&nbsp;Hz</td></tr>
           <tr><th scope="row">The same tone, leaving<small>geometry</small></th><td>945.3&nbsp;Hz</td><td>945.2&nbsp;Hz</td></tr>
-          <tr><th scope="row">A motorbike behind a house, at 1&nbsp;kHz<small>open share of the Fresnel zone</small></th><td>&minus;13.6&nbsp;dB</td><td>&minus;13.6&nbsp;dB</td></tr>
+          <tr><th scope="row">A motorbike behind a house, at 1&nbsp;kHz<small>the ways around it, ISO 9613-2</small></th><td>&minus;19.8&nbsp;dB</td><td>&minus;20.6&nbsp;dB</td></tr>
           <tr><th scope="row">Reverb decay of the chapel<small>the preset's decay time</small></th><td>4.62&nbsp;s</td><td>4.64&nbsp;s</td></tr>
           <tr><th scope="row">Reverb against direct sound, walking from 3.5&nbsp;m to 16&nbsp;m<small>the send's distance law</small></th><td>&minus;12.80&nbsp;dB</td><td>&minus;12.80&nbsp;dB</td></tr>
           <tr><th scope="row">Lead of the near ear, source at the side<small>Woodworth's formula</small></th><td>0.321&nbsp;ms</td><td>0.318&nbsp;ms</td></tr>
-          <tr><th scope="row">A source behind the camera, at 6&nbsp;kHz<small>rear cue</small></th><td>&minus;4.72&nbsp;dB</td><td>&minus;4.71&nbsp;dB</td></tr>
+          <tr><th scope="row">A source behind the camera, at 6&nbsp;kHz<small>rear cue</small></th><td>&minus;5.00&nbsp;dB</td><td>&minus;4.99&nbsp;dB</td></tr>
         </tbody>
       </table>
     </div>
@@ -129,6 +129,11 @@
       the charts above are drawn from the same renders by
       <a href="https://github.com/Agents-Robots/soundstage/blob/main/tools/make_site_figures.py">one script</a>.
       The loudness meter reads within 0.06&nbsp;LU of the EBU test values and of ffmpeg's EBU&nbsp;R&nbsp;128 meter.</p>
+    <p class="fine">What the video does not show is measured in the experiments. A jet at Mach&nbsp;1.5 to 2.9 is within
+      0.002&nbsp;dB of a <a href="https://github.com/Agents-Robots/soundstage/blob/main/research/experiments/E30-faster-than-sound.md">field summed emission by emission</a>.
+      In a <a href="https://github.com/Agents-Robots/soundstage/blob/main/research/experiments/E32-ambisonics.md">360&deg; mix</a>, twelve lamps are heard within
+      0.003&deg; of where Blender's panoramic camera sees them. On headphones, the
+      <a href="https://github.com/Agents-Robots/soundstage/blob/main/research/experiments/E33-binaural.md">delay between the ears</a> is within 17&nbsp;&micro;s of the measured head's.</p>
 
     <h2 class="sub">Where the models come from</h2>
     <dl class="refs">
@@ -141,16 +146,24 @@
         <dd>OpenAL 1.1 Specification and Reference, 2005</dd></div>
       <div><dt>Direction and the head</dt>
         <dd>C. P. Brown, R. O. Duda, &ldquo;A Structural Model for Binaural Sound Synthesis&rdquo;, IEEE Trans. Speech and Audio Processing 6(5), 1998</dd>
-        <dd>R. S. Woodworth, <i>Experimental Psychology</i>, 1938</dd></div>
-      <div><dt>Level of moving sources</dt>
-        <dd>P. M. Morse, K. U. Ingard, <i>Theoretical Acoustics</i>, McGraw-Hill, 1968</dd></div>
+        <dd>R. S. Woodworth, <i>Experimental Psychology</i>, 1938</dd>
+        <dd>C. Armstrong, L. Thresh, D. Murphy, G. Kearney, &ldquo;A Perceptual Evaluation of Individual and Non-Individual HRTFs: A Case Study of the SADIE&nbsp;II Database&rdquo;, Applied Sciences 8(11), 2018</dd></div>
+      <div><dt>Loudspeakers and 360&deg;</dt>
+        <dd>V. Pulkki, &ldquo;Virtual Sound Source Positioning Using Vector Base Amplitude Panning&rdquo;, J. Audio Eng. Soc. 45(6), 1997</dd>
+        <dd>ITU-R BS.775-4, &ldquo;Multichannel stereophonic sound system with and without accompanying picture&rdquo;, 2022</dd>
+        <dd>RFC 8486, &ldquo;Ambisonics in an Ogg Opus Container&rdquo;, 2018 (the AmbiX convention)</dd></div>
+      <div><dt>Fast sources</dt>
+        <dd>P. M. Morse, K. U. Ingard, <i>Theoretical Acoustics</i>, McGraw-Hill, 1968</dd>
+        <dd>H. W. Carlson, &ldquo;Simplified sonic-boom prediction&rdquo;, NASA TP-1122, 1978</dd></div>
       <div><dt>Occlusion</dt>
         <dd>N. Tsingos, J.-D. Gascuel, &ldquo;Soundtracks for Computer Animation: Sound Rendering in Dynamic Environments with Occlusions&rdquo;, Graphics Interface 1997</dd>
-        <dd>B. Kapralos, M. Jenkin, E. Milios, &ldquo;Diffraction Modeling for Interactive Virtual Acoustical Environments&rdquo;, GRAPP 2007</dd></div>
+        <dd>B. Kapralos, M. Jenkin, E. Milios, &ldquo;Diffraction Modeling for Interactive Virtual Acoustical Environments&rdquo;, GRAPP 2007</dd>
+        <dd>ISO 9613-2:1996, &ldquo;Attenuation of sound during propagation outdoors, part 2: General method of calculation&rdquo;, with its screening</dd></div>
       <div><dt>Reverb</dt>
         <dd>J. A. Moorer, &ldquo;About This Reverberation Business&rdquo;, Computer Music Journal 3(2), 1979</dd>
         <dd>V. V&auml;lim&auml;ki, B. Holm-Rasmussen, B. Alary, H.-M. Lehtonen, &ldquo;Late Reverberation Synthesis Using Filtered Velvet Noise&rdquo;, Applied Sciences 7(5), 2017</dd>
-        <dd>R. Albrecht, T. Lokki, &ldquo;Adjusting the perceived distance of virtual speech sources by modifying binaural room impulse responses&rdquo;, ICAD 2013</dd></div>
+        <dd>R. Albrecht, T. Lokki, &ldquo;Adjusting the perceived distance of virtual speech sources by modifying binaural room impulse responses&rdquo;, ICAD 2013</dd>
+        <dd>J. Traer, J. H. McDermott, &ldquo;Statistics of natural reverberation enable perceptual separation of sound and space&rdquo;, PNAS 113(48), 2016</dd></div>
       <div><dt>Filters, loops and loudness</dt>
         <dd>V. Zavalishin, &ldquo;The Art of VA Filter Design&rdquo;, 2020</dd>
         <dd>M. Fink, M. Holters, U. Z&ouml;lzer, &ldquo;Signal-Matched Power-Complementary Cross-Fading and Dry-Wet Mixing&rdquo;, DAFx 2016</dd>

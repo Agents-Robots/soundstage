@@ -148,6 +148,7 @@ section { padding-top: var(--gap); }
 .way { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 32px 48px; align-items: start; margin-top: 96px; color: var(--soft); }
 .way.agent { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin-top: 72px; padding-top: 44px; border-top: 1px solid var(--line); }
 .way .fine { margin: 14px 0 0; }
+.way .code + p { margin-top: 16px; }
 
 .code {
   margin: 0; background: var(--deep); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 22px;
@@ -174,6 +175,8 @@ section { padding-top: var(--gap); }
 .list > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 4px 20px; padding: 14px 0; border-top: 1px solid var(--line); }
 .list dt { color: var(--text); font-weight: 600; }
 .list dd { margin: 0; }
+.list.pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 48px; margin-top: 20px; }
+.more { margin-top: 72px; color: var(--soft); }
 .get h2 { font-size: clamp(1.9rem, 3.4vw, 2.9rem); }
 .plot img { border-radius: var(--radius); background: #fff; }
 figcaption { color: var(--mute); font-size: 0.92rem; margin-top: 12px; }
@@ -246,6 +249,7 @@ footer a { color: var(--soft); }
   :root { --gap: 96px; }
   .two, .caption, .way, .way.agent, .lead-chart, .film-row { grid-template-columns: minmax(0, 1fr); }
   .steps { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .list.pairs { grid-template-columns: minmax(0, 1fr); }
   .top nav { gap: 20px; }
   .count { display: none; }
 }

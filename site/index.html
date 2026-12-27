@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>SoundStage: spatial sound for Blender animations</title>
-<meta name="description" content="SoundStage reads every object, the camera and the lens from your Blender animation and renders the stereo sound to match: distance, direction, Doppler, the speed of sound, occlusion and reverb.">
+<meta name="description" content="SoundStage reads every object, the camera and the lens from your Blender animation and renders the sound to match: distance, direction, Doppler, the speed of sound, occlusion and reverb.">
 <link rel="canonical" href="https://agents-robots.github.io/soundstage/">
 <meta property="og:type" content="website">
 <meta property="og:title" content="SoundStage: spatial sound for Blender animations">
-<meta property="og:description" content="SoundStage reads every object, the camera and the lens from your Blender animation and renders the stereo sound to match: distance, direction, Doppler, the speed of sound, occlusion and reverb.">
+<meta property="og:description" content="SoundStage reads every object, the camera and the lens from your Blender animation and renders the sound to match: distance, direction, Doppler, the speed of sound, occlusion and reverb.">
 <meta property="og:url" content="https://agents-robots.github.io/soundstage/">
 <meta property="og:image" content="https://agents-robots.github.io/soundstage/img/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
@@ -47,7 +47,7 @@
   <div class="hero-text">
     <h1>The scene already knows how it sounds.</h1>
     <p>SoundStage reads every object, the camera and the lens from your Blender animation and renders
-      the stereo sound to match.</p>
+      the sound to match.</p>
     <div class="row">
       <a class="btn primary" id="play" href="video/trailer.mp4"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 1.500v17L18 10z"/></svg>Play with sound</a>
       <code class="pip">pip install soundstage</code>
@@ -98,29 +98,46 @@
 
 <section class="use" id="use">
   <div class="wrap">
-    <h2>Put a speaker on it.</h2>
-    <p class="intro">Blender's own Speaker objects are the sources, and the scene's camera is the
-      microphone. No scripting needed.</p>
-    <figure class="clip">
+    <h2>Put a sound on it.</h2>
+    <p class="intro">Select the thing that makes the sound and say what it is as loud as. The scene's camera is
+      the microphone. No curves, no keyframes, no scripting.</p>
+    <figure class="chart">
+      <img loading="lazy" src="img/panel-done.webp" width="1600" height="1180" alt="Blender's window with a harbour: a motorboat, a lighthouse and hills. The SoundStage panel in the sidebar lists three sounds, the environment Outdoors Valley and the finished mix; below, the mix lies as a strip in the sequencer.">
+    </figure>
+    <ol class="steps">
+      <li><h3>Add the sounds</h3>
+        <p><b>Add Sound</b> puts a file on the selected object: in a loop, at the frames you name, or at every contact, for
+          a ball or a foot that meets the ground. No files yet? <b>Starter Sounds</b> has engines, footsteps,
+          impacts, water, fire and wind.</p></li>
+      <li><h3>Render the sound</h3>
+        <p>Choose the place, from a living room to a valley, and press <b>Render Sound</b>. It runs in the background
+          while you go on working. The first time takes a little longer.</p></li>
+      <li><h3>Play it, and take it along</h3>
+        <p>The mix lies in Blender's sequencer and plays with the animation. It is also a file beside the .blend that
+          starts on the first frame, at &minus;16&nbsp;LUFS, for your video editor.</p></li>
+    </ol>
+    <p class="fine">The panel is an extension for Blender 5.1 and newer: one zip for
+      <a href="https://github.com/Agents-Robots/soundstage/releases">Linux, Windows or macOS</a>, dragged into Blender's window.
+      <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/tutorial-extension.md">Tutorial: sound for a shot, in Blender</a></p>
+
+    <div class="way">
+      <figure class="clip">
         <video src="video/speaker.mp4" poster="img/speaker.webp" width="1920" height="804" preload="none" controls playsinline aria-label="Blender's window: a Speaker object is added to a racer from the Add menu, a sound is chosen from the list, and the engine is heard."></video>
         <button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="cone" d="M4 9.500h3.500L12 6v12l-4.500-3.500H4z"/><path class="on" d="M15.300 9.100a3.600 3.600 0 0 1 0 5.800M17.700 6.600a7 7 0 0 1 0 10.800"/><path class="off" d="M15.500 9.500l5 5M20.500 9.500l-5 5"/></svg><span>Play with sound</span></button>
       </figure>
-    <ol class="steps">
-      <li><h3>Add a speaker</h3>
+      <div>
+        <h3>Or use Blender's own speakers and one command</h3>
         <p><b>Add &rarr; Speaker</b>, choose a sound, and parent the speaker to the thing that makes it.
-          Volume, pitch, distance and cone are the speaker's own settings.</p></li>
-      <li><h3>Make the sound</h3>
+          Volume, pitch, distance and cone are the speaker's own settings.</p>
         <pre class="code" tabindex="0"><code>soundstage make race.blend</code></pre>
-        <p>Blender runs in the background and writes down the paths of camera and speakers, and what hides
-          them; the engine renders the sound from that. Your .blend is only read.</p></li>
-      <li><h3>Lay it under the picture</h3>
-        <pre class="code" tabindex="0"><code>race.wav</code></pre>
-        <p>One stereo file that starts on the first frame, at &minus;16 LUFS. WAV, FLAC,
-          MP3 or OGG.</p></li>
-    </ol>
-    <p class="fine">A speaker plays its file once at each of its sound strips. For a loop, such as an
-      engine, add the custom property <code>sfx_loop</code> to it.
-      <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/tutorial.md">Tutorial: your first shot</a></p>
+        <p>Blender 4.5 or newer runs without a window and writes down the paths of camera and speakers, and what
+          hides them; the engine renders <code>race.wav</code> from that. Your .blend is only read. Made for scripts,
+          render nodes and long films.</p>
+        <p class="fine">A speaker plays its file once at each of its sound strips; for a loop, add the custom
+          property <code>sfx_loop</code>.
+          <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/tutorial.md">Tutorial for the command line</a></p>
+      </div>
+    </div>
 
     <div class="way">
       <figure class="clip">
@@ -208,8 +225,8 @@
         <button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="cone" d="M4 9.500h3.500L12 6v12l-4.500-3.500H4z"/><path class="on" d="M15.300 9.100a3.600 3.600 0 0 1 0 5.800M17.700 6.600a7 7 0 0 1 0 10.800"/><path class="off" d="M15.500 9.500l5 5M20.500 9.500l-5 5"/></svg><span>Play with sound</span></button>
       </figure>
       <h3>Occlusion</h3>
-      <p>The motorbike dims behind each house and opens up in the gaps, and its low notes bend around the corner first. The buildings of the scene do the blocking; there is nothing to set up.</p>
-      <p class="model">The open share of the first Fresnel zone, per frequency band (Tsingos and Gascuel 1997).</p>
+      <p>The motorbike dims behind each house and opens up in the gaps, while its low notes still find a way around the corner. The buildings of the scene do the blocking; there is nothing to set up.</p>
+      <p class="model">The open share of the first Fresnel zone per frequency band (Tsingos and Gascuel 1997); behind an obstacle, the ways around it, after ISO&nbsp;9613-2.</p>
     </article>
     <article class="card">
       <figure class="clip">
@@ -226,8 +243,8 @@
         <button class="sound" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path class="cone" d="M4 9.500h3.500L12 6v12l-4.500-3.500H4z"/><path class="on" d="M15.300 9.100a3.600 3.600 0 0 1 0 5.800M17.700 6.600a7 7 0 0 1 0 10.800"/><path class="off" d="M15.500 9.500l5 5M20.500 9.500l-5 5"/></svg><span>Play with sound</span></button>
       </figure>
       <h3>Directivity</h3>
-      <p>The camera circles the jet: whine in front, roar behind. A cone per sound makes a source sound different from each side as it turns.</p>
-      <p class="model">An inner and an outer cone, as in OpenAL&nbsp;1.1 and Blender's speakers.</p>
+      <p>The camera circles the jet: whine in front, roar behind. A cone per sound makes a source sound different from each side as it turns. Give it a size, and it turns dull rather than just quiet, as a voice does.</p>
+      <p class="model">An inner and an outer cone, as in OpenAL&nbsp;1.1 and Blender's speakers; narrower for short waves than for long ones where the source has a size.</p>
     </article>
     <article class="card">
       <figure class="clip">
@@ -256,6 +273,19 @@
       <p>Ten thousand cars, each with an engine and tyres. These 30 seconds rendered in 3&nbsp;min 12&nbsp;s on one 16-core CPU: the nearest cars in full detail, the rest as one far field.</p>
       <p class="model">The loudest sources of each group run the full chain; the rest share a far field.</p>
     </article>
+  </div>
+  <div class="wrap more">
+    <h3 class="sub">Also part of the engine</h3>
+    <dl class="list pairs">
+      <div><dt>Contacts</dt><dd>A ball bounces, crates tumble, somebody walks: the frames of the impacts are found in the
+        animation or the simulation, and a hard one is louder than a soft one.</dd></div>
+      <div><dt>Faster than sound</dt><dd>A jet is silent until its Mach cone has passed; then come the sonic boom and
+        the sound of its approach and its departure at once.</dd></div>
+      <div><dt>Engines that rev</dt><dd>Keyframes on volume and pitch are followed. Repeated sounds vary in
+        recording, level and pitch, so that no two steps are the same.</dd></div>
+      <div><dt>Weather and ground</dt><dd>Temperature and humidity set the speed of sound and the loss of treble. The
+        reflection of asphalt, grass or snow is an option.</dd></div>
+    </dl>
   </div>
 </section>
 
@@ -287,8 +317,11 @@
     <div>
       <h2>A file for the timeline, and the means to check it.</h2>
       <dl class="list">
-        <div><dt>The mix</dt><dd>A 48&nbsp;kHz stereo file (WAV, FLAC, MP3 or OGG) whose first sample is the first frame. Made for DaVinci
+        <div><dt>The mix</dt><dd>A 48&nbsp;kHz file (WAV, FLAC, MP3 or OGG) whose first sample is the first frame. Made for DaVinci
           Resolve; any editor that imports sound will do.</dd></div>
+        <div><dt>For every room</dt><dd>Stereo for loudspeakers; <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/usage.md#headphones">headphones</a>, through the ears of a
+          measured head; <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/usage.md#surround-51-71">5.1 and 7.1</a>; and
+          <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/usage.md#360-videos">360&deg; video</a>, as ambisonics that turn with the viewer.</dd></div>
         <div><dt>Stems</dt><dd>One file per group of sources and one for the reverb, to balance in a mixer.</dd></div>
         <div><dt>A loudness report</dt><dd>Integrated loudness, range and true peak; normalization and a limiter if
           you want them.</dd></div>
@@ -298,7 +331,7 @@
       </dl>
     </div>
     <figure class="plot">
-      <img loading="lazy" src="img/plot.webp" width="960" height="880" alt="Five stacked line charts over 240 frames: distance, level, pan, delay and playback rate of four sources. The ship's distance falls to 25 m and rises again, its pan swings from left to right and its playback rate drops as it passes.">
+      <img loading="lazy" src="img/plot.webp" width="960" height="1040" alt="Six stacked line charts over 240 frames: distance, level, pan, delay, playback rate and visibility of four sources. The ship's distance falls to 25 m and rises again, its pan swings from left to right and its playback rate drops as it passes.">
       <figcaption>The plot of the example scene: a ship passes from left to right half way through the shot,
         and its pitch drops from 1.09 to 0.92 of the original.</figcaption>
     </figure>
@@ -339,26 +372,29 @@
 
 <section class="start" id="start">
   <div class="wrap">
-    <h2>Start with the example.</h2>
-    <p class="intro">Needs Linux, Python 3.11 or newer and Blender 4.5 LTS or newer on the <code>PATH</code>;
-      ffmpeg for previews.</p>
+    <h2>Start in Blender, or with the example.</h2>
+    <p class="intro"><b>In Blender 5.1 or newer:</b> get the zip for your system from the
+      <a href="https://github.com/Agents-Robots/soundstage/releases">releases page</a>, drag it into Blender's window, press N over the 3D view and choose the tab
+      SoundStage. It brings everything along and never uses the network.</p>
+    <p class="intro"><b>On the command line:</b> Linux, Windows or macOS, Python 3.11 or newer and Blender 4.5&nbsp;LTS or newer on
+      the <code>PATH</code>. The example brings its own sounds.</p>
     <pre class="code" tabindex="0"><code>git clone https://github.com/Agents-Robots/soundstage &amp;&amp; cd soundstage
 python3 -m venv .venv &amp;&amp; .venv/bin/pip install -e '.[dev]'
-.venv/bin/python tools/make_test_samples.py        <span class="c"># placeholder sounds</span>
 
-<span class="c"># build the example scene, bake it, render it</span>
-blender -b --factory-startup --python examples/flyby.py -- --save out/flyby.blend
-.venv/bin/soundstage bake out/flyby.blend --run examples/flyby_sounds.py --out out/flyby
-.venv/bin/soundstage render out/flyby/scene.json -o out/flyby/mix.wav \
-    --report --plot --set reverb=city</code></pre>
-    <p class="intro"><code>out/flyby/mix.wav</code> is eight seconds of a ship passing from left to right, a beacon beeping
-      on the left and a crate hitting the ground on the right, in the reverb of a city.</p>
+<span class="c"># build the example scene, make its sound</span>
+blender -b --factory-startup --python examples/yard.py -- --save out/yard/yard.blend
+.venv/bin/soundstage make out/yard/yard.blend --plot</code></pre>
+    <p class="intro"><code>out/yard/yard.wav</code> is 14 seconds in a yard: a ball comes off a roof and bounces across,
+      somebody walks past, crates and a sheet of metal slide off their shelves, a buggy idles, revs up and drives away.
+      The script says which object has which sound and nothing about when.</p>
     <div class="links">
-      <p><b>Then, your own shot.</b> The <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/tutorial.md">tutorial</a> needs no
-        script. <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/usage.md">Usage</a> covers samples, speakers and tags, baking, rendering and
-        the import into Resolve. <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/spec/cli.md">Command line</a> lists every command and option.</p>
-      <p><b>Good to know.</b> The output is stereo. Binaural and ambisonic output, animated parameters and random
-        variation of one-shots are on the <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/roadmap.md">roadmap</a>, not in the tool.</p>
+      <p><b>Then, your own shot.</b> The tutorials go from an animation to its finished sound,
+        <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/tutorial-extension.md">in the panel</a> or <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/tutorial.md">on the command line</a>.
+        <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/usage.md">Usage</a> covers samples, speakers and tags, formats and the import into Resolve;
+        <a href="https://github.com/Agents-Robots/soundstage/blob/main/docs/spec/cli.md">the command reference</a> lists every option.</p>
+      <p><b>Good to know.</b> The sound is rendered, like the frames: there is no live preview while you move
+        things. Occlusion comes from the scene's geometry, the reverb of a room from a named environment or an
+        impulse response, not from its walls.</p>
     </div>
   </div>
 </section>
@@ -367,7 +403,7 @@ blender -b --factory-startup --python examples/flyby.py -- --save out/flyby.blen
   <img loading="lazy" src="img/race-end.webp" width="1920" height="804" alt="Six racers climb into the night in a shower of sparks, towards a planet with wide rings.">
   <div class="end-text">
     <h2>Give your scene its sound.</h2>
-    <p>Free and open source. Runs from the command line on Linux, with Blender 4.5 LTS or newer.</p>
+    <p>Free and open source, for Linux, Windows and macOS. A panel in Blender 5.1 and newer, a command for 4.5&nbsp;LTS and newer.</p>
     <div class="row">
       <a class="btn primary" href="https://github.com/Agents-Robots/soundstage">Get it on GitHub</a>
       <code class="pip">pip install soundstage</code>
