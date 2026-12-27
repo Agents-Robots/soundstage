@@ -48,10 +48,10 @@ def resolve_sample_path(sample: str, samples_root: str, base: str | None = None)
     """The absolute path of a tag's sound file; ``base`` is the folder that ``//`` stands for (default: the
     .blend's)."""
     if sample.startswith("//"):
-        return os.path.normpath(bpy.path.abspath(sample, start=base))
+        return os.path.normpath(util.absolute(sample, base))
     if os.path.isabs(sample):
         return os.path.normpath(sample)
-    return os.path.normpath(os.path.join(bpy.path.abspath(samples_root, start=base), sample))
+    return os.path.normpath(os.path.join(util.absolute(samples_root, base), sample))
 
 
 def resolve_file(key: str, value: str | None, samples_root: str, base: str | None = None) -> str | None:

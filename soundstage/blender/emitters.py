@@ -270,10 +270,10 @@ def speaker_entry(obj, scene, sound_dir: Path,
     sound = spk.sound
     if sound.packed_file is not None:
         sound_dir.mkdir(parents=True, exist_ok=True)
-        path = sound_dir / f"{bpy.path.clean_name(sound.name)}{Path(sound.filepath).suffix or '.wav'}"
+        path = sound_dir / f"{bpy.path.clean_name(sound.name)}{Path(bpy.path.basename(sound.filepath)).suffix or '.wav'}"
         path.write_bytes(sound.packed_file.data)
     else:
-        path = Path(bpy.path.abspath(sound.filepath))
+        path = Path(util.absolute(sound.filepath))
     entry = {"sample": str(path), **speaker_plays(obj, scene, overrides), **speaker_data(obj, scene)}
     if "max_distance" not in entry and scene.audio_distance_model.startswith("LINEAR"):
         warnings.append(f"speaker {obj.name}: linear distance model without a maximum distance; inverse used")

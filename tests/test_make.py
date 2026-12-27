@@ -145,6 +145,24 @@ o['sfx_frame'], o['sfx_frame_gain_db'] = [30, 10, 20, 40], [-6.0, 0.0, -3.0, -9.
     assert "over.wav" in capsys.readouterr().err
 
 
+def test_paths_from_the_folder_of_the_blend(shot, hum, tmp_path):
+    """``//`` with either separator behind it, as Blender stores it on Windows, and a packed sound's format."""
+    (tmp_path / "sub").mkdir()
+    shutil.copy(hum, tmp_path / "sub" / "hum.wav")
+    sf.write(tmp_path / "sub" / "bell.flac", sf.read(hum)[0], RATE)
+    blend = shot(f"""
+fan, radio = speaker('Fan', {hum!r}, sfx_loop=True), speaker('Radio', {str(tmp_path / "sub" / "bell.flac")!r}, sfx_loop=True)
+save({str(tmp_path / "shot.blend")!r})
+radio.data.sound.pack()
+fan.data.sound.filepath, radio.data.sound.filepath = "//sub\\\\hum.wav", "//bell.flac"
+s.camera["sfx"] = [{{"sample": "//sub\\\\hum.wav", "mode": "loop"}}]
+""")
+    assert main(["make", str(blend)]) == 0
+    files = {s["id"]: s["sample"] for s in manifest(tmp_path / "shot.wav.soundstage")["sources"]}
+    assert len(files) == 3 and files.pop("Radio:speaker").endswith(".flac")
+    assert all(os.path.samefile(f, tmp_path / "sub" / "hum.wav") for f in files.values())
+
+
 def test_scripts_that_end_in_sys_exit(shot, hum, tmp_path, capsys):
     blend, script = shot(f"speaker('Fan', {hum!r}, sfx_loop=True)"), tmp_path / "tags.py"
     script.write_text("import sys, bpy\nbpy.data.speakers[0].volume = 0.5\nsys.exit(0)\n")

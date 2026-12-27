@@ -572,7 +572,7 @@ assert (tag_of(wind)[0]["spatial"], tag_of(wind)[0]["group"], tag_of(wind)[0]["m
 bpy.ops.object.speaker_add(location=(0, 5, 0))
 radio = bpy.context.object
 ops.add_starter(name="hum")
-assert os.path.basename(radio.data.sound.filepath) == "hum.wav" and radio.data.distance_reference == 1.0
+assert bpy.path.basename(radio.data.sound.filepath) == "hum.wav" and radio.data.distance_reference == 1.0
 assert not radio.get("sfx") or "sample" not in tag_of(radio)[0]
 before = os.stat(os.path.join(folder, "hum.wav")).st_mtime_ns
 select(a)

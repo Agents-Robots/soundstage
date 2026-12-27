@@ -78,7 +78,7 @@ def speaker_info(obj) -> dict:
     sound = spk.sound
     return {
         "name": obj.name,
-        "sound": None if sound is None else (sound.name if sound.packed_file else bpy.path.abspath(sound.filepath)),
+        "sound": None if sound is None else (sound.name if sound.packed_file else util.absolute(sound.filepath)),
         "packed": bool(sound and sound.packed_file),
         "strip_frames": emitters.strip_frames(obj)[0],
         "muted": emitters.speaker_muted(obj),

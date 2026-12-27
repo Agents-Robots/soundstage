@@ -51,6 +51,12 @@ def run(main: Callable, args) -> None:
         raise
 
 
+def absolute(path: str, base: str | None = None) -> str:
+    """A path of the .blend as this system finds it; ``base`` is the folder that ``//`` stands for (default: the
+    .blend's). A file saved on Windows may have ``\\`` between the folders after it."""
+    return bpy.path.abspath(path.replace("\\", "/") if path.startswith("//") else path, start=base)
+
+
 def script_args() -> list[str]:
     """Arguments after ``--`` on the Blender command line."""
     return sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
