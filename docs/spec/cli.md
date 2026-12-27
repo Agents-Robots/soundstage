@@ -176,12 +176,13 @@ Hints:
 
 | Name | Format |
 |---|---|
-| `.wav` | 32-bit float; with `--pcm24` 24-bit with TPDF dither |
-| `.flac` | 24-bit with TPDF dither |
-| `.mp3` | 320 kb/s (at 32 kHz and above); the scene's `sample_rate` must be one that MP3 has (48000 at most) |
-| `.ogg` | Vorbis, about 370 kb/s for noise |
+| `.wav` | 32-bit float; with `--pcm24` 24-bit with TPDF dither. Any number of channels; above 4 GB as RF64, the same file with 64-bit sizes |
+| `.flac` | 24-bit with TPDF dither; up to 8 channels |
+| `.mp3` | stereo, 320 kb/s (at 32 kHz and above); the scene's `sample_rate` must be one that MP3 has (48000 at most) |
+| `.ogg` | stereo, Vorbis, about 370 kb/s for noise |
 
-Every format holds exactly as many samples as the shot is long, and starts with the first frame.
+With `channels=ambisonic` the file has `(ambisonic_order + 1)²` [channels](signal-model.md#ambisonics), for a
+[360° video](../usage.md#360-videos). Every format holds exactly as many samples as the shot is long, and starts with the first frame.
 Only the float WAV keeps samples above full scale. WAV, FLAC and MP3 files are byte-identical from
 run to run on the same machine; an OGG file has a random stream number (its sound is the same).
 
@@ -301,6 +302,7 @@ soundstage render shot/scene.json -o out/shot.wav --stems --set reverb=city     
 soundstage render shot/scene.json -o out/shot.wav --normalize -23 --limit -1       # standalone mix
 soundstage render shot/scene.json -o out/preview.wav --set cull_db=-20             # faster, less exact
 soundstage render shot/scene.json -o out/shot.wav --gain group:engines=-3          # the engines 3 dB quieter
+soundstage render shot/scene.json -o out/shot_360.wav --set channels=ambisonic     # for a 360° video
 ```
 
 Where culling left something out, the render prints a line (flyby example:
@@ -379,6 +381,8 @@ the deliverables are the WAVs.
   long as the picture (AAC rounds the audio up to a whole 1024-sample frame).
 - The report is `<mix>.report.json` (`render --report`) or `report.json` in the folder that `make`
   keeps beside the mix. Without one, `--start-frame` and `--fps` are required.
+- A mix for a 360° video is played in stereo, half the sum and half the difference of its first two channels: what
+  two microphones hear that point to the left and to the right of the camera. The picture stays the panorama that it is.
 - EXR frames are shown as ffmpeg decodes them (linear, not view-transformed); render PNG or JPG
   previews for a faithful picture.
 
@@ -406,6 +410,8 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
   "scene": "/…/audio/bake/flyby/scene.json",
   "output": "/…/audio/out/flyby.wav",
   "sample_rate": 48000,
+  "channels": "stereo",
+  "channel_names": "L R",
   "frames": [
     1,
     240
@@ -554,13 +560,16 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
 
 Fields:
 
+- `channels`: the scene setting; `channel_names`: the channels in the order of the file, `L R` or, for
+  ambisonics, `W Y Z X`, followed by degree and index of the higher ones (`2-2 2-1 2+0 …`).
 - `overrides`: the scene settings given to the render; `changes`: the [changes of single
   sounds](#changing-sounds) (`sounds`, `key`, `value`, and `added` for `--gain`). What `make` hands to its bake
   is in the scene file instead.
 - `master` and each entry of `groups` (one per group, and `reverb` for the reverb return): sample
   peak (dBFS), true peak (dBTP, 4× oversampled, BS.1770-4), integrated loudness (LUFS, BS.1770;
   null for silence or clips shorter than 0.4 s), loudness range (LU, EBU Tech 3342; null for clips
-  shorter than 3 s).
+  shorter than 3 s). For ambisonics the peaks are those of the loudest channel, the loudness that of the first
+  ([why](../../research/models/ambisonics.md#loudness)).
 - `reverb`: the environment (preset name or file), null without reverb; `reverb_critical_m`: the distance (m)
   at which it is as loud as the direct sound, null without reverb, for a file used as recorded and
   under the send laws `revised` and `efx`.

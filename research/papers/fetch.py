@@ -75,6 +75,8 @@ PAPERS = {
     "pcboom2025": "https://ntrs.nasa.gov/api/citations/20250003228/downloads/NASA-TM-20250003228.pdf",
     "flamme2019": "https://stacks.cdc.gov/view/cdc/217132/cdc_217132_DS1.pdf",
     "nasa2003boom": "https://www.nasa.gov/centers/dryden/pdf/120274main_FS-016-DFRC.pdf",
+    # Ambisonics
+    "zotter2024": "https://arxiv.org/pdf/2401.00813",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

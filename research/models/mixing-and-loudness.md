@@ -26,7 +26,7 @@ flowchart LR
 - **Loudness** (integrated, ITU-R BS.1770-4 with gating) through pyloudnorm, the reference Python
   implementation. **Loudness range** (EBU Tech 3342) is computed by the report: short-term loudness
   (3 s, K-weighted with pyloudnorm's filter stages) every 0.1 s, gated at −70 LUFS and 20 LU below
-  the gated mean, 95th minus 10th percentile.
+  the gated mean, 95th minus 10th percentile. In ambisonics both are measured [on the first channel](ambisonics.md#loudness).
 - **True peak** (BS.1770-4 Annex 2): 4× oversampling with a defined interpolation filter (32 taps per
   phase, Kaiser β 8, flat to 20 kHz), the maximum of the absolute values.
 - **Normalization**: one gain to a target (−23 LUFS EBU R128 broadcast, −24 LKFS ATSC A/85, about

@@ -18,7 +18,7 @@ PANORAMA = """
 # a camera that is turned about all three axes, and three lamps around it, each of a colour of its own
 cam.location, cam.rotation_euler = (1, 2, 3), [math.radians(a) for a in (70, 25, 130)]
 cam.data.type = "PANO"
-(cam.data if hasattr(cam.data, "panorama_type") else cam.data.cycles).panorama_type = "EQUIRECTANGULAR"
+cam.data.panorama_type = "EQUIRECTANGULAR"
 for name, at, colour in (("Red", (9, 6, 5), (1, 0, 0)), ("Green", (-6, 4, -2), (0, 1, 0)), ("Blue", (3, -7, 9), (0, 0, 1))):
     bpy.ops.mesh.primitive_uv_sphere_add(radius=0.6, location=at)
     o = bpy.context.object

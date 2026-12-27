@@ -12,7 +12,8 @@ FMOD and game engines, including film-relevant ones (`hangar`, `city`, `alley`, 
 parameter set: decay time and its low/high ratios at reference frequencies, reflection and late
 gains and delays, density, diffusion, overall gain and HF/LF gain.
 
-**Synthetic impulse response** from those parameters (stereo, seeded by the preset name):
+**Synthetic impulse response** from those parameters (stereo, seeded by the preset name; [ambisonics](ambisonics.md) get one channel per harmonic,
+each reflection with a direction of its own):
 
 ```mermaid
 flowchart LR

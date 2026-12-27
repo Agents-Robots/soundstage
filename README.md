@@ -152,15 +152,16 @@ frames. The final check is by ear.
   cheaper far field; culling skips what is inaudible within an error budget. 10 000 flying cars,
   each with its engine, render 60 s in under 3 minutes and 12 GB
   ([E18](research/experiments/E18-traffic.md)).
-- **Output**: WAV (48 kHz, 32-bit float), FLAC, MP3 or OGG, aligned to the first frame; stems per
-  group for Fairlight, a loudness report (LUFS, true peak), normalization and true-peak limiting, a
+- **Output**: WAV (48 kHz, 32-bit float), FLAC, MP3 or OGG, aligned to the first frame; stereo, or sound from all
+  around for a [360° video](docs/usage.md#360-videos) (AmbiX ambisonics, orders 1 to 7,
+  [E32](research/experiments/E32-ambisonics.md)); stems per group for Fairlight, a loudness report (LUFS, true peak), normalization and true-peak limiting, a
   debug plot, an MP4 preview for sync checks. Warnings and hints name what a scene lacks: a source
   that is never heard and why, reverb that covers the direct sound, a setting without effect.
 - **Reproducible**: the bake is headless, tags can live in scripts, the same inputs on the same
   installation render to the same samples, every model is documented with its measurements
   ([research](research/README.md)).
 
-Not yet: binaural and ambisonic output ([roadmap](docs/roadmap.md)).
+Not yet: binaural output ([roadmap](docs/roadmap.md)).
 
 ## The science
 

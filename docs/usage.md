@@ -427,6 +427,59 @@ In DaVinci Resolve:
 5. 32-bit float files can exceed 0 dBFS without clipping; set final levels and limiting in
    Fairlight, or render with `--normalize -23 --limit -1` (the same gains go to the stems).
 
+## 360° videos
+
+Whoever watches a 360° video turns the head, and the sounds have to stay where the picture shows them. The mix for one
+is therefore not stereo: it holds the sound from all around (ambisonics, in the format AmbiX), and the player makes
+of it what the two ears hear in the direction of view.
+
+1. The scene's camera is panoramic (camera properties, *Lens*, type *Panoramic*, *Equirectangular*) and renders pictures twice as
+   wide as high. The middle of the picture is straight ahead for the sound as well.
+2. Render the mix with `channels=ambisonic`; in the panel: *Environment*, *Listener and Format*, *Format* `360°`.
+
+   ```bash
+   .venv/bin/soundstage make shot.blend -o shot_360.wav --set channels=ambisonic
+   ```
+
+3. Join picture and sound. `-framerate` is the scene's frame rate, `-start_number` its first frame:
+
+   ```bash
+   ffmpeg -framerate 30 -start_number 1 -i renders/%04d.png -i shot_360.wav -map 0:v -map 1:a \
+       -c:v libx264 -crf 16 -pix_fmt yuv420p -c:a pcm_s24le shot_360.mov
+   ```
+
+4. Players know a 360° video by a mark in the file. Google's
+   [Spatial Media Metadata Injector](https://github.com/google/spatial-media/tree/master/spatialmedia) writes it, for
+   the picture and with `--spatial-audio` for the sound. In a copy of its repository:
+
+   ```bash
+   python3 spatialmedia -i --spatial-audio shot_360.mov shot_360_youtube.mov
+   ```
+
+   (Its README asks for Python 2.7; the command works with Python 3 as well.) The result is what
+   [YouTube takes](https://support.google.com/youtube/answer/6395969).
+
+- **Orders.** `ambisonic_order` says how exactly the file tells directions. 1, the default, has 4 channels and is what YouTube
+  takes. 3 has 16 and is twice as sharp: for VR players and for Resolve. The size of the file grows with the channels, the time of the render
+  from order 2 on ([measured](../research/experiments/E32-ambisonics.md)).
+- **Reverb**: a preset surrounds the listener. An impulse response from a file does so only if it was recorded in ambisonics
+  (AmbiX, 4 channels or more); one in stereo or mono comes from the left and the right.
+- **Music and ambience** without a place (`spatial=False`) come from the left and the right of the picture's middle and turn with it.
+  Music that stays with the viewer's head instead goes into two more channels, which YouTube takes too. Render it apart in stereo, both with the
+  gain that `make` printed (here 10.6 dB; add the scene's own `master_gain_db`), and join the two:
+
+  ```bash
+  .venv/bin/soundstage render shot_360.wav.soundstage -o world.wav --mute Music --set master_gain_db=10.6
+  .venv/bin/soundstage render shot_360.wav.soundstage -o music.wav --solo Music --set master_gain_db=10.6 --set channels=stereo
+  ffmpeg -framerate 30 -start_number 1 -i renders/%04d.png -i world.wav -i music.wav \
+      -filter_complex "[1:a][2:a]amerge=inputs=2[a]" -map 0:v -map "[a]" \
+      -c:v libx264 -crf 16 -pix_fmt yuv420p -c:a pcm_s24le shot_360.mov
+  ```
+
+  The tool in step 4 marks a file with six channels accordingly.
+- **In DaVinci Resolve** (Studio), switch on *Ambisonics* in the preferences under *Video and Audio I/O*, *Immersive Audio*, before the import.
+- `preview` plays such a mix in stereo, which is enough to check sync. How it sounds with the head turning, only a player shows.
+
 ## For agents
 
 Agents drive the same commands; the step-by-step procedure is the [agent guide](agent-guide.md).

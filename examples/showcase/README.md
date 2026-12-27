@@ -96,4 +96,4 @@ passes show.
 - Culling and far field: built to be inaudible (they make large scenes fast).
 - Speaker objects and instances: other ways to create sources, not other sounds.
 - Variation of repeated sounds, sounds at contacts, animated volume and pitch: newer than these scenes.
-- Binaural and ambisonic output: not implemented yet.
+- Ambisonic output is for 360° videos, which these are not. Binaural output: not implemented yet.

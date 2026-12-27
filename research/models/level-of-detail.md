@@ -81,7 +81,7 @@ far field's shared unpitched cycle starts at another point than the full chain's
 
 | Choice | Taken | Alternatives and why not |
 |---|---|---|
-| What is clustered | filtering (distance band × occlusion), not direction | Direction clusters (Tsingos et al. 2004, Atmos spatial coding) premix sources and render each cluster at its centroid; in stereo a source's direction costs two multiplies per sample, so it stays exact per source; clusters would need re-clustering as the camera turns |
+| What is clustered | filtering (distance band × occlusion), not direction | Direction clusters (Tsingos et al. 2004, Atmos spatial coding) premix sources and render each cluster at its centroid; in stereo a source's direction costs two multiplies per sample, so it stays exact per source (in ambisonics one per channel, still far less than the filters); clusters would need re-clustering as the camera turns |
 | Ranking | the culling estimate per 4 s chunk, per group | Distance only ignores gain and sample level; the precise estimate (filters) needs the setup the far field avoids |
 | `detail_voices` | 64 per group | Scenes up to 64 sources per group render as before, sample for sample; E18 measures 16–128 |
 | Interpolator | optimal-2x (as the full chain) | A 4-point Hermite would save part of the read cost, but with the same read a far voice equals the full chain without filters to −60 dB (the tests rely on it), and the far field is already a small part of the render time |

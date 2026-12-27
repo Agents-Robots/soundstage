@@ -14,7 +14,7 @@ themselves are in [models/](models/), measurements in [experiments/](experiments
 | **Steam Audio** (Valve, C SDK) | HRTF, occlusion, reflections, pathing for moving sources | No Python binding (Rust wrapper audionimbus exists); real-time game API; heavy | No (ideas for occlusion and reflections) |
 | **pyroomacoustics** | Room acoustics by image sources, arrays | Static sources only; moving sources need a segmented approximation | No (could generate room IRs for the reverb later) |
 | **OpenAL Soft, FMOD, Wwise, Unity, Unreal** | Full real-time 3D game audio | Real-time engines; offline frame-exact sync to Blender needs large glue | No |
-| **DaVinci Resolve Fairlight** 3D panner, ADM / Atmos objects, ambisonics (v19+), binaural monitoring (v19+, Apple Spatial Audio in 20.1) | Native immersive mixing | Positions would have to be keyframed by hand or exported as ADM object metadata (room-relative, needs Atmos tooling) | No for positioning. Ambisonic output (FR-53) can use Fairlight's ambisonic buses later. |
+| **DaVinci Resolve Fairlight** 3D panner, ADM / Atmos objects, ambisonics (v19+), binaural monitoring (v19+, Apple Spatial Audio in 20.1) | Native immersive mixing | Positions would have to be keyframed by hand or exported as ADM object metadata (room-relative, needs Atmos tooling) | No for positioning. Its ambisonic buses take the ambisonic output (FR-53, [ambisonics](models/ambisonics.md)). |
 | **omi_audio** (MIT, numpy) | Emitters with distance curve, cone, gain | No Doppler, delay, occlusion, reverb, HRTF | No |
 | **Research: DynamicSound** (arXiv 2601.15433) | Moving sources with propagation delay, Doppler, distance attenuation, air absorption, first-order reflections | Research code for microphone arrays | Confirms the method |
 | **J. O. Smith (CCRMA): Doppler via variable delay lines** | The standard method: a time-varying delay driven by the geometry produces exact Doppler | | **Adopted** (ADR 0006) |
@@ -99,10 +99,12 @@ HRTF datasets for Phase 4: MIT KEMAR, SADIE II, the CIPIC set, all available as 
 - **Output**: WAV 48 kHz, 32-bit float default, 24-bit PCM optional (ADR 0005). 48 kHz is the
   video standard and Resolve's default project rate. Float avoids clipping before the final mix in
   Fairlight. Not chosen: embedding audio in the video (Resolve handles them separately anyway),
-  ADM BWF / Atmos (needs Atmos tooling), ambisonics as default (stereo is the target).
+  ADM BWF / Atmos (needs Atmos tooling), ambisonics as default (stereo is the target; it is the output for 360° videos,
+  ADR 0023).
 - **Resolve import**: multichannel WAVs are split or mapped per channel; mono files with `.L`/`.R`
-  suffixes group into one clip (18.6+). Stereo WAVs import as stereo clips. Ambisonic import
-  conventions (AmbiX ACN/SN3D) are not clearly documented; test before relying on them (Phase 4).
+  suffixes group into one clip (18.6+). Stereo WAVs import as stereo clips. Resolve Studio reads
+  ambisonic WAVs in AmbiX (ACN, SN3D) up to the fifth order since version 19, with ambisonics switched on for the clip
+  ([ambisonics](models/ambisonics.md#who-reads-it)).
 
 ## Sources
 

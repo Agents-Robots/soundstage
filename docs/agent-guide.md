@@ -22,7 +22,8 @@ touches something, louder the faster; random variation of repeated sounds; volum
 keyframes; Speaker objects and tags inside
 instanced assets as sources; stems per group, loudness report, optional normalization and limiter;
 a 48 kHz float WAV that starts exactly at the first frame; an MP4 preview on the rendered frames.
-Not yet: binaural or ambisonic output ([roadmap](roadmap.md)).
+For a panoramic camera, whose viewers look around, ask for `channels=ambisonic` ([360° videos](usage.md#360-videos)).
+Not yet: binaural output ([roadmap](roadmap.md)).
 
 This guide keeps the bake and the render apart, because you check each before the next.
 `soundstage make shot.blend` does both in one go and sets the loudness, for a user who only wants a

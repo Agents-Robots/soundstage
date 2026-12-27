@@ -28,6 +28,9 @@ place (a project config or an environment variable read by the build script).
   ids also seed loop phases, so a stable id keeps the render reproducible.
 - The **active camera** is the listener; camera switches (markers bound to cameras) become cuts.
   A camera rig whose camera object is parented to an empty works as is.
+- For a [360° video](usage.md#360-videos) the camera's type is panoramic, equirectangular. The middle of the picture is where the camera
+  looks, whatever its pitch and roll: `camera.data.type = "PANO"`, `camera.data.panorama_type = "EQUIRECTANGULAR"`, a picture twice as
+  wide as high.
 
 ## 3. Tag assets where they are made
 

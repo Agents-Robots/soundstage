@@ -86,7 +86,7 @@ Done when:
 Picked when a shot needs them, in any order:
 
 - Binaural output from SOFA HRTFs (FR-52).
-- AmbiX ambisonic output (FR-53), after testing Fairlight's import conventions.
+- AmbiX ambisonic output for 360° videos (FR-53).
 - Sounds at contacts of objects and bones (FR-12, FR-33), simulations included (FR-34).
 - Random variation of one-shots (FR-54).
 - The reflection of the ground (FR-72), after a comparison by ear on a film scene.

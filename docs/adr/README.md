@@ -32,3 +32,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0020](0020-level-difference-close-to-the-head.md) | Close to the head, the level difference grows to that of a sphere | Accepted |
 | [0021](0021-directivity-by-size-and-power.md) | What a source keeps in front of it depends on its size, what the room gets on its power | Accepted |
 | [0022](0022-sources-faster-than-sound.md) | A source faster than sound is heard twice at once, and its boom has to be asked for | Accepted |
+| [0023](0023-ambisonics-for-360-degree-videos.md) | A 360° video gets ambisonics (AmbiX) with the camera's axes | Accepted |

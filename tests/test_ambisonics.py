@@ -90,6 +90,17 @@ def test_higher_orders_begin_with_the_lower_ones(make_scene, sine):
     assert np.abs(third[:, 9:]).max() > 0.01 * np.abs(first).max()
 
 
+def test_through_the_listener():
+    """What passes through the camera, at 10 m/s, is heard from all sides on the way instead of jumping to the other one."""
+    panner = panning.panner_for({"channels": "ambisonic", "ambisonic_order": 3, "head_radius": 0.0875})
+    way = np.linspace(-1, 1, 201)[:, None] * camera(90, 0)
+    g = panner.gains(way)
+    assert g[:, 0] == pytest.approx(1.0)
+    assert g[100, 1:] == pytest.approx(0.0, abs=1e-9)
+    assert g[[0, -1], 1] == pytest.approx([-1, 1])
+    assert np.abs(np.diff(g, axis=0)).max() < 0.25
+
+
 def test_far_field_as_near(make_scene, sine, tiers):
     """In every channel as exact as the far field is in stereo."""
     n, t = 6, np.linspace(-0.3, 0.5, 61)

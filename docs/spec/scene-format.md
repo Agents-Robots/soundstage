@@ -51,6 +51,8 @@ changing the meaning of a key does, together with this spec.
     "air_temperature_c": 20.0,
     "air_humidity_pct": 50.0,
     "teleport_speed": null,
+    "channels": "stereo",
+    "ambisonic_order": 1,
     "panner": "hybrid",
     "pan_law": "sine",
     "itd_scale": 0.5,

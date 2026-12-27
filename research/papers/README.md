@@ -61,6 +61,7 @@ python3 research/papers/fetch.py        # stdlib only; skips files already prese
 | `pcboom2025` | J. B. Lonzaga, J. A. Page, R. S. Downs, S. R. Son, M. J. Ahearn, A. Loubeau, W. J. Doebler, "PCBoom 7 Technical Reference, 2nd Edition", NASA/TM-20250003228, 2025 | Shape and rise time of the boom's shocks, 3.3.1.3 ([faster than sound](../models/supersonic.md)) | NASA NTRS |
 | `flamme2019` | G. A. Flamme, W. J. Murphy, "Auditory risk of exposure to ballistic N-waves from bullets", Int. J. Audiology 58(sup1):S58–S64, 2019, doi:10.1080/14992027.2018.1534009 | The boom of bullets: Whitham's law against measurements ([faster than sound](../models/supersonic.md)); [E30](../experiments/E30-faster-than-sound.md) | CDC |
 | `nasa2003boom` | "Sonic Booms", NASA Facts FS-2003-11-016 DFRC, 2003 | The strongest boom measured ([E30](../experiments/E30-faster-than-sound.md)) | NASA |
+| `zotter2024` | F. Zotter, "Ultraspherical/Gegenbauer polynomials to unify 2D/3D Ambisonic directivity designs", arXiv:2401.00813, 2024 | Weights that bundle the energy of an order most ([ambisonics](../models/ambisonics.md)); [E32](../experiments/E32-ambisonics.md) | arXiv |
 
 Without an open copy (cited by reference only):
 
@@ -96,6 +97,9 @@ Without an open copy (cited by reference only):
 | B. Locher et al., "Differences between Outdoor and Indoor Sound Levels for Open, Tilted, and Closed Windows", Int. J. Environ. Res. Public Health 15(1), 149, 2018 ([open access](https://pmc.ncbi.nlm.nih.gov/articles/PMC5800248)) | What a wall with a closed window lets through ([occlusion](../models/occlusion.md)) |
 | M. Barron, L.-J. Lee, "Energy relations in concert auditoriums. I", J. Acoust. Soc. Am. 84(2):618–628, 1988 | The revised theory: reflected sound level falls with source distance ([reverb](../models/reverb.md), ADR 0014) |
 | G. B. Whitham, *Linear and Nonlinear Waves*, Wiley, 1974; the law as given by Flamme and Murphy (`flamme2019`) | Strength of a bullet's N-wave from its length and thickness ([E30](../experiments/E30-faster-than-sound.md)) |
+| J. Skoglund, M. Graczyk, "Ambisonics in an Ogg Opus Container", [RFC 8486](https://www.rfc-editor.org/rfc/rfc8486.html), 2018 | Numbers and normalization of ambisonic channels, stereo and mono made of them ([ambisonics](../models/ambisonics.md)) |
+| C. Nachbar, F. Zotter, E. Deleflie, A. Sontacchi, "ambiX – A Suggested Ambisonics Format", Ambisonics Symposium, Lexington, 2011 (not read; the format as given in RFC 8486 and by [libambix](https://iem-projects.github.io/ambix/apiref/format.html)) | The file format for 360° videos ([ambisonics](../models/ambisonics.md)) |
+| F. Zotter, M. Frank, "All-round ambisonic panning and decoding", J. Audio Eng. Soc. 60(10), 2012 (not read; its formula as given in `zotter2024`) | Weights that bundle the energy of an order most ([ambisonics](../models/ambisonics.md)) |
 | OpenAL Soft, `include/AL/efx-presets.h` (LGPL) | The 113 EFX reverb presets, converted by `tools/efx_presets.py` into `soundstage/engine/data/efx_presets.json` ([reverb](../models/reverb.md)) |
 
 Equations in the PDFs are often images: render the page with `pdftoppm -f N -l N -r 110 -png

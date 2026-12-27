@@ -68,8 +68,9 @@ and motion are not in it.
 **Sounds in the Scene**: all objects with sounds, to select and to mute.
 
 **Environment**: the reverb environments by plain names in groups, a search over names and
-descriptions, or an impulse response. Settings of air, obstacles and listener are in its
-sub-panels.
+descriptions, or an impulse response. Settings of air, obstacles, listener and format are in its
+sub-panels: *Format* makes the mix for a film (stereo) or for a [360° video](../usage.md#360-videos), which hides
+the settings that concern stereo alone.
 
 **Render Sound**: the button, its progress, and the result with warnings (red) and hints. After a render there is a
 second button, *Render with Last Motion*, for when only the sounds have changed
@@ -113,6 +114,8 @@ level: without other strips, a mixdown of the scene is the mix, sample for sampl
   speaker that was muted before stays out of both. *Remove Mix from the Sequencer* takes the strip out
   and gives the speakers back as they were.
 - The strip has no part in the bake and does not change rendered pictures.
+- A mix for a 360° video stays a file: Blender plays loudspeaker channels only. If the strip was playing that same file
+  before, as stereo, it is taken out and the speakers are given back.
 
 ## Building it
 

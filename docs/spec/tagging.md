@@ -188,6 +188,8 @@ A dict on the scene. Missing keys take the default. Command-line `--set key=valu
 | `air_temperature_c` | 20.0 | Air temperature: for the absorption coefficient and the speed of sound. |
 | `air_humidity_pct` | 50.0 | Relative humidity for the absorption coefficient. |
 | `teleport_speed` | null | Speed (m/s) between two baked samples above which a source or the listener counts as teleported (no Doppler glide across the jump); null = 3 × `speed_of_sound`. A single step at the speed of sound or more, with less than half that speed before and after, is a jump too. |
+| `channels` | `"stereo"` | What the file is for. `stereo`: a film, two channels. `ambisonic`: a 360° video or VR, the sound from all around in AmbiX ([signal-model.md](signal-model.md#ambisonics), [how to use it](../usage.md#360-videos)); the settings below from `panner` to `rear_gain_db`, for ears and screen, have no effect then. |
+| `ambisonic_order` | 1 | With `channels = "ambisonic"`: how exactly directions are told, 1 to 7. The file has `(order + 1)²` channels: 4 with 1, all that YouTube plays; 16 with 3. |
 | `panner` | `"hybrid"` | `amplitude`, `hybrid`. |
 | `pan_law` | `"sine"` | `sine` (φ = (λ+1)π/4) or `power` (g² = (1 ± λ)/2, softer at the sides, as Blender's speakers). |
 | `pan_reference` | `"screen"` | `screen`: sources in the frame are panned to where a viewer sees them on the screen, through the lens (zooms move them); off-screen directions are stretched to the sides; distance, delay, Doppler and occlusion are unchanged ([signal-model.md](signal-model.md#panning)); needs a scene baked with format version 2, otherwise panning follows the camera with a warning. `camera`: direction relative to the camera, independent of the lens (as in games and Blender's speakers). |
