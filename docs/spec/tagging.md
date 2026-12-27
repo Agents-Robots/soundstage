@@ -201,7 +201,7 @@ A dict on the scene. Missing keys take the default. Command-line `--set key=valu
 | `rear_gain_db` | −2.0 | Extra gain for a source directly behind the camera. |
 | `master_gain_db` | 0.0 | Gain on the master sum. |
 | `substeps` | 4 | Sub-frames per frame (bake). |
-| `pad_seconds` | 3.0 | Padding before and after the shot (covers ~1 km of propagation; less for a source that approaches fast, because it was farther away when it made the sound; the bake warns and names the padding that is enough) (bake). |
+| `pad_seconds` | 3.0 | Padding before and after the shot (covers ~1 km of propagation; less for a source that approaches fast, because it was farther away when it made the sound; the bake warns and names the padding that is enough) (bake). What moves at full speed from the first frame on is [followed straight back](signal-model.md#before-the-first-frame) in it. |
 | `listener` | null | Object name to use instead of the active camera (bake). |
 | `quality` | `"standard"` | Fractional-delay interpolation: `standard` (2× oversampled, 6-point polynomial) or `high` (anti-aliased windowed sinc at the output rate: band-limits extreme Doppler; slightly slower below about 30 sources, 20–25 % faster above, [E15](../../research/experiments/E15-option-costs.md)). |
 | `occlusion_gain_db` | −30.0 | Transmission: what passes *through* an obstacle at low frequencies. What comes around it adds to this ([model](../../research/models/occlusion.md)); −12 stands for thin walls and open windows. |

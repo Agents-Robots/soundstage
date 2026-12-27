@@ -62,7 +62,9 @@ def build_car(name, collection):
 - **Motion keys** set the Doppler shift: keys inserted from a script are Bezier whatever the
   preference says, so a move between two keys eases in and out and is up to 1.5 times faster in the
   middle. Set `interpolation = "LINEAR"` on the keys (`examples/flyby.py`) where a speed is meant,
-  and end a moving loop's sound (`end_frame` plus `fade_out`) before the object stops.
+  and end a moving loop's sound (`end_frame` plus `fade_out`) before the object stops. An object that moves
+  like this from the first frame of the scene on needs no keys before it: the bake
+  [follows it straight back](spec/signal-model.md#before-the-first-frame). If it turns, let it start its way earlier.
 - **Beds** (room tone, wind, music): `spatial=False`, on any object (a scene root empty),
   `group="ambience"`.
 - **Groups** become stems: use a few meaningful ones (`engines`, `traffic`, `crowd`, `sfx`,

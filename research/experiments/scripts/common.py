@@ -51,16 +51,17 @@ def listener_at(positions: np.ndarray) -> np.ndarray:
 
 def scene(sources: list[dict], positions, *, frame_end: int = 60, fps: int = 30, listener=None, cuts=(),
           settings: dict | None = None, directory: Path | None = None, visibility=None, frame=None, ground=None,
-          forward=None):
+          forward=None, first: int = 1):
     """A loaded synthetic scene; ``positions`` (S, 3) static or (N, S, 3) per baked frame;
     ``visibility`` is (frames (M,), values (M, S, bands 250/1000/4000 Hz)) for occlusion, with a third entry
     (M, S, 4) for the detours around the obstacles in metres; ``frame``
     the listener's frame edges (x / -z of left and right), constant (2,) or per baked frame (N, 2);
     ``ground`` is the plane below every source: (nx, ny, nz, height in m, flow resistivity in kPa s/m^2);
-    ``forward`` (3,) or (N, S, 3) is where the sources face."""
+    ``forward`` (3,) or (N, S, 3) is where the sources face;
+    ``first`` is the first baked frame, below 1 with padding before the shot, which starts at frame 1."""
     directory = directory or Path(tempfile.mkdtemp(dir=SCRATCH.name))
     manifest = build_manifest(sources=sources, frame_end=frame_end, fps=fps, settings=settings)
-    frames = np.arange(1, frame_end + 2, dtype=float)
+    frames = np.arange(first, frame_end + 2, dtype=float)
     pos = np.asarray(positions, dtype=float)
     pos = pos if pos.ndim == 3 else np.repeat(pos[None], len(frames), axis=0)
     index = np.zeros(len(frames), np.int16)

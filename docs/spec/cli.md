@@ -237,7 +237,8 @@ soundstage bake <file.blend> --out <dir>
 
 Writes `<dir>/scene.json`, `<dir>/scene.npz` (and `<dir>/sounds/` for packed and converted sounds).
 Prints one line per source: what plays, and when, for [contacts](tagging.md#sounds-at-contacts) with what was touched and
-how fast (the first 20; all with `--verbose`). Physics simulations that are not baked in the .blend run
+how fast (the first 20; all with `--verbose`). What is in full motion from the first frame on is
+[followed straight back](signal-model.md#before-the-first-frame) before it; `--verbose` says for how many sounds. Physics simulations that are not baked in the .blend run
 once from their start before the shot is sampled, which can take as long as in Blender. Invalid tags
 fail the bake with object, entry index and reason, and so does a scene without a camera. A scene
 without sounds gives an empty scene file and a warning. The bake-time scene settings
@@ -421,7 +422,7 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
   "master": {
     "peak_dbfs": -6.31,
     "true_peak_dbtp": -6.31,
-    "lufs_integrated": -22.87,
+    "lufs_integrated": -22.88,
     "loudness_range_lu": 3.57
   },
   "processing": {},
@@ -431,7 +432,7 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
     "engines": {
       "peak_dbfs": -8.34,
       "true_peak_dbtp": -8.3,
-      "lufs_integrated": -25.3,
+      "lufs_integrated": -25.35,
       "loudness_range_lu": 5.34
     },
     "reverb": {
@@ -510,19 +511,19 @@ load. Use it as `sys.path.insert(0, "<printed folder>")`.
       "culled_s": 0.0,
       "distance_m": [
         24.99,
-        123.71
+        135.27
       ],
       "delay_ms": [
         72.9,
-        360.7
+        394.4
       ],
       "rate": [
         0.9204,
-        1.0942
+        1.0947
       ],
       "motion_db": [
         -1.44,
-        1.55
+        1.56
       ],
       "visibility": [
         1.0,

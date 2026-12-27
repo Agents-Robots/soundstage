@@ -299,15 +299,17 @@ emitter("BehindBarrier", [(1, (40, 60, 3.4)), (60, (40, 60, 3.4))])
     assert v[2] == 1.0 and v[0] < 1.0
 
 
-def test_fast_vehicle_is_not_occluded_by_its_own_body(tmp_path, sine):
+@pytest.mark.parametrize("speed", [60, 150, 500])
+def test_fast_vehicle_is_not_occluded_by_its_own_body(tmp_path, sine, speed):
+    """Past the camera, 15 m in front, after 1.2 s: at 150 m/s its sound comes from 80 m behind the car."""
     _, vis = bake(tmp_path, """
 car = box("Car", (0, 0, 0), (4.5, 2, 1.5))
-for f, x in ((1, -60.0), (60, 60.0)):  # 60 m/s past the camera, 15 m in front
+for f, x in ((1, -1.2 * SPEED), (61, 1.3 * SPEED)):
     car.location = (x, 15, 0)
     car.keyframe_insert("location", frame=f)
 linear(car)
 tag.add_sound(car, {sample!r})
-""".replace("{sample!r}", repr(sine)), sine)
+""".replace("{sample!r}", repr(sine)).replace("SPEED", str(speed)), sine)
     assert vis["Car:0"].min() == 1.0
 
 

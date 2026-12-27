@@ -40,6 +40,22 @@ Decisions behind this model: ADR [0006](../adr/0006-propagation-retarded-time-de
   `t_min = t(frame_start − pad_frames_before)` (held before that, with a warning). The output covers
   `[0, length)` only.
 
+### Before the first frame
+
+A motion often starts with the first keyframe, at full speed: an object crosses the shot between two keys with straight lines, and
+stands still before the first one. The bake does not take that literally. A source
+
+- that rests from the start of the padding until the first frame of the shot (or of the whole scene, if the padding reaches back
+  further than that),
+- and then moves by more than 1 mm in the first frame, and in the second by the same way within 25 % (as a vector),
+
+is followed straight back with the velocity of its first frame:
+`p(f) = p(f₀) − (f₀ − f) · (p(f₀ + 1) − p(f₀))`. Without this it would be heard standing for the first `distance / c`
+seconds, and then jump to its pitch: by 122 cents after 0.36 s for a car with 24 m/s, 124 m away
+([E31](../../research/experiments/E31-first-keyframe.md)). What eases in, falls, jumps, or starts later in the scene stays where it
+stands. The same goes for what can [hide](#occlusion) a source: its own body comes with it, and so does the truck beside it. Direction, volume
+and the camera are those of the .blend. A loop with `frame` = first frame has no sound before it, wherever it comes from.
+
 ## Speed of sound
 
 ```

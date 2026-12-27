@@ -145,7 +145,7 @@ changing the meaning of a key does, together with this spec.
 
   "ground": {"samples": 402, "under": {"Ship.001:0": [["Road", 0.81], ["Bridge", 0.12]]}},
 
-  "motion": {"baked": "2026-10-25T14:03:11Z", "warnings": [], "sources": []},
+  "motion": {"baked": "2026-10-25T14:03:11Z", "warnings": [], "sources": [], "continued": ["Ship.001:0"]},
 
   "arrays": "scene.npz",
   "warnings": []
@@ -192,7 +192,8 @@ Rules:
 - `motion` is for a later bake that [keeps the motion](cli.md#keeping-the-motion); the engine does not read it. `baked`:
   when the arrays were made (`created` is the time of `scene.json`); `warnings`: those of `warnings` that came up on
   the way; `sources`: entries of sounds that were followed and stand in `sources` in another way or not at all
-  (without contacts, muted or changed since).
+  (without contacts, muted or changed since); `continued`: the ids of those that were in full motion from the first frame on,
+  whose positions before it are [followed straight back](signal-model.md#before-the-first-frame).
 
 ## `scene.npz`
 
@@ -208,7 +209,7 @@ Let `N` = number of time samples = `(frame_end − frame_start + pad_before + pa
 | `cuts` | (C,) float64 | Frames where the active camera switches. A cut lies between two time samples; its value is the first sample after it. (Listener jumps without a camera switch are detected by the engine from the trajectory: faster than `teleport_speed`, or a single step [faster than sound](signal-model.md#trajectories-and-control-rate).) |
 | `src_pos` | (N, S, 3) float64 | Emitter world position (object matrix applied to `offset`), metres. |
 | `src_fwd` | (N, S, 3) float32 | Unit vector of the emitter's `forward_axis` in world space (absent = omnidirectional). |
-| `vis_frames` | (M,) float64 | Frames of the visibility samples (every `round(fps · substeps / occlusion_rate)`-th time sample). |
+| `vis_frames` | (M,) float64 | Frames of the visibility samples (every `round(fps · substeps / occlusion_rate)`-th time sample, counted from the first frame of the shot in both directions). |
 | `src_visibility` | (M, S, B) float32 | Visibility 0…1 per band (`occlusion.bands_hz`, B = 3): the open share of the first Fresnel zone of the path heard at that frame, from the source's retarded position to the listener ([model](../../research/models/occlusion.md)). Absent: fully visible. Sources with `occlusion: false` have 1. Samples culling skipped (sources far below the budget, [signal-model.md](signal-model.md#culling)) hold the value interpolated from the source's computed samples, 1 where none was computed. |
 | `src_detour` | (M, S, 4) float32 | Metres by which the shortest ways around what hides a source are longer than the straight line: over it, left, right and under it, seen from the listener. 0 (all four): the direct path is open. Infinite: no such way. Always with `src_visibility`; samples culling skipped, and those between two searches for a source of the [far field](signal-model.md#far-field), hold the values of the source's nearest computed sample. Absent (files baked before the ways were): the engine uses the visibility alone ([signal-model.md](signal-model.md#occlusion)). |
 | `ground_frames` | (P,) float64 | Frames of the ground samples, strictly increasing: 10 per second, and the samples on both sides of every cut. |

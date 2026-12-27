@@ -47,7 +47,8 @@ def motion(folder: Path, manifest: dict, sources: list[dict], owners: list[emitt
 
 
 def _another_shot(old: dict, manifest: dict, folder: Path) -> str | None:
-    known = "motion" in old and "ground" in old and all(schema.SOURCE_KEYS.keys() <= s.keys() for s in old["sources"])
+    known = "continued" in old.get("motion", {}) and "ground" in old and \
+        all(schema.SOURCE_KEYS.keys() <= s.keys() for s in old["sources"])
     if not known or any(old[key] != manifest[key] for key in ("format", "version", "generator")) \
             or not (folder / old["arrays"]).is_file():
         return "the earlier bake was made by another version"

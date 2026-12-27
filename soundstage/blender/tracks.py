@@ -15,7 +15,7 @@ import bpy
 import numpy as np
 from mathutils import Matrix, Vector
 
-from soundstage.blender import emitters, util
+from soundstage.blender import emitters, runup, util
 
 AXIS_VECTORS = {
     "X": Vector((1, 0, 0)), "-X": Vector((-1, 0, 0)),
@@ -34,6 +34,7 @@ class Shot:
     substeps: int
     pad: int  # frames before and after
     scale: float  # metres per scene unit
+    opening: int  # first frame of the whole scene, or of the shot if that comes first
     frames: np.ndarray = field(init=False)  # of every sample, padding included
 
     def __post_init__(self) -> None:
@@ -47,13 +48,17 @@ class Shot:
     def last(self) -> int:
         return self.end + self.pad
 
+    def sample_of(self, frame: int) -> int:
+        """The number of the sample at a whole frame; negative before the first one."""
+        return (frame - self.first) * self.substeps
+
 
 def shot_of(scene, frames: str | None, settings: dict) -> Shot:
     """The shot of ``scene``, or its part ``frames`` (``A-B``)."""
     start, end = util.parse_frames(frames, scene)
     fps = util.fps(scene)
     return Shot(start, end, fps, int(settings["substeps"]), math.ceil(settings["pad_seconds"] * fps),
-                scene.unit_settings.scale_length or 1.0)
+                scene.unit_settings.scale_length or 1.0, min(scene.frame_start, start))
 
 
 def frame_edges(listener, scene) -> tuple[float, float]:
@@ -84,16 +89,30 @@ class Tracks:
         self.src_fwd = np.zeros((n, len(sources), 3), dtype=np.float32)
         self.listeners: list[str] = []
         self.cuts: list[float] = []
+        self.ahead = np.zeros((2, len(sources), 3))  # positions one and two frames after the first of the shot
+        self.continued = np.zeros(len(sources), dtype=bool)  # sources in full motion from the first frame on
 
     def sample(self, k: int, places: emitters.Places, listener) -> np.ndarray:
         """Note sample ``k``, at which ``places`` stand. Returns where the listener is, in scene units."""
         ear = self._listener(k, listener, listener.evaluated_get(places.depsgraph))
-        for j, (em, bone, off, axis) in enumerate(zip(self.owners, self.bones, self.offsets, self.axes)):
-            mw = places.of(em, bone)
+        for j, (mw, off, axis) in enumerate(zip(self._matrices(places), self.offsets, self.axes)):
             self.src_pos[k, j] = np.array(mw @ off) * self.shot.scale
             fwd = mw.to_3x3() @ axis
             self.src_fwd[k, j] = np.array(fwd.normalized() if fwd.length > 1e-12 else axis)
+        if k == self.shot.sample_of(self.shot.start):
+            self.src_pos[:k + 1], self.continued = runup.continued(
+                self.src_pos[:k + 1], self.ahead, self.shot.substeps, self.shot.sample_of(self.shot.opening))
         return ear
+
+    def look_ahead(self, i: int, places: emitters.Places) -> None:
+        """Note where the sources are ``i`` (1, 2) frames after the first one of the shot, which says whether they
+        were in motion before it. Comes before the first sample."""
+        self.ahead[i - 1] = [np.array(mw @ off) * self.shot.scale for mw, off in zip(self._matrices(places), self.offsets)]
+        for em in self.owners:
+            em.missing = 0  # count only the samples
+
+    def _matrices(self, places: emitters.Places) -> list[Matrix]:
+        return [places.of(em, bone) for em, bone in zip(self.owners, self.bones)]
 
     def _listener(self, k: int, listener, evaluated) -> np.ndarray:
         if listener.name not in self.listeners:

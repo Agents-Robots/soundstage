@@ -69,6 +69,7 @@ sequencer (ADR [0016](adr/0016-extension-runs-the-command-line.md)).
 | `bake.py` | Script run with `blender -b … --python bake.py -- <args>`. The order of a bake: settings, simulations, sources, stepping through frames and sub-frames, writing the scene file. |
 | `collect.py` | What is to be heard and what is wrong or doubtful about it: checks the settings and the tags, fills in defaults, finds the sound files, lists every error at once; hints, and what to do about a scene without sounds. |
 | `tracks.py` | `Shot`: the time axis (frames, padding, sub-frames). `Tracks`: per sample, from the evaluated depsgraph, the listener's matrix, its frame edges (`view_frame`: lens, sensor fit, aspect, shift), the cuts, and each source's position and direction with its tag's offset; the warning about too little padding. |
+| `runup.py` | Which sources are in full motion from the first frame on, and where they came from. numpy only. |
 | `animated.py` | `Animated`: volume and pitch that are keyframed or driven, from custom properties, other data paths and Speaker objects, per sample. |
 | `contacts.py` | `Contacts`: sounds with the mode `contact`. Per sample, the gap between a sound's body and what it can touch, and how fast it closes; after the shot, frames and levels in place of the mode ([model](../research/models/contacts.md)). |
 | `landings.py` | When a body lands and how fast, from its gaps over time. numpy only. |

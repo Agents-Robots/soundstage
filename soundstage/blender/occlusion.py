@@ -37,7 +37,7 @@ import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
-from soundstage.blender import util
+from soundstage.blender import heard, runup, util
 
 BANDS_HZ = (250.0, 1000.0, 4000.0)
 POINTS_PER_BAND = 4
@@ -269,8 +269,11 @@ class Occluders:
             if k[0] is not None and index[k] not in rigid:
                 self.moving_instances.setdefault(k[:2], []).append(index[k])
         self.moving_parents = {k[0] for k in self.moving_instances}
-        self.history_t: list[float] = []
-        self.history_c: list[np.ndarray] = []
+        self.history_t: list[float] = []  # s, of the computed samples
+        self.history_c: list[np.ndarray] = []  # the centres of the moving boxes then, NaN for those that were not there
+        self.fast = np.zeros(len(self.moving_order), dtype=bool)  # faster than sound so far
+        self.ahead: list[np.ndarray] = []  # the centres one and two frames after the first frame of the shot
+        self.before: list[np.ndarray] = []  # and at every frame up to that one
         self.moving_tree, self.moving_owner, self.moving_boxes, self.moving_keys = None, None, None, []
         self.counts = {"static": len(static), "moving": len(moving), "carried": len(carried)}
         self.walked = len(moving) - len(rows) - len(self.moving_objects)  # moving boxes found by the walk
@@ -281,14 +284,50 @@ class Occluders:
         return ([ob for _, ob in self.moving_objects] + list(self.rigid_parents)
                 + [bpy.data.objects[n] for n in self.moving_parents])
 
+    def look_ahead(self, depsgraph) -> None:
+        """Note where the moving occluders are, first one frame after the first one of the shot, then two."""
+        if self.moving_order:
+            self.ahead.append(self._moving(depsgraph)[1])
+
+    def approach(self, depsgraph, shot, k: int) -> None:
+        """Note where the moving occluders are at sample ``k``, a whole frame no later than the first one of
+        ``shot``. There, those in full motion are followed back like the sources (runup.py): a car comes with
+        its engine, and does not wait ahead of it."""
+        if not self.ahead:
+            return
+        self.before.append(self._moving(depsgraph)[1])
+        if k < shot.sample_of(shot.start):
+            return
+        begins, way = runup.run_ups(np.array(self.before) * shot.scale, np.array(self.ahead) * shot.scale, 1,
+                                    shot.opening - shot.first)
+        for i, t in enumerate(self.history_t):
+            frames = np.maximum(begins + shot.first - t * shot.fps, 0.0)
+            self.history_c[i] = self.history_c[i] - frames[:, None] * way / shot.scale
+
     def update(self, depsgraph, time_s: float = 0.0, listener: np.ndarray | None = None,
                speed_bu: float | None = None) -> None:
-        """Moving occluders at the current frame, each moved back to where it was when the sound now
-        reaching the listener passed it (``time_s`` minus its distance to the listener over the
-        speed of sound, from the centres of earlier samples). A source's own body is thus where it
-        was at emission, around the emission point."""
+        """Moving occluders at the current frame, each moved back to where it was when it emitted, or let pass,
+        the sound that now reaches the listener (``heard.retarded_positions`` of the centres of the samples so
+        far). A source's own body is thus around the emission point."""
         if not self.moving_order:
             return
+        mats, centres = self._moving(depsgraph)
+        present = ~np.isnan(mats[:, 0, 0])
+        self.history_t.append(time_s)
+        self.history_c.append(centres)
+        del self.history_t[:-HISTORY], self.history_c[:-HISTORY]
+        if listener is not None and speed_bu and len(self.history_t) > 1:
+            times, past = np.array(self.history_t), np.array(self.history_c)
+            self.fast |= heard.overtaking(times[-2:], past[-2:], speed_bu)
+            then, _ = heard.retarded_positions(times, past, listener, speed_bu, self.fast)
+            mats[:, :3, 3] += np.where(np.isfinite(then), then - centres, 0.0)
+        boxes = [(mats[i], self.moving_local[i]) for i in np.nonzero(present)[0]]
+        self.moving_keys = [self.moving_order[i] for i in np.nonzero(present)[0]]
+        self.moving_boxes = _box_arrays(boxes)
+        self.moving_tree, self.moving_owner = _tree(boxes, [None] * len(boxes), [None] * len(boxes))
+
+    def _moving(self, depsgraph) -> tuple[np.ndarray, np.ndarray]:
+        """The matrices (M, 4, 4) and centres (M, 3) of the moving occluders, NaN for those not there."""
         mats = np.full((len(self.moving_order), 4, 4), np.nan)  # NaN: not present at this frame
         evaluated: dict = {}
         for i, ob in self.moving_objects:
@@ -306,23 +345,7 @@ class Occluders:
                     rows = self.moving_instances.get((inst.parent.original.name, tuple(inst.persistent_id)))
                     if rows:
                         mats[rows] = inst.matrix_world
-        present = ~np.isnan(mats[:, 0, 0])
-        centres = np.einsum("mij,mj->mi", mats[:, :3, :3], self.moving_mid) + mats[:, :3, 3]
-        self.history_t.append(time_s)
-        self.history_c.append(centres)
-        del self.history_t[:-HISTORY], self.history_c[:-HISTORY]
-        if listener is not None and speed_bu and len(self.history_t) > 1:
-            times, past = np.array(self.history_t), np.array(self.history_c)  # (K,), (K, M, 3)
-            when = time_s - np.linalg.norm(centres - listener, axis=1) / speed_bu
-            i = np.clip(np.searchsorted(times, when), 1, len(times) - 1)
-            w = np.clip((when - times[i - 1]) / (times[i] - times[i - 1]), 0.0, 1.0)[:, None]
-            cols = np.arange(len(centres))
-            then = past[i - 1, cols] * (1 - w) + past[i, cols] * w
-            mats[:, :3, 3] += np.where(np.isfinite(then), then - centres, 0.0)
-        boxes = [(mats[i], self.moving_local[i]) for i in np.nonzero(present)[0]]
-        self.moving_keys = [self.moving_order[i] for i in np.nonzero(present)[0]]
-        self.moving_boxes = _box_arrays(boxes)
-        self.moving_tree, self.moving_owner = _tree(boxes, [None] * len(boxes), [None] * len(boxes))
+        return mats, np.einsum("mij,mj->mi", mats[:, :3, :3], self.moving_mid) + mats[:, :3, 3]
 
     def blocked(self, a: np.ndarray, b: np.ndarray, listener: np.ndarray | None = None,
                 sources: np.ndarray | None = None, by: list | None = None) -> np.ndarray:

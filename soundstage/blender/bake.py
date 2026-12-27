@@ -101,6 +101,12 @@ def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, contacts: Conta
            + (f"; {len(hidden)} of {len(scene.objects)} objects hidden while sampling (nothing baked depends on them)"
               if hidden else ""))
     started = shown = time.perf_counter()
+    for i in (1, 2) if sources else ():
+        util.set_frame(scene, shot.start + i)
+        places.step(bpy.context.evaluated_depsgraph_get())
+        tracks.look_ahead(i, places)
+        if visibility is not None:
+            visibility.look_ahead(bpy.context.evaluated_depsgraph_get())
     for k, f in enumerate(shot.frames):
         now = time.perf_counter()
         if k and now - shown > PROGRESS_EVERY_S:
@@ -121,6 +127,9 @@ def follow(scene, shot: Shot, tracks: Tracks, changes: Animated, contacts: Conta
             visibility.sample(k, depsgraph, at, tracks.src_pos[:k + 1], len(tracks.cuts))
         if below is not None:
             below.sample(places)
+    if tracks.continued.any():
+        detail(f"in full motion from the first frame on, and so followed straight back before it: "
+               f"{count(int(tracks.continued.sum()), 'sound source')}")
     util.unhide(hidden)
     scene.frame_set(original_frame)
 
@@ -146,7 +155,8 @@ def measure(scene, shot: Shot, sources: list[dict], owners: list[Emitter], setti
               padding_warning(shot, spatial, tracks, schema.speed_of_sound(settings))]
     return {**tracks.arrays(), **changes.arrays(), **seen, **planes}, {
         "listener": {"objects": tracks.listeners}, "occlusion": occlusion, "ground": reflecting,
-        "motion": {"baked": now(), "warnings": [d for d in doubts if d], "sources": without_contacts}}
+        "motion": {"baked": now(), "warnings": [d for d in doubts if d], "sources": without_contacts,
+                   "continued": [s["id"] for s, back in zip(spatial, tracks.continued) if back]}}
 
 
 def now() -> str:

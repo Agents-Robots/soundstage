@@ -162,6 +162,8 @@ script (`sfx_occluder = False` or `"mesh"`) and bake again. Keep the defaults
 (`--substeps 4 --pad 3`) when you can: sub-frames keep fast motion smooth, and the padding must
 cover the travel time of sound that is heard from the first frame on but was emitted before it (the
 bake warns otherwise, with the `pad_seconds` it needs; sources that start with a later shot need none).
+Objects keyed at full speed from the first frame on are followed straight back before it, so give them no keys there for the sound's sake
+([how](spec/signal-model.md#before-the-first-frame)).
 The bake costs one scene evaluation per sub-frame; for very heavy scenes `--substeps 2` is fine for
 objects slower than about 50 m/s, but never drop the padding below what the warning asks for.
 Visibility adds ray casts per occluding source every 0.1 s; with many sources and moving occluders,

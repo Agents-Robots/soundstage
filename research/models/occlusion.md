@@ -47,12 +47,17 @@ away that drives out from behind a building opens up 0.29 s after the picture sh
 sound arrives. Same-instant visibility would open the sound before the sound from the open position
 could have arrived.
 
-Moving occluders are placed where they were when the sound passed them: at `t − r/c`, with `r` their
-distance to the listener, interpolated from the centres of earlier samples. A truck next to the
-camera is where the picture shows it; a source's own body is where it was at emission, around the
-emission point. Taking every occluder at `t` instead put a fast car's own body between the camera
-and its retarded emission point while it approached (the flyby's ship was "fully occluded" for 81
-frames).
+Moving occluders are placed where they were when the sound passed them: each at its own retarded time, which solves the same
+equation for the centre of its box, over the samples so far. A truck next to the camera is where the picture shows it; a source's own
+body is where it was at emission, around the emission point. Taking every occluder at `t` instead put a fast car's
+own body between the camera and its retarded emission point while it approached (the flyby's ship was "fully occluded" for 81
+frames). So did, for faster or more distant cars, the estimate `t − r/c` with the distance `r` at the time `t`, which was used up to
+0.2.0: a body at the distance `d` was then `d · M²` ahead of its sound, and a car of length `l` covered itself beyond
+`l / (2 M²)`, at 40 m/s from 168 m on ([E31](../experiments/E31-first-keyframe.md)).
+
+What is in full motion from the first frame of the shot on is followed straight back before it, bodies and obstacles like the
+sources ([trajectories](trajectories.md)). Else a car would come in from the distance while its body waits at the first keyframe, in
+its way. One visibility sample always lies on the first frame.
 
 Moving parts of instances (a keyed collection-instance car) are moved by their instancer's matrix
 when their matrix relative to it is the same at every snapshot that has them (taken from the first
@@ -195,7 +200,7 @@ to mark are found without guessing.
 | Moving occluders | Detected at three frames; a small BVH of the moving boxes rebuilt per sample | Snapshot and rebuild of all occluders per sample: about 2 s per sample on the city (one walk over all instances and 19 000 boxes). Ignoring them: a passing truck would not occlude. |
 | Rate | 10 Hz, smoothed in the engine | Per sub-frame: 12× the rays for changes smoothed over 60–150 ms anyway. |
 | Ways of the far field | Every 0.8 s, the nearest search in between | At every sample: 0.9 ms for each of a thousand sources, 90 % of the time that visibility takes, for 0.4 dB (rms) in the sum of the hidden ones ([E27](../experiments/E27-behind-obstacles.md#results-cost)). The level of the shadow's middle for all of them: no difference between a street corner and a tower block. |
-| Timing | Retarded source; moving occluders where they were when the sound passed them | Source and listener at the same instant: wrong by the propagation delay for moving sources (1.1 s at 380 m). Occluders at the sample: a fast source's own body blocks its retarded emission point. |
+| Timing | Retarded source; moving occluders where they were when the sound passed them, solved for each | Source and listener at the same instant: wrong by the propagation delay for moving sources (1.1 s at 380 m). Occluders at the sample, or one step of the solution (`t − r/c` with today's `r`): a fast source's own body blocks its retarded emission point. |
 | Ground and walls behind both | Reflect: a box beyond both endpoints does not block | Every box blocks: sources near the ground lose up to 3 dB at low frequencies. What the ground reflects is a model of its own: [ground reflection](ground-reflection.md). (This page said that the interference depends on exact heights, more than a model can resolve. It does, and turbulence outdoors evens out what cannot be resolved.) |
 | Transmission | Fixed gain and low-pass per scene, −30 dB and 1.5 kHz | Per-material transmission (Steam Audio): needs acoustic material data the scenes do not have. −12 dB (up to ADR 0019): stood for the way around as well; a wall that lets that much through is an open window. |
 
@@ -245,7 +250,7 @@ to mark are found without guessing.
   rendered, a 1 kHz tone behind it is as much quieter as they, the scattered and the transmitted sound add up to, within 1.5 dB;
   a source in a closed room has no way around; a source 3 cm under a flat ground is visible, one 2 m under it is not; a source above a
   ground plane is fully visible, while a barrier the line of sight clears by 1.05 m cuts the 250 Hz
-  zone but not the 4 kHz zone; a box moving at 60 m/s past the camera is not occluded by itself; a
+  zone but not the 4 kHz zone; a box moving past the camera at 60, 150 or 500 m/s is not occluded by itself; a
   moving collection instance occludes, moved by its instancer's matrix with the same visibility as
   from the depsgraph's instances, also when it is scaled to zero at a snapshot, the first one
   included (`test_instance_scaled_to_zero_at_the_first_snapshot_occludes_later`), and a part animated

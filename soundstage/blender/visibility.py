@@ -40,6 +40,7 @@ class Visibility:
         self.speed_of_sound = schema.speed_of_sound(settings)
         self.every = max(1, round(shot.fps * shot.substeps / settings["occlusion_rate"]))
         self.far_every = max(1, round(FAR_SEARCH_S * shot.fps * shot.substeps / self.every))
+        self.first = shot.sample_of(shot.start)  # one of the computed samples falls on the first frame of the shot
         self.hiding = np.zeros((1, len(wanted)), dtype=int)  # per sample: which time in hiding it is, 0 if in sight
         self.fast, self.last = np.zeros(len(wanted), dtype=bool), 0  # faster than sound up to the last sample
         self.cuts = self.times = self.searches = 0
@@ -63,13 +64,19 @@ class Visibility:
             except Exception as e:  # a sample aud cannot decode: compute every source's visibility
                 self.problem = f"culling off in the bake: sample levels not readable ({e})"
 
+    def look_ahead(self, depsgraph) -> None:
+        """Note where the occluders are, first one frame after the first one of the shot, then two."""
+        self.occluders.look_ahead(depsgraph)
+
     def sample(self, k: int, depsgraph, listener: np.ndarray, src_pos: np.ndarray, cuts: int = 0) -> None:
         """Compute sample ``k`` if its turn has come: ``depsgraph`` stands at it, the listener is at
         ``listener`` (scene units), the sources were at ``src_pos`` (metres) at the samples up to ``k``,
         among which there were ``cuts`` cuts."""
-        if k % self.every:
-            return
         t0 = time.perf_counter()
+        if k <= self.first and k % self.shot.substeps == 0:
+            self.occluders.approach(depsgraph, self.shot, k)
+        if (k - self.first) % self.every:
+            return
         scale, c, now = self.shot.scale, self.speed_of_sound, self.shot.frames[k] / self.shot.fps
         # the path of the sound heard now: from where the source emitted it to the listener and occluders now
         self.occluders.update(depsgraph, now, listener, c / scale)
