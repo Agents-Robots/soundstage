@@ -36,7 +36,7 @@ AXES = ("X", "-X", "Y", "-Y", "Z", "-Z")
 # Model names; the engine's registries must offer the same names (tests/test_models.py).
 DISTANCE_MODELS = ("inverse_clamped", "linear_clamped", "exponential_clamped", "none")
 CHANNELS = ("stereo", "ambisonic")
-PANNERS = ("amplitude", "hybrid")
+PANNERS = ("amplitude", "hybrid", "binaural")
 PAN_LAWS = ("sine", "power")
 QUALITIES = ("standard", "high")
 OCCLUSION_MODES = ("obstruction", "occlusion")
@@ -113,12 +113,13 @@ SCENE_SETTINGS: dict[str, Field] = {
     "channels": Field("choice", "stereo", choices=CHANNELS, phase=4),
     "ambisonic_order": Field("int", 1, min=1, max=7, phase=4),  # the file has (order + 1)^2 channels
     "panner": Field("choice", "hybrid", choices=PANNERS),
+    "hrtf": Field("str", None, nullable=True, phase=4),  # binaural: a SOFA file; None: the head that comes along
     "pan_law": Field("choice", "sine", choices=PAN_LAWS, phase=2),
     "pan_reference": Field("choice", "screen", choices=PAN_REFERENCES, phase=4),  # camera: ignore the lens
     "screen_edge_deg": Field("float", 16.5, min=1.0, max=29.0, phase=4),  # viewer's angle to the screen edge
     "itd_scale": Field("float", 0.5, min=0.0, max=1.0, phase=2),
     "ild_limit_db": Field("float", 12.0, min=0.0, nullable=True, phase=2),  # hybrid; None: no limit
-    "near_ild": Field("float", 0.5, min=0.0, max=1.0, phase=4),  # hybrid: how much of a head's level difference close by
+    "near_ild": Field("float", 0.5, min=0.0, max=1.0, phase=4),  # not amplitude: how much of a head's level difference close by
     "head_shadow": Field("float", 0.5, min=0.0, max=1.0, phase=2),
     "head_radius": Field("float", 0.0875, min=0.01, max=1.0, phase=2),
     "rear_cutoff_hz": Field("float", 6000.0, min=20.0, max=20000.0, nullable=True, phase=2),  # None: no low-pass
@@ -152,7 +153,7 @@ IMPLEMENTED_LATER = frozenset({"cull_db", "pan_reference", "screen_edge_deg", "d
                                "variants", "gain_jitter_db", "pitch_jitter", "frame_gain_db", "gain_prop", "pitch_prop",
                                "bone", "contact_with", "contact_level", "contact_speed", "contact_min_speed",
                                "contact_reach", "ground", "ground_reflection", "near_ild", "cone_size_m",
-                               "boom_length_m", "boom_db", "channels", "ambisonic_order"})
+                               "boom_length_m", "boom_db", "channels", "ambisonic_order", "hrtf"})
 """Phase 4 keys that are implemented (Phase 4 items are picked by need, in any order)."""
 
 BAKE_SETTINGS = ("samples_root", "substeps", "pad_seconds", "listener", "read_speakers", "occlusion_rate",

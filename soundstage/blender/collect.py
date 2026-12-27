@@ -54,16 +54,16 @@ def resolve_sample_path(sample: str, samples_root: str, base: str | None = None)
     return os.path.normpath(os.path.join(bpy.path.abspath(samples_root, start=base), sample))
 
 
-def resolve_reverb(reverb: str | None, samples_root: str, base: str | None = None) -> str | None:
-    """The reverb setting with an impulse-response file as an absolute path: relative to the .blend
-    (``//``), to the current folder or to ``samples_root``. Exits if there is no such file."""
-    if reverb is None or not presets.is_file(reverb):
-        return reverb
-    path = os.path.expanduser(reverb)
+def resolve_file(key: str, value: str | None, samples_root: str, base: str | None = None) -> str | None:
+    """A setting that names a file (``reverb``: an impulse response or a preset, ``hrtf``) with its absolute path: it is
+    relative to the .blend (``//``), to the current folder or to ``samples_root``. Exits if there is no such file."""
+    if not value or key == "reverb" and not presets.is_file(value):
+        return value
+    path = os.path.expanduser(value)
     here = not path.startswith("//") and os.path.isfile(path)
     path = os.path.abspath(path) if here else resolve_sample_path(path, samples_root, base)
     if not os.path.isfile(path):
-        raise SystemExit(f"scene settings: reverb: impulse response not found: {path}")
+        raise SystemExit(f"scene settings: {key}: file not found: {path}")
     return path
 
 

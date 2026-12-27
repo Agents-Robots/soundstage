@@ -145,7 +145,9 @@ Warnings:
   that [no sound has](#changing-sounds);
 - of the render: an empty `--solo`/`--mute` selection; a group named `reverb`, which shares the
   reverb's stem; sound emitted before the baked range; playback rate clamped (an approach near the speed of
-  sound); samples that are not finite numbers (replaced by silence) and a master peak above +20
+  sound); settings that have no effect together (`hrtf` without `panner=binaural`, `reverb_critical_m` with another
+  `reverb_send_law`); a camera without a picture frame, such as a panoramic one, in a stereo mix whose directions follow the
+  screen; samples that are not finite numbers (replaced by silence) and a master peak above +20
   dBFS, which point to a damaged file or a render that diverged;
 - `<source>: never audible (peak below -60 dBFS in every frame): <reason>`, after normalization. The
   reason is what takes the most: the distance (with the closest one and `ref_distance`), a
@@ -303,6 +305,7 @@ soundstage render shot/scene.json -o out/shot.wav --normalize -23 --limit -1    
 soundstage render shot/scene.json -o out/preview.wav --set cull_db=-20             # faster, less exact
 soundstage render shot/scene.json -o out/shot.wav --gain group:engines=-3          # the engines 3 dB quieter
 soundstage render shot/scene.json -o out/shot_360.wav --set channels=ambisonic     # for a 360° video
+soundstage render shot/scene.json -o out/shot_hp.wav --set panner=binaural         # for headphones
 ```
 
 Where culling left something out, the render prints a line (flyby example:

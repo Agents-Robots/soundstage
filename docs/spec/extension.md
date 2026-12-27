@@ -70,7 +70,8 @@ and motion are not in it.
 **Environment**: the reverb environments by plain names in groups, a search over names and
 descriptions, or an impulse response. Settings of air, obstacles, listener and format are in its
 sub-panels: *Format* makes the mix for a film (stereo) or for a [360° video](../usage.md#360-videos), which hides
-the settings that concern stereo alone.
+the settings that concern stereo alone; *Ears* `Headphones Only` makes one for [headphones](../usage.md#headphones), and shows
+the field for a head of one's own.
 
 **Render Sound**: the button, its progress, and the result with warnings (red) and hints. After a render there is a
 second button, *Render with Last Motion*, for when only the sounds have changed

@@ -11,6 +11,9 @@ transmission gain), so nothing switches; each bus is filtered once, not each voi
 of its band distance (and the occluded buses by the transmission low-pass). The reverb send goes to
 one mono bus per band, filtered by the band's air absorption as well.
 
+The panner may want the buses in other channels than those of the output (``bus``): the ears of a measured head hear
+the far field through ambisonics, decoded per group.
+
 What the far field leaves out, compared with the full chain (``source.SpatialRenderer``): ITD, head
 shadow, the rear low-pass (the rear cue stays as a level), the per-band occlusion low-pass, the
 occlusion low-pass of the send in ``occlusion`` mode (its gain stays), the tone of a directed source and
@@ -29,7 +32,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from soundstage.engine import barrier, directivity, emission, filters, geometry, ground, kernels, panning, signals
+from soundstage.engine import barrier, directivity, emission, filters, geometry, ground, hrtf, kernels, panning, signals
 from soundstage.engine.scene import Scene, Source
 from soundstage.levels import motion_gains, motion_strength
 from soundstage.takes import takes
@@ -223,6 +226,9 @@ class FarField:
         self.times = np.asarray(scene.seconds(scene.frames), dtype=np.float64)
         self.law = panning.PAN_LAWS[s["pan_law"]]
         self.rear_cue = ctx.panner.rear_cue
+        self.decoder = ctx.panner.decoder(ctx.rate)
+        self.lead_s = self.decoder.lead / ctx.rate if self.decoder else 0.0
+        self.ears: dict[str, hrtf.Ears] = {}  # per group
         self.voices: list[Voice] = []
         self.by_source: dict[int, list[int]] = {}
         for i in indices:
@@ -444,7 +450,7 @@ class FarField:
         tau0 = np.array([v.tau0 for v in voices])
         sync = np.array([v.sync for v in voices])
         tau_read = k * (tau - tau0) + np.where(sync, 0.0, tau0)
-        e = (t[:, None] - tau_read) * self.fe
+        e = (t[:, None] - tau_read + self.lead_s) * self.fe
         ts = grid.samples[J]
         # gains common to the output and the send
         common = self._jump_mask(bad)
@@ -605,7 +611,7 @@ class FarField:
         control arrays, and the array for its peaks, which is entered in ``peaks``."""
         if not parts:
             none, two = np.zeros(0), np.zeros((0, 2))
-            pan = np.zeros((0, 2, self.ctx.panner.layout.count))
+            pan = np.zeros((0, 2, self.ctx.panner.bus.count))
             return ((self.v_start[:0], self.v_len[:0], none, none, none, none, none),
                     (two, two, pan, 1, two, np.zeros((0, 2), dtype=np.int64), np.zeros((0, 2, 4)), two), two)
         e, g, pan, every, gs, lo, w, fr, sounds = self._control([pt.voice for pt in parts], parts, j0, j1, c0, c1, spans)
@@ -621,12 +627,20 @@ class FarField:
     def render(self, parts: list[Part], c0: int, c1: int, spans, pool) -> tuple[dict, dict, dict]:
         """The far voices' contributions over output samples [c0, c1): per group the output (n, channels) and
         mono send (n,), and per voice the peak per control point (for the report)."""
-        if not parts:
-            return {}, {}, {}
+        mixed, sends, peaks = self._mixed(parts, c0, c1, spans, pool) if parts else ({}, {}, {})
+        if self.decoder is not None:
+            for g in mixed:
+                self.ears.setdefault(g, hrtf.Ears(self.decoder))
+            silence = np.zeros((c1 - c0, 1))
+            mixed = {g: ears.process(mixed.get(g, silence)) for g, ears in self.ears.items()}
+        return mixed, sends, peaks
+
+    def _mixed(self, parts: list[Part], c0: int, c1: int, spans, pool) -> tuple[dict, dict, dict]:
+        """``render`` in the channels that the panner's far field has (``bus``)."""
         grid = self.grid
         j0 = grid.index_of(c0)
         j1 = min(grid.index_of(c1 - 1) + 1, grid.count - 1)
-        n, channels = c1 - c0, self.ctx.panner.layout.count
+        n, channels = c1 - c0, self.ctx.panner.bus.count
         groups: dict[str, list[Part]] = {}
         for pt in parts:
             groups.setdefault(self.voices[pt.voice].group, []).append(pt)

@@ -9,6 +9,8 @@
   from all sides alike. Each section's energy is set by the preset's gains; ``gain_hf``/``gain_lf`` shelve the whole
   response. Seeded from the preset name: renders are reproducible (NFR-2).
 - Files: a WAV/FLAC impulse response, resampled to the output rate, used as recorded.
+- For the ears of a head (``engine/hrtf.py``) presets and AmbiX files are decoded from ambisonics once, as
+  impulse responses; what reaches the two ears is then as different as in a sound field from all sides.
 - ``ReverbBus``: the sum of all sources' sends is convolved once per chunk (FFT overlap-add); the
   tail carries over to the next chunk, so chunked output equals one long convolution.
 - ``SendLaw``: how much of a source goes to the reverb. Its sound power (its level 1 m away, however
@@ -35,8 +37,8 @@ import numpy as np
 from scipy.fft import next_fast_len
 from scipy.signal import oaconvolve, sosfilt
 
-from soundstage.engine import ambisonics
-from soundstage.engine.layout import STEREO, Layout
+from soundstage.engine import ambisonics, hrtf
+from soundstage.engine.layout import STEREO, Layout, ambisonic
 from soundstage.engine.signals import resample
 from soundstage.presets import OPEN_AIR, is_file, preset
 
@@ -289,10 +291,14 @@ def _synthesized(name: str, rate: int, layout: Layout) -> np.ndarray:
     return synthesize(preset(name), rate, seed_for(name), layout)
 
 
+def _is_ambix(data: np.ndarray) -> bool:
+    return data.shape[1] in [(n + 1) ** 2 for n in range(1, ambisonics.MAX_ORDER + 1)]
+
+
 def _recorded(data: np.ndarray, layout: Layout) -> np.ndarray:
     """A recorded impulse response (n, any number of channels) in the channels of the output. Ambisonics takes a file in
     AmbiX as it is, whatever its order, and a stereo one as from the left and the right."""
-    if layout.order is not None and data.shape[1] in [(n + 1) ** 2 for n in range(1, ambisonics.MAX_ORDER + 1)]:
+    if layout.order is not None and _is_ambix(data):
         out = np.zeros((len(data), layout.count))
         out[:, : data.shape[1]] = data[:, : layout.count]
         return out
@@ -303,8 +309,11 @@ def _recorded(data: np.ndarray, layout: Layout) -> np.ndarray:
     return ambisonics.bed(data, layout.order) * (math.sqrt(0.5) if mono else 1.0)  # as loud as in stereo
 
 
-def environment(spec: str, rate: int, room_rolloff: float | None = None, layout: Layout = STEREO) -> Environment:
-    """A preset name (``hangar``, ``city``, ``spacestation_hall`` ...) or an impulse-response file."""
+def environment(spec: str, rate: int, room_rolloff: float | None = None, layout: Layout = STEREO,
+                decoder: hrtf.Decoder | None = None) -> Environment:
+    """A preset name (``hangar``, ``city``, ``spacestation_hall`` ...) or an impulse-response file. ``decoder``: makes
+    the channels of the output from ambisonics."""
+    bus = layout if decoder is None else ambisonic(decoder.order)
     if is_file(spec):
         import soundfile as sf
 
@@ -313,9 +322,12 @@ def environment(spec: str, rate: int, room_rolloff: float | None = None, layout:
             data, file_rate = sf.read(str(path), dtype="float64", always_2d=True)
         except sf.LibsndfileError as e:
             raise ValueError(f"reverb: impulse response {path} not readable: {e.error_string}") from None
-        data = _recorded(data, layout)
+        decoded = decoder is not None and _is_ambix(data)
+        data = _recorded(data, bus if decoded else layout)
         if file_rate != rate:
             data = resample(data, file_rate, rate)
+        if decoded:
+            data = decoder.whole(data)
         try:
             decay = rt60(layout.heard(data), rate, band=MID_BAND_HZ)
         except (ValueError, TypeError, np.linalg.LinAlgError):  # too short or no decay to measure
@@ -324,7 +336,10 @@ def environment(spec: str, rate: int, room_rolloff: float | None = None, layout:
                            decay if math.isfinite(decay) and decay > 0 else None, layout=layout)
     name = spec.lower()
     p = preset(name)
-    return Environment(name, _synthesized(name, rate, layout), p["room_rolloff_factor"] if room_rolloff is None else room_rolloff,
+    ir = _synthesized(name, rate, bus)
+    if decoder is not None:
+        ir = decoder.whole(ir)
+    return Environment(name, ir, p["room_rolloff_factor"] if room_rolloff is None else room_rolloff,
                        decay_times(p)[1], mix_distance(name), layout)
 
 

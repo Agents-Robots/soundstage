@@ -84,6 +84,12 @@ class ControlGrid:
         kernels.spread(y, np.ascontiguousarray(values), first, self.count - 2, self._jump_mask(jumps), self.start, self.step,
                        a, out, column)
 
+    def convolve(self, x: np.ndarray, filters: np.ndarray, first: int, a: int, state: np.ndarray, jumps=None) -> np.ndarray:
+        """The samples ``x`` from output sample ``a`` on through ``filters`` (points, taps), interpolated like the
+        values of ``spread``. ``state``: the taps - 1 samples before them, replaced by the last ones."""
+        return kernels.fir_track(np.ascontiguousarray(x), np.ascontiguousarray(filters), first, self.count - 2,
+                                 self._jump_mask(jumps), self.start, self.step, a, state, np.empty(len(x)))
+
     def cubic(self, values: np.ndarray, a: int, b: int, jumps=None) -> np.ndarray:
         """Values (count,) at output samples [a, b), Catmull-Rom interpolated (ends clamped).
 

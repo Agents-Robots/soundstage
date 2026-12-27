@@ -596,6 +596,65 @@ def spread(y, values, first, last, jump, start, step, a, out, column):
 
 
 @_jit
+def fir_track(x, filters, first, last, jump, start, step, a, state, out):
+    """Convolution with taps that change: ``filters`` (points, taps) are those of the control points from ``first``
+    on, and the output goes over from one's to the next one's as in ``spread``. ``state``: the last taps - 1 samples
+    of the input."""
+    n, taps = x.shape[0], filters.shape[1]
+    buf = np.concatenate((state, x))
+    here, more = np.empty(step), np.empty(step)  # with the taps of a point, and what those of the next one add
+    i = 0
+    while i < n:
+        k = min(max((a + i - start) // step, 0), last)
+        size = min(n, i + step, start + (k + 1) * step - a if k < last else n) - i
+        now, then = filters[k - first], filters[k - first + 1]
+        here[:] = 0.0
+        more[:] = 0.0
+        for t in range(0, taps - 3, 4):  # outside, the samples inside: vectorized, and no sum changes its order
+            p = taps - 1 + i - t
+            c0, c1, c2, c3 = now[t], now[t + 1], now[t + 2], now[t + 3]
+            d0, d1, d2, d3 = then[t] - c0, then[t + 1] - c1, then[t + 2] - c2, then[t + 3] - c3
+            for j in range(size):
+                x0, x1, x2, x3 = buf[p + j], buf[p + j - 1], buf[p + j - 2], buf[p + j - 3]
+                here[j] += c0 * x0 + c1 * x1 + c2 * x2 + c3 * x3
+                more[j] += d0 * x0 + d1 * x1 + d2 * x2 + d3 * x3
+        for t in range(taps - taps % 4, taps):
+            p, c0 = taps - 1 + i - t, now[t]
+            d0 = then[t] - c0
+            for j in range(size):
+                here[j] += c0 * buf[p + j]
+                more[j] += d0 * buf[p + j]
+        for j in range(size):
+            f = 1.0 if jump[k + 1] else min(max((a + i + j - start) / step - k, 0.0), 1.0)
+            out[i + j] = here[j] + f * more[j]
+        i += size
+    state[:] = buf[n:]
+    return out
+
+
+@_jit
+def combine(weights, table, out):
+    """``weights @ table`` for (points, rows) and (rows, columns): in the calling thread alone, where the BLAS of numpy
+    would start threads of its own for every one of the pool."""
+    points, rows, columns = weights.shape[0], table.shape[0], table.shape[1]
+    out[:] = 0.0
+    for i0 in range(0, points, 32):  # a few points and rows at a time: they stay in the nearest cache
+        for r0 in range(0, rows, 16):
+            r1 = min(rows, r0 + 16)
+            for i in range(i0, min(points, i0 + 32)):
+                for r in range(r0, r1 - 3, 4):
+                    w0, w1, w2, w3 = weights[i, r], weights[i, r + 1], weights[i, r + 2], weights[i, r + 3]
+                    for c in range(columns):
+                        out[i, c] += (w0 * table[r, c] + w1 * table[r + 1, c] + w2 * table[r + 2, c]
+                                      + w3 * table[r + 3, c])
+                for r in range(r1 - (r1 - r0) % 4, r1):
+                    w0 = weights[i, r]
+                    for c in range(columns):
+                        out[i, c] += w0 * table[r, c]
+    return out
+
+
+@_jit
 def control_cubic(values, jump, start, step, a, out):
     """Catmull-Rom interpolation of control values to samples; neighbours never across a jump."""
     last = values.shape[0] - 1
@@ -673,6 +732,8 @@ def warmup() -> None:
     control_linear(buf[:2], flags, 0, 48, 0, np.empty(2))
     control_cubic(buf[:2], flags, 0, 48, 0, np.empty(2))
     spread(buf[:2], np.zeros((2, 1)), 0, 0, flags, 0, 48, 0, np.empty((2, 2)), 1)
+    combine(np.ones((2, 5)), np.ones((5, 2)), np.empty((2, 2)))
+    fir_track(buf[:2], np.zeros((2, 4)), 0, 0, flags, 0, 48, 0, np.zeros(3), np.empty(2))
     svf_cascade(buf[:2], np.ones((1, 4)), np.zeros((1, 2)), np.empty(2))
     svf_cascade_track(buf[:2], 0, 48000, np.arange(2.0), np.ones((2, 1, 4)), np.zeros((1, 2)), np.empty(2))
     rear_shelf_track(buf[:2], 0, 48000, np.arange(2.0), one, 0.5, np.zeros(1), np.empty(2))
@@ -738,6 +799,15 @@ def ref_spread(y: np.ndarray, values: np.ndarray, jump: np.ndarray, start: int, 
     k = np.clip(np.floor(u).astype(int), 0, len(values) - 2)
     f = np.where(jump[k + 1], 1.0, np.clip(u - k, 0.0, 1.0))[:, None]
     return y[:, None] * (values[k] * (1.0 - f) + values[k + 1] * f)
+
+
+def ref_fir_track(x: np.ndarray, filters: np.ndarray, jump: np.ndarray, start: int, step: int, a: int) -> np.ndarray:
+    """``filters`` (points, taps) are those of all control points here; the input was silent before."""
+    u = (a + np.arange(len(x)) - start) / step
+    k = np.clip(np.floor(u).astype(int), 0, len(filters) - 2)
+    f = np.where(jump[k + 1], 1.0, np.clip(u - k, 0.0, 1.0))[:, None]
+    taps = filters[k] * (1.0 - f) + filters[k + 1] * f
+    return sum(taps[:, t] * np.concatenate([np.zeros(t), x])[:len(x)] for t in range(filters.shape[1]))
 
 
 def ref_read_hermite4(buf: np.ndarray, pos: np.ndarray) -> np.ndarray:

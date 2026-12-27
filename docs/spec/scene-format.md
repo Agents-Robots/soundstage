@@ -54,6 +54,7 @@ changing the meaning of a key does, together with this spec.
     "channels": "stereo",
     "ambisonic_order": 1,
     "panner": "hybrid",
+    "hrtf": null,
     "pan_law": "sine",
     "itd_scale": 0.5,
     "ild_limit_db": 12.0,

@@ -74,7 +74,9 @@ def render(scene: Scene, frames: tuple[int, int] | None = None, solo: list[str] 
     elif not selected:
         warnings.append("no source selected (--solo/--mute): the render is silent")
     panner = panning.panner_for(s)
-    env = reverb.environment(s["reverb"], rate, s["reverb_room_rolloff"], panner.layout) if s["reverb"] else None
+    env = None
+    if s["reverb"]:
+        env = reverb.environment(s["reverb"], rate, s["reverb_room_rolloff"], panner.layout, panner.decoder(rate))
     if env is not None and stems and any(src.group == "reverb" for src in selected):
         warnings.append("group 'reverb' shares its stem with the reverb return")
     send_law = reverb.send_law(env, s)
@@ -124,7 +126,9 @@ def setting_warnings(scene: Scene) -> list[str]:
         warnings.append(f"setting {key!r} is not implemented yet, ignored")
     if s["reverb"] and s["reverb_critical_m"] and s["reverb_send_law"] != "power":
         warnings.append(f"reverb_critical_m has no effect with reverb_send_law {s['reverb_send_law']!r}: it needs 'power'")
-    if s["channels"] == "stereo" and s["pan_reference"] == "screen":
+    if s["hrtf"] and not (s["channels"] == "stereo" and s["panner"] == "binaural"):
+        warnings.append("hrtf has no effect: it needs panner 'binaural', in stereo")
+    if panning.through_lens(s):
         if scene.listener_frame is None:
             warnings.append("pan_reference 'screen': the scene file has no frame edges (baked before scene "
                             "format 2, or made without a camera), panning follows the camera")

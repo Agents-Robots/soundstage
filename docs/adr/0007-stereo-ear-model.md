@@ -24,7 +24,8 @@ itself.
   - head-shadow shelf per ear (Brown–Duda spherical head), scaled by `head_shadow` (default 0.5);
   - a rear cue (low-pass and slight attenuation) for sources behind the camera.
 - `amplitude` panner as the plainest option (pan only).
-- `binaural` (SOFA HRTF) as a later option for headphone versions (Phase 4, FR-52).
+- `binaural` (SOFA HRTF) as a later option for headphone versions (Phase 4, FR-52;
+  [ADR 0024](0024-binaural-through-a-measured-head.md)).
 
 ## Alternatives considered
 

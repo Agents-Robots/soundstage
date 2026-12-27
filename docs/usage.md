@@ -427,6 +427,34 @@ In DaVinci Resolve:
 5. 32-bit float files can exceed 0 dBFS without clipping; set final levels and limiting in
    Fairlight, or render with `--normalize -23 --limit -1` (the same gains go to the stems).
 
+## Headphones
+
+The mix that SoundStage makes by default suits loudspeakers and headphones: left and right, with some delay and shadow between the ears. A sound
+above, below or behind the camera is only a little softer and duller there. For headphones alone there is more: what a head and its outer ears
+do to a sound from every direction has been measured, and `panner=binaural` renders each sound as it arrives in both ears.
+
+```bash
+.venv/bin/soundstage make shot.blend -o shot_headphones.wav --set panner=binaural
+# both versions from one bake
+.venv/bin/soundstage make shot.blend
+.venv/bin/soundstage render shot.wav.soundstage -o shot_headphones.wav --set panner=binaural --normalize -16 --limit -1
+```
+
+In the panel: *Environment*, *Listener and Format*, *Ears* `Headphones Only`.
+
+- **Not for loudspeakers.** There the sound passes a second pair of ears, the listener's own, and the filters are heard as coloration.
+  Name the file so that nobody mixes the two up, and keep the default for everything whose listeners you do not know.
+- **Directions are those of the scene.** The default mix places what is in the picture where it is seen on the screen, through the lens; this one
+  places it where it is around the camera. With a telephoto lens a car can leave the picture and still be heard nearly ahead.
+- **The head** is a dummy head, a Neumann KU 100. Ears differ, and with those of another head some listeners hear sounds in front of them as behind, or as above.
+  That cannot be told from the numbers of a render, only by listening. If you have a measurement of your own ears, or want to try other ones, for example from the
+  [SADIE II database](https://www.york.ac.uk/sadie-project/database.html), give the SOFA file: `--set hrtf=my_ears.sofa` (needs
+  `pip install 'soundstage[hrtf]'`; the panel's field is *Own Head*).
+- **Music and ambience** without a place (`spatial=False`) stay as they are, and so does the reverb of a stereo impulse response. The reverb
+  presets come from all around.
+- Switch off what players and headphones add of their own under names such as *virtual surround*: it filters the sound once more.
+- A source takes about twice the time to render ([measured](../research/experiments/E33-binaural.md)).
+
 ## 360° videos
 
 Whoever watches a 360° video turns the head, and the sounds have to stay where the picture shows them. The mix for one

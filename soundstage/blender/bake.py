@@ -179,7 +179,8 @@ def bake(args: argparse.Namespace) -> None:
     shot, out = shot_of(scene, args.frames, settings), Path(args.out).resolve()
     blend = args.copy_of or bpy.data.filepath
     base = str(Path(blend).parent) if blend else None
-    settings["reverb"] = collect.resolve_reverb(settings["reverb"], settings["samples_root"], base)
+    for key in ("reverb", "hrtf"):
+        settings[key] = collect.resolve_file(key, settings[key], settings["samples_root"], base)
     collect.check_listener(scene, settings["listener"])
     viewport.enable(scene, [*ground.marked(), *([scene.objects[settings["listener"]]] if settings["listener"] else [])])
     manifest = {

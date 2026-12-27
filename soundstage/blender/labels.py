@@ -145,7 +145,11 @@ SCENE: dict[str, Label] = {
                              "(4 channels) for YouTube, 3 (16 channels) and more where the player takes it", "", (1, 7)),
     "panner": Label("Ears", "What tells left from right", choices={
         "hybrid": ("Natural", "Level, arrival time and the shadow of the head, for headphones and loudspeakers"),
-        "amplitude": ("Level Only", "Plain stereo panning, for a mix that is played back in mono as well")}),
+        "amplitude": ("Level Only", "Plain stereo panning, for a mix that is played back in mono as well"),
+        "binaural": ("Headphones Only", "What reaches the ears of a measured head: also above, below and behind. Loudspeakers "
+                     "color it")}),
+    "hrtf": Label("Own Head", "Another measured head for headphones, as a SOFA file; empty: the one that comes with "
+                  "SoundStage"),
     "pan_law": Label("Panning Law", "How the level is shared between left and right", choices={
         "sine": ("Sine", "The usual constant-power law"),
         "power": ("Power", "Softer at the sides, as Blender's own speakers")}),

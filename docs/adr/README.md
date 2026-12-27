@@ -33,3 +33,4 @@ that refine the implementation without changing the decision go in a `Notes` sec
 | [0021](0021-directivity-by-size-and-power.md) | What a source keeps in front of it depends on its size, what the room gets on its power | Accepted |
 | [0022](0022-sources-faster-than-sound.md) | A source faster than sound is heard twice at once, and its boom has to be asked for | Accepted |
 | [0023](0023-ambisonics-for-360-degree-videos.md) | A 360° video gets ambisonics (AmbiX) with the camera's axes | Accepted |
+| [0024](0024-binaural-through-a-measured-head.md) | A mix for headphones goes through a measured head, kept as harmonics of the direction | Accepted |

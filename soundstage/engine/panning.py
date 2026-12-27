@@ -5,9 +5,11 @@
 - Panners (registry ``PANNERS``, setting ``panner``): ``amplitude`` (pan law only) and ``hybrid``
   (pan law with the level difference limited to ``ild_limit_db`` off-screen and growing to that of a sphere
   close to the head, scaled by ``near_ild``; Woodworth ITD scaled by ``itd_scale``, Brown-Duda head
-  shadow per ear scaled by ``head_shadow``, rear cue). For another output than stereo (setting ``channels``) there
-  is a panner of its own: ``AmbisonicPanner``. A panner states the channels it renders (``engine/layout.py``)
-  and supplies, from the path, the signals that make them (``Feed``, ADR 0009).
+  shadow per ear scaled by ``head_shadow``, rear cue) and ``binaural`` (measured ears, ``engine/hrtf.py``, for
+  headphones only). For another output than stereo (setting ``channels``) there is a panner of its own:
+  ``AmbisonicPanner``. A panner states the channels it renders (``engine/layout.py``) and supplies, from the
+  path, the signals that make them (``Feed``, ADR 0009). Many sounds at once, the far field and the reverberation,
+  may be summed in other channels first (``bus``, ``decoder``).
 - Screen-relative panning (setting ``pan_reference = "screen"``, the default): the lateral sine is remapped so
   that a source in the frame is heard, on loudspeakers at +-30 deg, where a viewer sees it on a
   screen whose edges are ``screen_edge_deg`` from the centre (tangent law); off-screen directions
@@ -18,12 +20,13 @@ Spec: docs/spec/signal-model.md#panning; decision: ADR 0007.
 
 from __future__ import annotations
 
+import functools
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
 
-from soundstage.engine import ambisonics, filters, layout
+from soundstage.engine import ambisonics, filters, hrtf, layout
 
 
 def sine_law(lateral: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
@@ -68,6 +71,11 @@ def direction_distance(r: np.ndarray, head_radius: float) -> np.ndarray:
     reach = PASSING * head_radius
     u2 = np.minimum(r / reach, 1.0) ** 2
     return np.where(u2 < 1.0, 8.0 * reach / (15.0 - 10.0 * u2 + 3.0 * u2 * u2), r)
+
+
+def through_lens(settings: dict) -> bool:
+    """Whether directions are heard where a viewer sees them on the screen. Ears of their own take them as they are."""
+    return settings["channels"] == "stereo" and settings["panner"] != "binaural" and settings["pan_reference"] == "screen"
 
 
 def screen_lateral(q: np.ndarray, tan_left: np.ndarray, tan_right: np.ndarray, edge_deg: float, law,
@@ -151,7 +159,8 @@ class Feed:
 
 class AmplitudePanner:
     name = "amplitude"
-    layout = layout.STEREO
+    layout = bus = layout.STEREO
+    """``bus``: the channels of the far field and the reverberation, before ``decoder``."""
     rear_cue = False
     coherence = 1.0
     """Expected correlation of what this panner makes of a sound with the pan law alone (the far field)."""
@@ -168,6 +177,10 @@ class AmplitudePanner:
         apart. Given are the voices' places ``q`` (points, voices, 3) at every ``every``-th control point, and their
         lateral position and distance at all of them."""
         return np.stack(self.pan_gains(lateral, distance), axis=2), 1
+
+    def decoder(self, rate: int) -> hrtf.Decoder | None:
+        """What makes the output of ``bus``, if that is not the same."""
+        return None
 
     def feeds(self, path, rate: int) -> list[Feed]:
         gains = np.stack(self.pan_gains(path.lateral, path.distance), axis=1)
@@ -222,7 +235,48 @@ class HybridPanner(AmplitudePanner):
         return out
 
 
-PANNERS = {"amplitude": AmplitudePanner, "hybrid": HybridPanner}
+def _directions(q: np.ndarray, head_radius: float) -> np.ndarray:
+    """Directions (..., 3) of places in camera space, shorter than 1 close to the head (``direction_distance``)."""
+    return q / direction_distance(np.linalg.norm(q, axis=-1), head_radius)[..., None]
+
+
+class BinauralPanner(AmplitudePanner):
+    """Both ears of a measured head (``engine/hrtf.py``). Sources near enough to be rendered one by one have the filter
+    and the delay of every direction they pass; the far field and the reverberation are ambisonics, decoded with the
+    same ears."""
+
+    name = "binaural"
+    coherence = 0.7
+    """Of the decoded far field with a source's own filters (E33)."""
+    bus = layout.ambisonic(hrtf.DECODER_ORDER)
+
+    def __init__(self, settings: dict):
+        self.settings = settings
+
+    def far(self, q: np.ndarray, every: int, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, int]:
+        return ambisonics.encode(_directions(q, self.settings["head_radius"]), hrtf.DECODER_ORDER), every
+
+    def decoder(self, rate: int) -> hrtf.Decoder:
+        return hrtf.decoder_for(self.settings["hrtf"], rate)
+
+    def feeds(self, path, rate: int) -> list[Feed]:
+        """One for each ear. What nearness adds to the difference between the ears (ADR 0020), beyond the distance at
+        which the head was measured, is taken from the far ear: the other one hardly gains (E28)."""
+        s, head = self.settings, hrtf.head(self.settings["hrtf"], rate)
+        q = _directions(path.q, s["head_radius"])
+        late = head.delay(q)
+        more = near_ild_db(path.distance, s["head_radius"]) - near_ild_db(np.array(head.distance), s["head_radius"])
+        beside = s["near_ild"] * np.maximum(more, 0.0) * q[:, 0]
+        harmonics = functools.lru_cache(maxsize=1)(lambda first, stop: ambisonics.encode(q[first:stop], hrtf.ORDER))
+        out = []
+        for ear, side in enumerate((-1.0, 1.0)):
+            gain = hrtf.SHARE * 10.0 ** (np.minimum(side * beside, 0.0) / 20.0)
+            stage = hrtf.EarStage(head, ear, path.grid, q, path.jumps, harmonics)
+            out.append(Feed(gain[:, None].__getitem__, gain ** 2, ear, late[:, ear], [stage]))
+        return out
+
+
+PANNERS = {"amplitude": AmplitudePanner, "hybrid": HybridPanner, "binaural": BinauralPanner}
 """The panners of the stereo output."""
 
 
@@ -235,12 +289,14 @@ class AmbisonicPanner:
 
     def __init__(self, settings: dict):
         self.head_radius = settings["head_radius"]
-        self.layout = layout.ambisonic(settings["ambisonic_order"])
+        self.layout = self.bus = layout.ambisonic(settings["ambisonic_order"])
+
+    def decoder(self, rate: int) -> None:
+        return None
 
     def gains(self, q: np.ndarray) -> np.ndarray:
         """Gains (..., channels) for places in camera space (..., 3)."""
-        distance = direction_distance(np.linalg.norm(q, axis=-1), self.head_radius)
-        return ambisonics.encode(q / distance[..., None], self.layout.order)
+        return ambisonics.encode(_directions(q, self.head_radius), self.layout.order)
 
     def far(self, q: np.ndarray, every: int, lateral: np.ndarray, distance: np.ndarray) -> tuple[np.ndarray, int]:
         return self.gains(q), every

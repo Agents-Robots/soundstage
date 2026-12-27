@@ -154,14 +154,13 @@ frames. The final check is by ear.
   ([E18](research/experiments/E18-traffic.md)).
 - **Output**: WAV (48 kHz, 32-bit float), FLAC, MP3 or OGG, aligned to the first frame; stereo, or sound from all
   around for a [360° video](docs/usage.md#360-videos) (AmbiX ambisonics, orders 1 to 7,
-  [E32](research/experiments/E32-ambisonics.md)); stems per group for Fairlight, a loudness report (LUFS, true peak), normalization and true-peak limiting, a
+  [E32](research/experiments/E32-ambisonics.md)), or for [headphones](docs/usage.md#headphones) through the ears of a measured head
+  ([E33](research/experiments/E33-binaural.md)); stems per group for Fairlight, a loudness report (LUFS, true peak), normalization and true-peak limiting, a
   debug plot, an MP4 preview for sync checks. Warnings and hints name what a scene lacks: a source
   that is never heard and why, reverb that covers the direct sound, a setting without effect.
 - **Reproducible**: the bake is headless, tags can live in scripts, the same inputs on the same
   installation render to the same samples, every model is documented with its measurements
   ([research](research/README.md)).
-
-Not yet: binaural output ([roadmap](docs/roadmap.md)).
 
 ## The science
 
@@ -313,5 +312,8 @@ The unit tests run on every push; the end-to-end tests need Blender. Work is tra
 
 GPL-3.0-or-later ([LICENSE](LICENSE)). The Blender side runs inside Blender, which is GPL; the
 engine is under the same licence. The reverb presets in `soundstage/engine/data/efx_presets.json` are
-converted from OpenAL Soft's `efx-presets.h` (LGPL), whose terms allow their use under the GPL. What you
+converted from OpenAL Soft's `efx-presets.h` (LGPL), whose terms allow their use under the GPL. The head for headphone
+mixes, `soundstage/engine/data/head_ku100.npz`, is made from the measurement of a Neumann KU 100 in the
+[SADIE II database](https://www.york.ac.uk/sadie-project/database.html) of the University of York (Apache License 2.0,
+[text beside it](soundstage/engine/data/head_ku100.LICENSE.txt)). What you
 render is yours, and the sounds that `soundstage sounds` writes are public domain (CC0).

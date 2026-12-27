@@ -39,8 +39,8 @@ dependencies = [
 
 [project.optional-dependencies]
 plot = ["matplotlib>=3.8"]
-hrtf = ["sofar>=1.1"]
-dev = ["pytest>=8", "matplotlib>=3.8", "ruff>=0.8"]
+hrtf = ["h5py>=3.10"]
+dev = ["pytest>=8", "matplotlib>=3.8", "h5py>=3.10", "ruff>=0.8"]
 
 [project.urls]
 Homepage = "https://agents-robots.github.io/soundstage/"
@@ -54,7 +54,7 @@ soundstage = "soundstage.cli:main"
 include = ["soundstage*"]
 
 [tool.setuptools.package-data]
-"soundstage.engine" = ["data/*.json"]
+"soundstage.engine" = ["data/*.json", "data/*.npz", "data/*.txt"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

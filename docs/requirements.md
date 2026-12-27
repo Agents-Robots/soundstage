@@ -15,7 +15,7 @@ image sequence.
 Decisions taken with the user (2026-10-25):
 
 - Sound sources are **tagged on Blender objects** by the generator scripts (ADR [0003](adr/0003-tags-as-custom-properties.md)).
-- Main playback target is **stereo for speakers and any device**; binaural is optional later (ADR [0007](adr/0007-stereo-ear-model.md)), ambisonics is for 360° videos (ADR [0023](adr/0023-ambisonics-for-360-degree-videos.md)).
+- Main playback target is **stereo for speakers and any device**; binaural is an option, for headphones (ADR [0007](adr/0007-stereo-ear-model.md), [0024](adr/0024-binaural-through-a-measured-head.md)), ambisonics is for 360° videos (ADR [0023](adr/0023-ambisonics-for-360-degree-videos.md)).
 - Typical shots have **a handful to about 50** simultaneous sources.
 - **Cinematic air physics**: air everywhere (also in space scenes), speed of sound 343 m/s (at 20 °C), real
   propagation delay and Doppler, every constant overridable (ADR [0008](adr/0008-cinematic-air-physics.md)).
@@ -89,7 +89,7 @@ Decisions taken with the user (2026-10-25):
 | FR-49 | Camera cuts produce clean audio cuts: no Doppler sweep across a cut, short crossfade. | 2 |
 | FR-50 | Non-spatial bed sources (ambience, music) are mixed with gain and fades only. | 1 |
 | FR-51 | Motion near and above the speed of sound does not break the render: the playback rate stays within limits, and a warning says where that changes what is heard. | 2 |
-| FR-52 | Optional binaural output from a SOFA HRTF set, for headphone versions. | 4 |
+| FR-52 | Optional binaural output for headphones, through a measured head that comes with SoundStage or a SOFA HRTF set of the user's own: sounds above, below and behind are heard there. | 4 |
 | FR-53 | Optional AmbiX ambisonic output, of the first order or higher, for 360° videos: every source is heard where a panoramic camera shows it, above, below and behind included. | 4 |
 | FR-54 | Repeated sounds differ: a level per trigger, and random variation of one-shots and between loops (gain, pitch, choice among several samples), seeded. | 4 |
 | FR-55 | Screen-relative panning: sources in the frame are heard where the viewer sees them on the screen, through the camera lens (zooms and lens shift included); on by default, the direction relative to the camera as the alternative. | 4 |

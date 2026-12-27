@@ -64,6 +64,8 @@ ONLY = {"distance": _PLACED, "contacts": ("mode", "contact")}
 
 ENVIRONMENT_MAIN = ("reverb", "reverb_send_db", "ground")
 _HEAD = ("panner", "hybrid")
+_ANY_HEAD = ("panner", lambda ears: ears != "amplitude")
+_NOT_MEASURED = ("panner", lambda ears: ears != "binaural")
 ENVIRONMENT = {
     "echo": Section("Echo", ("reverb_send_law", "reverb_critical_m", "reverb_radius_m", "reverb_room_rolloff"),
                     {"reverb_critical_m": ("reverb_send_law", "power"),
@@ -76,10 +78,12 @@ ENVIRONMENT = {
     "listener": Section("Listener and Format", ("listener", "channels", "ambisonic_order"),
                         {"ambisonic_order": ("channels", "ambisonic")}),
     "stereo": Section("Stereo", (
-        "pan_reference", "screen_edge_deg", "panner", "itd_scale", "ild_limit_db", "near_ild", "head_shadow",
+        "panner", "hrtf", "pan_reference", "screen_edge_deg", "itd_scale", "ild_limit_db", "near_ild", "head_shadow",
         "head_radius", "pan_law", "rear_gain_db", "rear_cutoff_hz"),
-        {"screen_edge_deg": ("pan_reference", "screen"), "itd_scale": _HEAD, "ild_limit_db": _HEAD, "near_ild": _HEAD,
-         "head_shadow": _HEAD, "head_radius": _HEAD}, all_need=("channels", "stereo")),
+        {"hrtf": ("panner", "binaural"), "pan_reference": _NOT_MEASURED, "screen_edge_deg": ("pan_reference", "screen"),
+         "itd_scale": _HEAD, "ild_limit_db": _HEAD, "near_ild": _ANY_HEAD, "head_shadow": _HEAD, "head_radius": _ANY_HEAD,
+         "pan_law": _NOT_MEASURED, "rear_gain_db": _NOT_MEASURED, "rear_cutoff_hz": _NOT_MEASURED},
+        all_need=("channels", "stereo")),
 }
 RENDER = {
     "engine": Section("Sources and Precision", (

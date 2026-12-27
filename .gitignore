@@ -18,6 +18,7 @@ AGENTS.local.md
 *.mp3
 *.mp4
 *.npz
+!soundstage/engine/data/*.npz
 !samples/README.md
 
 # Blender

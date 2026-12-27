@@ -27,6 +27,7 @@ flowchart LR
 | [Air absorption](models/air-absorption.md) | ISO 9613-1 and its filter |
 | [Panning](models/panning.md) | Pan laws |
 | [Ambisonics](models/ambisonics.md) | Sound from all around for 360° videos: harmonics of the direction, AmbiX, loudness, reverberation |
+| [Binaural](models/binaural.md) | Headphones: the filters of a measured head in every direction, the ears' decoder for far field and reverberation |
 | [ITD](models/itd.md) | Interaural time difference |
 | [Head shadow](models/head-shadow.md) | Brown–Duda shelf |
 | [Rear cue](models/rear-cue.md) | Marking sources behind the camera |
@@ -82,6 +83,7 @@ flowchart LR
 | [E30](experiments/E30-faster-than-sound.md) | A source faster than sound, against a sound field summed emission by emission; the sonic boom against published ones | Silent before the cone, then within 0.002 dB with a residual below −72 dB; with one emission per moment 10 dB were missing at Mach 1.5 and everything at Mach 2; boom of an airliner 74.3 Pa and 0.170 s where NASA states 74 and 0.17; for rifle bullets 4 dB below Whitham's law |
 | [E31](experiments/E31-first-keyframe.md) | A motion that starts at full speed with the first keyframe; vehicles behind their own bodies | A car at 24 m/s was heard standing for 0.36 s and then stepped up by 1.2 semitones, a racer by 12; followed straight back 0, in curves and when braking under 10 cents. The body of a car at 40 m/s hid its own sound beyond 168 m, now never |
 | [E32](experiments/E32-ambisonics.md) | Ambisonic output for 360° videos | Sounds where Blender's panorama shows them, within 0.003°; order 1 plays a source over 115°, order 3 over 56°, order 7 over 28°; order 1 renders as fast as stereo, order 7 takes four times as long; the reverb of 113 presets as strong as in stereo |
+| [E33](experiments/E33-binaural.md) | Headphones, through a measured head | Filters of a direction that was not measured within 0.4 dB on the ear's own side and 1.6 dB behind the head, up to 16 kHz; delays within 17 µs; the decoder of the far field within 2 and 4 dB; behind differs from ahead by up to 21 dB at an ear; a source costs twice what it does in stereo |
 
 ## Conventions
 
@@ -93,7 +95,8 @@ flowchart LR
   [experiments/scripts/](experiments/scripts/), run from the repository root in the venv
   (`.venv/bin/python research/experiments/scripts/eNN_*.py`); scripts print the tables and write
   figures to [figures/](figures/). E01, E09, E11, E13, E15, E16, E18, E23, E27 and one part each of E26 and E32 need Blender on `PATH` (E19 and E20 need E18's scenes), E14 needs ffmpeg,
-  one part of E24 the recordings that `examples/showcase/sounds/fetch.py` gets, and E25 downloads its impulse responses.
+  one part of E24 the recordings that `examples/showcase/sounds/fetch.py` gets, E25 downloads its impulse responses, and E33
+  its measurements of heads (90 MB; needs `h5py`).
 - **Corrections stay visible**: when a measurement turns out wrong, the page says what was wrong and
   shows the corrected result, instead of silently replacing it.
 - **Papers**: [papers/](papers/README.md) lists every source with what it is used for;

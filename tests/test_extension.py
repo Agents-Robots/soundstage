@@ -123,7 +123,8 @@ SOUND = {
     "contact_reach": 0.05}
 SCENE = {
     "speed_of_sound": 400.0, "doppler_factor": 0.5, "doppler_level": 0.5, "air_absorption": 2.0, "air_temperature_c": 5.0,
-    "air_humidity_pct": 30.0, "teleport_speed": 700.0, "channels": "ambisonic", "ambisonic_order": 3, "panner": "amplitude", "pan_law": "power", "pan_reference": "camera",
+    "air_humidity_pct": 30.0, "teleport_speed": 700.0, "channels": "ambisonic", "ambisonic_order": 3,
+    "panner": "amplitude", "hrtf": None, "pan_law": "power", "pan_reference": "camera",
     "screen_edge_deg": 20.0, "itd_scale": 0.3, "ild_limit_db": None, "near_ild": 0.4, "head_shadow": 0.2, "head_radius": 0.1,
     "rear_cutoff_hz": 5000.0, "rear_gain_db": -3.0, "master_gain_db": -1.0, "substeps": 2, "pad_seconds": 1.5,
     "quality": "high", "occlusion_gain_db": -20.0, "occlusion_cutoff_hz": 900.0, "reverb_send_db": -3.0,
@@ -361,6 +362,30 @@ assert ops.render() == {{"FINISHED"}}
 assert place.strip_of(s) is None and not radio.data.muted  # the strip of the stereo mix played the same file
 """)
     assert sf.info(tmp_path / "shot.wav").channels == 4
+
+
+def test_ears_from_a_file(run, hum, tmp_path):
+    """A head of the user's own, read by the package that comes with the extension: here one whose right ear hears a tenth."""
+    h5py = pytest.importorskip("h5py")
+    a, z = (x.ravel() for x in np.meshgrid(np.arange(0, 360, 15), np.arange(-75, 90, 15)))
+    ir = np.zeros((len(a), 2, 256))
+    ir[:, 0, 40], ir[:, 1, 40] = 1, 0.1
+    with h5py.File(tmp_path / "own.sofa", "w") as sofa:
+        sofa.attrs["SOFAConventions"] = np.bytes_("SimpleFreeFieldHRIR")
+        sofa["Data.IR"], sofa["Data.SamplingRate"], sofa["Data.Delay"] = ir, [float(RATE)], np.zeros((1, 2))
+        sofa["SourcePosition"] = np.stack([a, z, np.full(len(a), 1.5)], axis=1)
+        sofa["SourcePosition"].attrs["Type"] = "spherical"
+    run(f"""
+save()
+empty("Thing")
+ops.add_sound(**file({hum!r}), plays="loop")
+s.soundstage.settings.panner = "binaural"
+s.soundstage.settings.hrtf_on = True
+s.soundstage.settings.hrtf = "//own.sofa"
+assert ops.render() == {{"FINISHED"}}, job.current.errors
+""")
+    left, right = np.sqrt(np.mean(sf.read(tmp_path / "shot.wav")[0] ** 2, axis=0))
+    assert 20 * np.log10(left / right) == pytest.approx(20, abs=0.2)
 
 
 def test_what_keeps_a_render_from_starting(run, hum, tmp_path):

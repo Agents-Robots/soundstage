@@ -83,11 +83,12 @@ available as `pan_reference = "screen"`, with the frame edges baked per sample (
 | pyloudnorm | BS.1770 integrated loudness, normalization, K-weighting filters (for the loudness range) | Core (report) |
 | pedalboard (Spotify) | Limiter, reverb, VST3 hosting | Considered for Phase 3, not used: its limiter works on sample peaks and its gain cannot be applied to stems; the reverb is synthesized from EFX presets instead ([mixing and loudness](models/mixing-and-loudness.md), [reverb](models/reverb.md)) |
 | matplotlib | Debug plot | Optional extra `plot` |
-| sofar | Read SOFA HRTF files (binaural, Phase 4) | Optional extra `hrtf`; alternatives: spaudiopy (also ambisonics/SH tools), hrtfpykit (research-oriented, 2026), python-sofa |
+| h5py | Read SOFA files, which are HDF5 (a head of the user's own for the `binaural` panner) | Optional extra `hrtf`; the few fields needed are read directly. sofar and python-sofa read the whole format, spaudiopy brings ambisonics and spherical harmonics as well, hrtfpykit is research-oriented (2026) |
 | Blender `aud` | Only in `tools/blender_mixdown.py` (Phase 0 baseline); its loop/limit chains and file writer are unreliable ([E01](experiments/E01-blender-speaker-baseline.md)). Blender 5.2.2 ships numpy 2.3.4, which bake uses | Checked in Blender 5.2.2 |
 | pyfar | ISO 9613-1 air attenuation, filters, SOFA | Considered for air absorption; not needed for one formula ([air absorption](models/air-absorption.md)) |
 
-HRTF datasets for Phase 4: MIT KEMAR, SADIE II, the CIPIC set, all available as SOFA files.
+HRTF datasets: SADIE II (its Neumann KU 100 comes with SoundStage, [ADR 0024](../docs/adr/0024-binaural-through-a-measured-head.md)), MIT KEMAR, the
+CIPIC set, all available as SOFA files.
 
 ## Formats
 

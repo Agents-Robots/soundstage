@@ -77,6 +77,12 @@ PAPERS = {
     "nasa2003boom": "https://www.nasa.gov/centers/dryden/pdf/120274main_FS-016-DFRC.pdf",
     # Ambisonics
     "zotter2024": "https://arxiv.org/pdf/2401.00813",
+    # Binaural
+    "armstrong2018": "https://eprints.whiterose.ac.uk/id/eprint/137829/1/applsci_08_02029_v2.pdf",
+    "berebi2025": "https://arxiv.org/pdf/2501.18224",
+    "moller1992": "https://vbn.aau.dk/ws/files/54564101/Moller_1992.pdf",
+    "moller1996": "https://vbn.aau.dk/ws/files/227875250/1996_M_ller_et_al_AES_Journal.pdf",
+    "cheng1999": "https://isr.umd.edu/Labs/ISL/BAIL/hrtf_review.pdf",
 }
 
 OUT = Path(__file__).resolve().parent / "pdf"

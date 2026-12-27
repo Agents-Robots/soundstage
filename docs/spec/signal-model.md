@@ -11,7 +11,8 @@ Decisions behind this model: ADR [0006](../adr/0006-propagation-retarded-time-de
 [0009](../adr/0009-processing-chain.md) (processing chain and replaceable models),
 [0010](../adr/0010-occlusion-fresnel-visibility-box-occluders.md) (occlusion),
 [0011](../adr/0011-reverb-efx-presets-synthetic-ir.md) (reverb),
-[0023](../adr/0023-ambisonics-for-360-degree-videos.md) (360° videos). Research behind the choices:
+[0023](../adr/0023-ambisonics-for-360-degree-videos.md) (360° videos),
+[0024](../adr/0024-binaural-through-a-measured-head.md) (headphones). Research behind the choices:
 [research/](../../research/README.md), one page per model.
 
 ## Coordinate frames
@@ -81,7 +82,7 @@ emission side (mono, emission rate f_e = f_s · oversample):
 reception side (per ear, f_s; for ambisonics one read without ITD for all channels):
   τ_read,L/R(t) (Doppler factor, sync, ITD, rate clamp) ─▶ fractional-delay read
         [ + second read at τ_read + τ_g ─▶ ground filter ] ─▶ directivity shelf
-        ─▶ occlusion low-pass ─▶ head shadow (per ear)
+        ─▶ occlusion low-pass ─▶ head shadow, or the ear's filters (per ear)
         ─▶ × gain · g_dist · g_motion · g_cone · g_rear · G_occ ─▶ × gain of each channel ─▶ group bus
   centre read (no ITD) ─▶ directivity shelf ─▶ × send gain ─▶ reverb bus
   at jumps: a second read with the parameters before the jump held, 10 ms equal-power crossfade
@@ -108,7 +109,7 @@ The scene setting `channels` says what the channels of the output are (`engine/l
 
 | `channels` | Channels, in the order of the file | A source is placed by | Loudness of |
 |---|---|---|---|
-| `stereo` (default) | L, R | the `panner`: [panning](#panning), [rear cue](#rear-cue) | L and R |
+| `stereo` (default) | L, R | the `panner`: [panning](#panning) with [rear cue](#rear-cue), or for headphones the filters of two [ears](#binaural) | L and R |
 | `ambisonic` | `(ambisonic_order + 1)²`: W, Y, Z, X, … | the harmonics of its direction: [ambisonics](#ambisonics) | W |
 
 Everything after the placing (group buses, reverb return, stems, limiter, files) has these channels. What follows is
@@ -233,8 +234,8 @@ the shot when it has none; with `sync_to_picture` the delay heard at the trigger
 Doppler. With `sync_to_picture` the onset lands exactly on `frame`, and the delay variation during
 playback (Doppler) remains.
 
-**ITD** (hybrid and binaural panners). Woodworth spherical-head formula on the lateral angle of
-the retarded direction:
+**ITD** (hybrid panner; `binaural` has the [delays of the measured head](#binaural)). Woodworth spherical-head formula
+on the lateral angle of the retarded direction:
 
 ```
 ITD = itd_scale · (a / c) · (θ_l + sin θ_l)        a = head_radius
@@ -481,10 +482,9 @@ strength), discretized with the bilinear transform prewarped at the pole `2ω₀
 `a = 8.75 cm`). The pole does not depend on `α`, so only the numerator coefficients change; they
 are interpolated per sample between control points, which is exact and always stable.
 
-**`binaural`** (planned): replaces pan, ITD and head shadow with HRIR convolution from a SOFA set,
-interpolated between measured directions.
+**`binaural`**: for headphones, the filters of a measured head in place of pan, ITD and head shadow: [below](#binaural).
 
-**Screen-relative panning** (`pan_reference = "screen"`, the default; `camera` skips it). The lateral
+**Screen-relative panning** (`pan_reference = "screen"`, the default; `camera` skips it, and `binaural` has none). The lateral
 sine that pan law, ITD and head shadow use is remapped so that a source in the frame is heard where
 the viewer sees it ([E17](../../research/experiments/E17-lens-and-pan.md)). With the azimuth
 `θ = atan2(x, −z)`, the baked frame edges `t_L, t_R` (`listener_frame`, interpolated to control
@@ -506,6 +506,48 @@ the frame edges and at ±90°, monotonic across the front. Distance, delay, Dopp
 the rear cue keep the physical geometry: a zoom changes the picture, not where the camera is.
 The mapping is calibrated for amplitude panning on loudspeakers at ±30° (the `hybrid` panner's ITD
 and head shadow use the same remapped direction).
+
+## Binaural
+
+With `panner = "binaural"` left and right are the two ears of a measured head ([ADR 0024](../adr/0024-binaural-through-a-measured-head.md),
+[model](../../research/models/binaural.md)), and the mix is for headphones. The head comes from a set of head-related impulse responses:
+the Neumann KU 100 dummy head that SoundStage brings (SADIE II, University of York; both ears equal), or with `hrtf` a SOFA file of the
+user's (convention SimpleFreeFieldHRIR, 64 directions or more; of several distances the largest).
+
+**The head as a function of the direction.** Each measured response is split into a filter of minimum phase `g`, after the mean power over all
+directions and both ears has been divided out, and a delay `τ` (from the phases between 200 Hz and 1.5 kHz, relative to the mean of both ears
+over the plane of symmetry). Both are fitted with the harmonics `Y_lm` of [ambisonics](#ambisonics), each direction weighted by its share of the sphere:
+
+```
+g_e[k](n) = Σ_{l ≤ 15} Y_lm(n) · G_e,lm[k]        k = 0 … 127 at 48 kHz (2.7 ms)
+τ_e(n)    = Σ_{l ≤ 8}  Y_lm(n) · T_e,lm           e = L, R
+```
+
+**One source.** With the direction `n = (−z, −x, y) / r_e`, which shortens within two head radii:
+
+```
+y_e = √½ · N_e · ( g_e(n) ∗ x(t − τ_read − τ_e(n)) )
+N_e = 10^(−near_ild · max(0, D(r) − D(r_0)) · max(0, s_e · x / r_e) / 20)        s_L = +1, s_R = −1
+```
+
+- The filter belongs to every control point and changes linearly between two of them. It takes the place of the head shadow in the
+  [chain](#processing-chain-per-source), after occlusion and cone.
+- `N_e` is what nearness adds to the difference between the ears, with `D` as in [`hybrid`](#panning) and `r_0` the distance at which the set was measured
+  (1.2 m), taken from the far ear.
+- `√½`: a sound from all sides has the power at both ears together that it has in stereo.
+- `pan_law`, `pan_reference`, `screen_edge_deg`, `itd_scale`, `ild_limit_db`, `head_shadow`, `rear_cutoff_hz` and `rear_gain_db` have no effect.
+- The [ground's reflection](#ground-reflection) comes from the direction of the direct sound.
+- A **bed** stays as it is: left on the left ear, right on the right one.
+
+**Far field and reverberation** are ambisonics of order 3 (16 channels) until they are decoded, once per group and once for the impulse response of the reverb:
+
+```
+ear_e(f) = Σ_c D_e,c(f) · B_c(f)
+```
+
+`D` (192 taps, 4 ms, of which 1.3 ms lie before the sound's arrival; the far field reads that much earlier) is fitted at 2400 directions to the filters
+and delays above, times `√½`: up to `3 c / (2π a)` = 1.9 kHz their spectra, above that only the magnitudes, each frequency starting with the phase of the one below
+(magnitude least squares, with an octave of transition). Then each frequency gets the power that the filters have over all directions.
 
 ## Ambisonics
 
@@ -731,6 +773,8 @@ with an impulse response that has the channels of the output:
   rolloff 0 unless `reverb_room_rolloff` is set; `T` measured on the file. For ambisonics a file with `(n + 1)²` channels,
   4 and up, is AmbiX (missing higher channels stay silent, extra ones are left out); any other one comes from the left and the right as a bed does, a
   mono one with `√½` on each side. For reverberation from all around, use a preset or an AmbiX response.
+- **Binaural**: a preset and an AmbiX file are made for ambisonics of order 3 and decoded to the two [ears](#binaural); any other file is used as
+  recorded, left and right.
 
 The reverb return is added to the master and is its own stem `reverb`. **Pre-roll**: the sends of
 the impulse response's length before the first output sample (at most the baked padding) are
@@ -752,7 +796,8 @@ start of the render (or of a `--frames` sub-range) has its reverberation from th
 ## Mixing and output
 
 - Each source contributes `(g · y_L, g · y_R)` to its group bus, with
-  `g = gain · g_dist · g_motion · g_cone · g_rear · G_occ` and pan gains applied per channel; for ambisonics `g · y · Y_lm`.
+  `g = gain · g_dist · g_motion · g_cone · g_rear · G_occ` and pan gains applied per channel; for ambisonics `g · y · Y_lm`; for headphones what
+  the [ears'](#binaural) filters make of `g · y`.
 - Master = Σ groups + reverb return, times `master_gain_db`. Stems are the group buses and the
   reverb return, kept as float32; they sum to the master (to about 1e-7).
 - Off by default (final mixing happens in Resolve), in this order when requested
@@ -846,7 +891,8 @@ far field, sample for sample. A near source's renderer is built for its run of n
 voices alive at a time. At a change of tier both tiers render the first 100 ms of the chunk and
 crossfade with gains `a, b` that keep the level for the expected correlation ρ of the two renders
 (`a² + b² + 2ρab = 1`): ρ = 1 at pitch 1 with the `amplitude` panner and for ambisonics (the same dry signal and loop
-phase), 0.5 at pitch 1 with `hybrid` (ITD and head shadow decorrelate the highs), 0 otherwise.
+phase), 0.7 with `binaural` (the decoded far field against a source's own filters), 0.5 with `hybrid` (ITD and head shadow
+decorrelate the highs), 0 at any other pitch.
 
 **Signal.** Per far voice and output sample:
 
@@ -860,7 +906,7 @@ y_L,R += x · g(t) · g_L,R(λ) · w_bus(t)               into the group's buses
 `g` is gain × distance law × level of motion × cone × rear level × fades. The cone of a source with a size has the level
 `√(B + g_cone² (1 − B))`, with `B = Σ_b w_b / (1 + (f_b/f_c)²)` over the 1/3-octave bands of the sample. For the direct sound, `g` is also × the level
 that a [ground](#ground-reflection) gives the sample's spectrum, at the baked positions; `g_L,R` the pan law on the
-same lateral sine as the full chain (screen mode included), or for ambisonics the harmonics `Y_lm` of the same direction. Geometry is evaluated every 4 control
+same lateral sine as the full chain (screen mode included), or for ambisonics and `binaural` the harmonics `Y_lm` of the same direction. Geometry is evaluated every 4 control
 points from the baked positions, linear between baked samples, with Newton steps for the retarded
 delay, and interpolated (the delay with Catmull-Rom). The buses are a distance band (none, then 25 m
 to 12.8 km, √2 apart: 20 bands) × open / occluded: a voice's weight goes to the two bands around its
@@ -868,7 +914,7 @@ distance (linear in log distance) times a share for each of open and occluded. E
 absorption of its band distance; the occluded buses also by a low-pass, common to all. With `src_detour` that is
 a one-pole at 500 Hz, and a voice has the shares `√(B/X)` (open) and `√A − √(B/X)` (occluded) of the shelf with
 this pole that has its [gains](#occlusion) at 62.5 Hz and 4 kHz; without it, the transmission's at `occlusion_cutoff_hz`, and the shares are its visibility
-v and `(1 − v) · 10^(occlusion_gain_db/20)`. The reverb send gets `g` with the send's distance law and goes to one mono
+v and `(1 − v) · 10^(occlusion_gain_db/20)`. With `binaural` the sum of a group's buses is then [decoded](#binaural) for the two ears. The reverb send gets `g` with the send's distance law and goes to one mono
 bus per distance band (the same two bands and weights, open and occluded together), filtered by the
 band's air absorption.
 
@@ -876,7 +922,7 @@ With culling on, the skip before setup applies as usual; far voices are gated pe
 by the rule on the estimates (10-control-point ramps), and near voices, the loudest of their group,
 are not culled.
 
-Left out compared with the full chain: ITD, head shadow, the rear low-pass (the rear cue stays as
+Left out compared with the full chain: ITD, head shadow (`binaural`: the ears' own filters, replaced by the decoder's), the rear low-pass (the rear cue stays as
 its level), the per-band occlusion low-pass (also the send's, in occlusion mode; its gain stays),
 the tone of a source with a size and the comb and tone of the ground's reflection (their levels stay), the playback-rate clamp. At a jump (cut, teleport) the
 voice fades out and in over 8 control points instead of crossfading a held branch.
@@ -943,8 +989,10 @@ by ear.
 | Head radius `a` | 0.0875 m | scene `head_radius` |
 | ITD scale (hybrid) | 0.5 (tuned) | scene `itd_scale` |
 | Level-difference limit (hybrid) | 12 dB at ±90° (tuned) | scene `ild_limit_db` |
-| Growth of the level difference close to the head (hybrid) | 0.5 (half of a rigid sphere's), no more than at 1.25 head radii | scene `near_ild`; engine constant `panning.NEAREST` |
+| Growth of the level difference close to the head (hybrid, binaural) | 0.5 (half of a rigid sphere's), no more than at 1.25 head radii | scene `near_ild`; engine constant `panning.NEAREST` |
 | Head shadow (hybrid) | 0.5 (tuned) | scene `head_shadow` |
+| Head (binaural) | Neumann KU 100, two equal ears | scene `hrtf`; `engine/data/head_ku100.npz` |
+| Ears' filters (binaural) | order 15, 2.7 ms; delays of order 8; decoder of order 3, 4 ms | engine constants in `hrtf.py` |
 | Air absorption scale | 1 (ISO 9613-1) | scene/source `air_absorption` |
 | Air absorption filter | 2 sections with zeros; fit to ISO below 60 dB, at least 60 dB beyond | engine constants `filters.AIR_*` |
 | Rear cutoff / gain | 6000 Hz / −2 dB (tuned) | scene `rear_cutoff_hz`, `rear_gain_db` |
@@ -978,6 +1026,9 @@ by ear.
 - C. P. Brown, R. O. Duda, "A Structural Model for Binaural Sound Synthesis", IEEE Trans. Speech
   and Audio Processing 6(5), 1998 (spherical-head shadow and ITD).
 - R. S. Woodworth, *Experimental Psychology*, 1938 (ITD formula).
+- C. Armstrong, L. Thresh, D. Murphy, G. Kearney, "A Perceptual Evaluation of Individual and Non-Individual HRTFs: A Case Study of the
+  SADIE II Database", Applied Sciences 8(11), 2018 (the KU 100's measurements); O. Berebi et al., "Ambisonics Binaural Rendering via Masked Magnitude
+  Least Squares", arXiv:2501.18224, 2025 (decoder).
 - C. Nachbar, F. Zotter, E. Deleflie, A. Sontacchi, "ambiX – A Suggested Ambisonics Format", Ambisonics Symposium 2011; RFC 8486,
   *Ambisonics in an Ogg Opus Container*, 2018 (order and normalization of the channels, stereo from them).
 - H. W. Carlson, *Simplified Sonic-Boom Prediction*, NASA TP-1122, 1978; J. B. Lonzaga et al., *PCBoom 7 Technical

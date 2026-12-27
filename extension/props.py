@@ -164,7 +164,7 @@ def _properties(key: str, field: schema.Field, label: labels.Label, read: Callab
         return {key: StringProperty(**words, get=lambda self: "; ".join(read(self.id_data, key)),
                                     set=lambda self, text: set_(self, parse_files(text) or None))}
     if field.kind == "str":
-        path = {"subtype": "FILE_PATH", "options": {"PATH_SUPPORTS_BLEND_RELATIVE"}} if key == "sample" else \
+        path = {"subtype": "FILE_PATH", "options": {"PATH_SUPPORTS_BLEND_RELATIVE"}} if key in ("sample", "hrtf") else \
             {"subtype": "DIR_PATH", "options": {"PATH_SUPPORTS_BLEND_RELATIVE"}} if key == "samples_root" else {}
         offered = {"search": NAMES[key], "search_options": {"SORT", "SUGGESTION"}} if key in NAMES else {}
         return {key: StringProperty(**words, **path, **offered, get=lambda self: read(self.id_data, key) or "",

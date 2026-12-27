@@ -36,7 +36,7 @@ This refines ADR 0007.
   frequency, for one more filter per ear with moving coefficients.
 - **The distance law for each ear on its own**: leaves out the pressure that builds up in front of the head, and changes the
   loudness of close sources, which `ref_distance` settles.
-- **Only for the `binaural` panner**: it will have this from its own measurements or from the same formula; the default
+- **Only for the `binaural` panner**: it has this from the same formula ([ADR 0024](0024-binaural-through-a-measured-head.md)); the default
   panner is what most films are heard with.
 
 ## Consequences
