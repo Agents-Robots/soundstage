@@ -56,12 +56,12 @@ level of the stereo mix to 0.0000 dB.
 
 | order | channels | beam, −3 dB (°) | spread (°) | MB per minute | render (s) | memory (GB) |
 |---|---|---|---|---|---|---|
-| stereo | 2 | – | – | 23 | 3.9 | 3.0 |
-| 1 | 4 | 115 | 55 | 46 | 4.1 | 2.5 |
-| 2 | 9 | 74 | 39 | 104 | 6.1 | 2.5 |
-| 3 | 16 | 56 | 31 | 184 | 8.5 | 3.2 |
-| 5 | 36 | 37 | 21 | 415 | 12.8 | 4.2 |
-| 7 | 64 | 28 | 16 | 737 | 32.2 | 6.0 |
+| stereo | 2 | – | – | 23 | 3.9 | 2.1 |
+| 1 | 4 | 115 | 55 | 46 | 3.8 | 2.2 |
+| 2 | 9 | 74 | 39 | 104 | 4.6 | 2.4 |
+| 3 | 16 | 56 | 31 | 184 | 5.3 | 3.1 |
+| 5 | 36 | 37 | 21 | 415 | 9.6 | 4.0 |
+| 7 | 64 | 28 | 16 | 737 | 16.3 | 5.8 |
 
 ![Level of one source over the angle from it, for orders 1, 3 and 7](../figures/e32_orders.png)
 
@@ -96,8 +96,8 @@ in 4 presets.
 - Sounds are where Blender's panorama shows them, to a hundredth of a pixel, with the camera turned in any way. The file and the picture
   use the same axes; nothing has to be turned in the player.
 - Order 1, all that YouTube takes, plays a source over a third of the way around the listener: left, right, front and back are told
-  apart, a door from the window beside it is not. Order 3 halves that for four times the data and twice the time; order 7
-  halves it again for 16 times the data.
+  apart, a door from the window beside it is not. Order 3 halves that for four times the data and 1.4 times the time;
+  order 7 halves it again for 16 times the data and four times the time.
 - Order 1 costs no more time than stereo: each source is read once from its delay line instead of once per ear, and has no head-shadow filters.
 - The reverberation has the energy that it has in stereo, comes evenly from all directions, and the critical distance measured on W is right.
   The early reflections of a preset are few (16 to 48), so its channels are not independent there; they shouldn't be, since each reflection has a

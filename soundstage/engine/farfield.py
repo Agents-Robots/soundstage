@@ -1,13 +1,13 @@
 """Far field (level of detail, FR-56): sources outside the ``detail_voices`` loudest of their group.
 
 Each far voice costs one interpolated read and a few multiply-adds per output sample
-(``kernels.far_mix``): the dry signal is read from a buffer shared by all voices of the same sample
+(``kernels.far_field``): the dry signal is read from a buffer shared by all voices of the same sample
 (pitch, Doppler and travel delay combined in the read position), scaled by its gains and its share of
 every output channel, and added into per-group buses. The buses cluster the voices by distance and occlusion, not by
 direction: one bus per distance band (no air absorption, then 25 m to 12.8 km, sqrt(2) apart), open
 and occluded. A voice's contribution is split between the two bands around its distance (weights
 linear in log distance) and between open (visibility v) and occluded (1 - v, times the
-transmission gain), so nothing switches; each bus is filtered once per chunk by the air absorption
+transmission gain), so nothing switches; each bus is filtered once, not each voice, by the air absorption
 of its band distance (and the occluded buses by the transmission low-pass). The reverb send goes to
 one mono bus per band, filtered by the band's air absorption as well.
 
@@ -55,15 +55,13 @@ NEWTON_STEPS = 4
 """Steps for the retarded delay. Between baked samples the motion is linear and Newton converges at
 any subsonic speed; fixed-point steps shrink the error only by the Mach number each."""
 TASKS = 16
-"""Worker tasks per group and chunk, each with its own buses and bus filter states (fixed, so the
-output does not depend on the number of workers)."""
+"""Worker tasks per group and chunk, each with its own buses and bus filter states (their number does not depend on
+that of the workers, so neither does the output)."""
 BATCH = 64
-"""Voices whose control arrays a task computes at once."""
+"""Voices of a task at most (their control arrays are computed at once): more than this many times ``TASKS`` in a group
+make more tasks."""
 MIX_BLOCK = 1024
-"""Output samples ``far_mix`` adds every voice of a batch into before moving on (cache-sized buses)."""
-BUS_SAMPLES = 400_000
-"""Samples (times channels) of a task's buses. A chunk of an output with more channels than two is mixed and filtered in
-pieces."""
+"""Output samples for which a task mixes its voices and filters the buses before moving on (cache-sized buses)."""
 
 
 def coherence(params: dict, panner) -> float:
@@ -250,7 +248,7 @@ class FarField:
         self.tracks = np.array(sorted({v.track for v in self.voices}), dtype=np.int64)
         self.teleport = self._teleports()
         self._reference_delays()
-        # every buffer in one array, and the per-voice read parameters as arrays (for far_mix)
+        # every buffer in one array, and the per-voice read parameters as arrays (for far_field)
         starts, parts_, at = {}, [], 0
         for key, buf in self.buffers.cache.items():
             starts[key] = at
@@ -274,9 +272,8 @@ class FarField:
         # carried between chunks
         air = filters.AirAbsorption(s["air_temperature_c"], s["air_humidity_pct"], self.rate,
                                     scale=s["air_absorption"])
-        self.bus_air = [None if air.bypass(np.array([d])) else
-                        np.ascontiguousarray(kernels.svf_coefficients(air.params(np.array([d]))[0]))
-                        for d in band_distances()]  # (sections, 5) per band; None: no filtering
+        self.bus_air = kernels.svf_coefficients(air.params(band_distances()))  # (bands, sections, 4)
+        self.bus_filtered = np.array([not air.bypass(np.array([d])) for d in band_distances()])
         self.occ_pole_hz = float(s["occlusion_cutoff_hz"]) if ctx.geometry.passed is None else barrier.ANCHORS_HZ[1]
         self.occ_gain = float(filters.tpt_gain(np.array([self.occ_pole_hz]), self.rate)[0])
         self.transmission = float(filters.db_to_gain(s["occlusion_gain_db"]))
@@ -603,9 +600,14 @@ class FarField:
                 occ_w[:, col] = low - open_w[:, col]
         return open_w, occ_w
 
-    def _batch(self, parts: list[Part], j0: int, j1: int, c0: int, c1: int, spans, peaks: dict) -> tuple:
-        """What ``kernels.far_mix`` needs of those of the voices ``parts`` that sound: how each reads its buffer, its
+    def _voices(self, parts: list[Part], j0: int, j1: int, c0: int, c1: int, spans, peaks: dict) -> tuple:
+        """What ``kernels.far_field`` needs of those of the voices ``parts`` that sound: how each reads its buffer, its
         control arrays, and the array for its peaks, which is entered in ``peaks``."""
+        if not parts:
+            none, two = np.zeros(0), np.zeros((0, 2))
+            pan = np.zeros((0, 2, self.ctx.panner.layout.count))
+            return ((self.v_start[:0], self.v_len[:0], none, none, none, none, none),
+                    (two, two, pan, 1, two, np.zeros((0, 2), dtype=np.int64), np.zeros((0, 2, 4)), two), two)
         e, g, pan, every, gs, lo, w, fr, sounds = self._control([pt.voice for pt in parts], parts, j0, j1, c0, c1, spans)
         rows = np.nonzero(sounds)[0]
         ids = np.array([parts[r].voice for r in rows], dtype=np.int64)
@@ -616,31 +618,6 @@ class FarField:
                  self.v_pitch[ids], self.v_phase[ids]),
                 (e[rows], g[rows], pan[rows], every, gs[rows], lo[rows], w[rows], fr[rows]), pk)
 
-    def _filter(self, buses: np.ndarray, sends: np.ndarray, states: dict, y: np.ndarray, send: np.ndarray) -> None:
-        """Add the buses to ``y`` (n, channels) and the send buses to ``send`` (n,), each through the filters of its
-        distance and the occluded ones through their low-pass (``states`` carried)."""
-        n = len(y)
-        occ = np.full((n, 1), self.occ_gain)
-        for b in range(2 * N_BANDS):
-            band, occluded = b % N_BANDS, b >= N_BANDS
-            ringing = np.any(states["air"][b]) or occluded and np.any(states["occ"][band])
-            if not np.any(buses[b]) and not ringing:
-                continue
-            air = self.bus_air[band]
-            for ch in range(y.shape[1]):
-                x = np.ascontiguousarray(buses[b, :, ch])
-                if air is not None:
-                    x = kernels.svf_cascade(x, air, states["air"][b, ch], np.empty(n))
-                if occluded:
-                    x = kernels.onepole_cascade(x, occ, states["occ"][band, ch], np.empty(n))
-                y[:, ch] += x
-        for band in range(N_BANDS):
-            if not np.any(sends[band]) and not np.any(states["send"][band]):
-                continue
-            air = self.bus_air[band]
-            send += sends[band] if air is None else kernels.svf_cascade(
-                np.ascontiguousarray(sends[band]), air, states["send"][band], np.empty(n))
-
     def render(self, parts: list[Part], c0: int, c1: int, spans, pool) -> tuple[dict, dict, dict]:
         """The far voices' contributions over output samples [c0, c1): per group the output (n, channels) and
         mono send (n,), and per voice the peak per control point (for the report)."""
@@ -650,36 +627,32 @@ class FarField:
         j0 = grid.index_of(c0)
         j1 = min(grid.index_of(c1 - 1) + 1, grid.count - 1)
         n, channels = c1 - c0, self.ctx.panner.layout.count
-        pieces = [(a, min(a + BUS_SAMPLES // channels, n)) for a in range(0, n, BUS_SAMPLES // channels)]
         groups: dict[str, list[Part]] = {}
         for pt in parts:
             groups.setdefault(self.voices[pt.voice].group, []).append(pt)
-        for g, _ in list(self.states):  # filter tails still ringing in a group without far voices now
-            groups.setdefault(g, [])
-        # a fixed number of tasks per group, independent of the worker count: each task keeps its own
-        # bus filter states (the filters are linear, so filtering per task equals filtering the sum)
-        tasks = [(g, t, members[t::TASKS]) for g, members in groups.items() for t in range(TASKS)]
+        # each task keeps its own bus filter states (the filters are linear, so filtering per task equals
+        # filtering the sum)
+        tasks = []
+        for g, members in groups.items():
+            count = max(TASKS, math.ceil(len(members) / BATCH))
+            tasks += [(g, t, members[t::count]) for t in range(count)]
+        waiting = {(g, t) for g, t, _ in tasks}
+        tasks += [(g, t, []) for g, t in self.states if (g, t) not in waiting]  # filter tails may still ring there
 
         def task(item):
             g, t, members = item
             states = self.states.setdefault((g, t), {
-                "air": np.zeros((2 * N_BANDS, channels, filters.AIR_SECTIONS, 2)),  # per bus and channel
-                "occ": np.zeros((N_BANDS, channels, 1)),  # the occluded buses' low-pass
-                "send": np.zeros((N_BANDS, filters.AIR_SECTIONS, 2))})
+                "air": np.zeros((2 * N_BANDS, filters.AIR_SECTIONS, 2, channels)),  # per bus and channel
+                "occ": np.zeros((2 * N_BANDS, channels)),  # the occluded buses' low-pass
+                "send": np.zeros((N_BANDS, filters.AIR_SECTIONS, 2, 1))})
             if not members and not any(np.any(st) for st in states.values()):
                 return g, None, None, {}
-            peaks, y, send = {}, np.zeros((n, channels)), np.zeros(n)
-            batches = (self._batch(members[a:a + BATCH], j0, j1, c0, c1, spans, peaks)
-                       for a in range(0, len(members), BATCH))
-            if len(pieces) > 1:  # every piece needs all of them
-                batches = list(batches)
-            for a, b in pieces:
-                buses, sends = np.zeros((2 * N_BANDS, b - a, channels)), np.zeros((N_BANDS, b - a))
-                for voices, controls, pk in batches:
-                    kernels.far_mix(self.bufcat, *voices, *controls, N_BANDS, int(grid.samples[j0]), grid.step, c0 + a,
-                                    MIX_BLOCK, buses, sends, pk)
-                self._filter(buses, sends, states, y[a:b], send[a:b])
-            return g, y, send, peaks
+            peaks, y, send = {}, np.zeros((n, channels)), np.zeros((n, 1))
+            voices, controls, pk = self._voices(members, j0, j1, c0, c1, spans, peaks)
+            kernels.far_field(self.bufcat, *voices, *controls, int(grid.samples[j0]), grid.step, c0, MIX_BLOCK,
+                              self.bus_air, self.bus_filtered, self.occ_gain, states["air"], states["occ"],
+                              states["send"], y, send, pk)
+            return g, y, send[:, 0], peaks
 
         mixed, sends, peaks = {}, {}, {}
         for g, y, send, pk in pool.map(task, tasks):  # in task order: deterministic

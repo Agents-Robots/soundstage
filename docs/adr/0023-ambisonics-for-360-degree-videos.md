@@ -43,7 +43,7 @@ players take ambisonics for that, Resolve imports it, and FR-53 asks for it.
 
 - Buses, reverb, loudness and files take their channels from a layout (`engine/layout.py`) instead of assuming two. Further layouts
   (5.1, 7.1) have a place to go.
-- A render costs as much as in stereo at order 1 and eight times that at order 7
+- A render costs as much as in stereo at order 1 and four times that at order 7
   ([E32](../../research/experiments/E32-ambisonics.md)); its files grow with `(order + 1)²`.
 - A stereo sound without a place is up to 3 LU louder on W than in the stereo mix, so `make` turns such a mix down further.
 - SoundStage writes the sound; joining it to the picture and marking the video as 360° stays with ffmpeg and YouTube's metadata tool

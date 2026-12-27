@@ -17,11 +17,11 @@ def test_optimal2x_and_hermite_match_references():
     assert np.allclose(k.read_hermite4(buf, pos, np.empty(len(pos))), k.ref_read_hermite4(buf, pos), atol=1e-12)
 
 
-@pytest.mark.parametrize("block, channels, every", [(1024, 2, 1), (37, 2, 1), (1024, 4, 4), (37, 1, 3)])
-def test_far_mix_matches_reference(block, channels, every):
+def _far_voices(channels, every):
+    """Arguments of ``far_mix`` for four voices, its number of bands and its control step."""
     cycle, once = rng.standard_normal(200), rng.standard_normal(300)
     bufs = np.concatenate([cycle[-4:], cycle, cycle[:4], once])  # a loop padded with its ends, a one-shot
-    n_bands, count, step, a, n = 5, 14, 32, 10, 400
+    n_bands, count, step = 5, 14, 32
     voices = 4
     buf_start = np.array([0, 208, 0, 208], np.int64)
     buf_len = np.array([208, 300, 208, 300], np.int64)
@@ -35,14 +35,50 @@ def test_far_mix_matches_reference(block, channels, every):
     wts = rng.uniform(0, 1, (voices, count, 4)) * (rng.uniform(size=(voices, count, 4)) > 0.3)
     wts[2, 5:8] = 0.0  # silent intervals
     frac = rng.uniform(0, 1, (voices, count))
-    buses, sends, peaks = np.zeros((2 * n_bands, n, channels)), np.zeros((n_bands, n)), np.zeros((voices, count))
-    k.far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo, wts, frac,
-              n_bands, 0, step, a, block, buses, sends, peaks)
-    ref = k.ref_far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo,
-                        wts, frac, n_bands, 0, step, a, n)
-    for got, want in zip((buses, sends, peaks), ref):
+    return (bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo, wts, frac), \
+        n_bands, step
+
+
+@pytest.mark.parametrize("channels, every", [(2, 1), (4, 4), (1, 3)])
+def test_far_mix_matches_reference(channels, every):
+    voices, n_bands, step = _far_voices(channels, every)
+    a, n, peaks = 10, 400, np.zeros_like(voices[8])
+    buses, sends, used = np.zeros((2 * n_bands, n, channels)), np.zeros((n_bands, n)), np.zeros(3 * n_bands, bool)
+    k.far_mix(*voices, n_bands, 0, step, a, buses, sends, used, peaks)
+    for got, want in zip((buses, sends, peaks), k.ref_far_mix(*voices, n_bands, 0, step, a, n)):
         assert np.allclose(got, want, atol=1e-9)
     assert np.abs(buses).max() > 0.1 and np.abs(sends).max() > 0.1
+    assert np.array_equal(used, np.concatenate([buses.any(axis=(1, 2)), sends.any(axis=1)]))
+
+
+@pytest.mark.parametrize("block, channels", [(1024, 2), (37, 2), (64, 16)])
+def test_far_field_is_the_mix_through_the_filters_of_its_buses(block, channels):
+    """In two chunks and any blocks, the second one without voices (only what still rings)."""
+    voices, n_bands, step = _far_voices(channels, 1)
+    a, n, silent, sections, low = 10, 400, 90, 2, 0.3
+    params = np.stack([rng.uniform(0.1, 0.9, (n_bands, sections)) for _ in range(4)], axis=-1)
+    air, filtered = k.svf_coefficients(params), np.arange(n_bands) != 0
+    want, want_send = np.zeros((n + silent, channels)), np.zeros(n + silent)
+    buses, sends, _ = k.ref_far_mix(*voices, n_bands, 0, step, a, n)
+    for b in range(2 * n_bands):
+        for ch in range(channels):
+            y = np.append(buses[b, :, ch], np.zeros(silent))
+            if filtered[b % n_bands]:
+                y = k.svf_cascade(y, air[b % n_bands], np.zeros((sections, 2)), np.empty(len(y)))
+            if b >= n_bands:
+                y = k.onepole_cascade(y, np.full((len(y), 1), low), np.zeros(1), np.empty(len(y)))
+            want[:, ch] += y
+    for band in range(n_bands):
+        y = np.append(sends[band], np.zeros(silent))
+        want_send += k.svf_cascade(y, air[band], np.zeros((sections, 2)), np.empty(len(y))) if filtered[band] else y
+    states = (np.zeros((2 * n_bands, sections, 2, channels)), np.zeros((2 * n_bands, channels)),
+              np.zeros((n_bands, sections, 2, 1)))
+    out, send, peaks = np.zeros((n + silent, channels)), np.zeros((n + silent, 1)), np.zeros_like(voices[8])
+    k.far_field(*voices, 0, step, a, block, air, filtered, low, *states, out[:n], send[:n], peaks)
+    nobody = [x[:0] if isinstance(x, np.ndarray) and i else x for i, x in enumerate(voices)]
+    k.far_field(*nobody, 0, step, a + n, block, air, filtered, low, *states, out[n:], send[n:], peaks[:0])
+    assert np.allclose(out, want, atol=1e-9) and np.allclose(send[:, 0], want_send, atol=1e-9)
+    assert np.abs(out[n:]).max() > 1e-6
 
 
 def test_spread_matches_reference_from_any_stretch_of_control_points():

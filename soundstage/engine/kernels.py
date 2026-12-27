@@ -100,17 +100,17 @@ def read_optimal2x(buf, pos, out):
 
 @_jit
 def _far_range(buf, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo, wts, frac, n_bands, ctl_start,
-               step, a, i0, i1, buses, sends, peaks, bus, w_start, w_step, sbus, s_start, s_step, v, dv, xs):
-    """Samples [i0, i1) of one far voice (see ``far_mix``)."""
+               step, a, buses, sends, used, peaks, bus, w_start, w_step, sbus, s_start, s_step, v, dv, xs):
+    """One far voice (see ``far_mix``)."""
     c = OPT2X_6P5O
     count = e_ctl.shape[0]
     channels = pan.shape[1]
-    i = i0
-    while i < i1:
+    i, n = 0, buses.shape[1]
+    while i < n:
         k = min(max(int(math.floor((a + i - ctl_start) / step)), 0), count - 2)
-        end = min(i1, ctl_start + (k + 1) * step - a)
+        end = min(n, ctl_start + (k + 1) * step - a)
         if end <= i:
-            end = i1
+            end = n
         # the buses this interval touches: two bands x (open, occluded) at each end, merged
         m = 0
         for side in range(2):
@@ -167,10 +167,12 @@ def _far_range(buf, period, offset, origin, pitch, phase, e_ctl, g, pan, every, 
         f0 = (a + i - ctl_start) / step - k
         inv = 1.0 / step
         for r in range(m):
+            used[bus[r]] = True
             w_end = w_step[r]
             w_step[r] = (w_end - w_start[r]) * inv
             w_start[r] = w_start[r] + (w_end - w_start[r]) * f0
         for r in range(ms):
+            used[2 * n_bands + sbus[r]] = True
             w_end = s_step[r]
             s_step[r] = (w_end - s_start[r]) * inv
             s_start[r] = s_start[r] + (w_end - s_start[r]) * f0
@@ -224,10 +226,9 @@ def _far_range(buf, period, offset, origin, pitch, phase, e_ctl, g, pan, every, 
 
 @_jit
 def far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo, wts, frac,
-            n_bands, ctl_start, step, a, block, buses, sends, peaks):
-    """Far-field voices added into ``buses`` (n_bus, n, channels) and the send buses ``sends`` (n_bands, n)
-    over output samples [a, a + n), in blocks of ``block`` samples (every voice per block, so the
-    buses stay in cache).
+            n_bands, ctl_start, step, a, buses, sends, used, peaks):
+    """Far-field voices added into ``buses`` (2 n_bands, n, channels) and the send buses ``sends`` (n_bands, n)
+    over output samples [a, a + n); ``used`` (3 n_bands,) is set for those that got anything.
 
     Per voice v: its buffer ``bufs[buf_start[v]: buf_start[v] + buf_len[v]]``; control values every
     ``step`` output samples from ``ctl_start`` (linear in between): emission index ``e_ctl[v]``,
@@ -239,7 +240,6 @@ def far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ct
     (``period`` > 0) reads ``offset + (u mod period)`` from a buffer padded with the cycle's ends, a
     one-shot reads ``u`` directly (zero outside). ``peaks[v]`` (count,) gets the largest
     |gain * x| per interval (of any channel), before the buses' filters."""
-    n = buses.shape[1]
     bus = np.empty(8, np.int64)
     w_start = np.empty(8)
     w_step = np.empty(8)
@@ -247,13 +247,90 @@ def far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ct
     s_start = np.empty(4)
     s_step = np.empty(4)
     v_, dv, xs = np.empty(pan.shape[2]), np.empty(pan.shape[2]), np.empty(pan.shape[2])
+    for v in range(e_ctl.shape[0]):
+        buf = bufs[buf_start[v]: buf_start[v] + buf_len[v]]
+        _far_range(buf, period[v], offset[v], origin[v], pitch[v], phase[v], e_ctl[v], g[v], pan[v],
+                   every, gs[v], lo[v], wts[v], frac[v], n_bands, ctl_start, step, a, buses, sends, used,
+                   peaks[v], bus, w_start, w_step, sbus, s_start, s_step, v_, dv, xs)
+
+
+@_jit
+def add_filtered(x, coef, low, state, held, out):
+    """The channels of a bus ``x`` (n, channels) added to ``out`` (n, channels), each through the same state-variable
+    sections ``coef`` (S, 4) (``svf_coefficients``) and a one-pole low-pass of gain ``low`` (1: open): what
+    ``svf_cascade`` and ``onepole_cascade`` give per channel. ``state`` (S, 2, channels), ``held`` (channels,)."""
+    n_sec, channels = coef.shape[0], x.shape[1]
+    h, v = np.empty(n_sec), np.empty(channels)
+    for s in range(n_sec):
+        h[s] = 1.0 / (1.0 + coef[s, 0] * coef[s, 1])
+    for i in range(x.shape[0]):
+        for ch in range(channels):
+            v[ch] = x[i, ch]
+        for s in range(n_sec):
+            g, k, c, m = coef[s, 0], coef[s, 1], coef[s, 2], coef[s, 3]
+            for ch in range(channels):
+                s1, s2 = state[s, 0, ch], state[s, 1, ch]
+                hp = (v[ch] - k * s1 - s2) * h[s]
+                v1 = g * hp
+                bp = v1 + s1
+                v2 = g * bp
+                lp = v2 + s2
+                state[s, 0, ch] = bp + v1
+                state[s, 1, ch] = lp + v2
+                v[ch] = lp + c * bp + m * hp
+        if low < 1.0:
+            for ch in range(channels):
+                u = low * (v[ch] - held[ch])
+                y = u + held[ch]
+                held[ch] = y + u
+                v[ch] = y
+        for ch in range(channels):
+            out[i, ch] += v[ch]
+
+
+@_jit
+def _rings(state):
+    """Whether filters go on sounding without input; what has died away is set to zero (without end it would stay among
+    the smallest numbers, with which computing is slow)."""
+    flat, rings = state.ravel(), False
+    for i in range(flat.shape[0]):
+        if abs(flat[i]) > 1e-30:
+            rings = True
+    if not rings:
+        flat[:] = 0.0
+    return rings
+
+
+@_jit
+def far_field(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo, wts, frac,
+              ctl_start, step, a, block, air, filtered, low, bus_state, bus_held, send_state, out, send, peaks):
+    """Far-field voices (``far_mix``) over output samples [a, a + n), through the filters of their buses into ``out``
+    (n, channels) and ``send`` (n, 1), ``block`` samples at a time, so that the buses stay in cache.
+
+    ``air`` (n_bands, S, 4) are the sections of each distance band, where ``filtered``; ``low`` is the gain of the
+    occluded buses' low-pass. States: ``bus_state`` (2 n_bands, S, 2, channels), ``bus_held`` (2 n_bands, channels),
+    ``send_state`` (n_bands, S, 2, 1)."""
+    n, channels, n_bands = out.shape[0], out.shape[1], air.shape[0]
+    buses, sends = np.zeros((2 * n_bands, block, channels)), np.zeros((n_bands, block, 1))
+    used, none = np.zeros(3 * n_bands, np.bool_), np.zeros(1)
     for b0 in range(0, n, block):
-        b1 = min(n, b0 + block)
-        for v in range(e_ctl.shape[0]):
-            buf = bufs[buf_start[v]: buf_start[v] + buf_len[v]]
-            _far_range(buf, period[v], offset[v], origin[v], pitch[v], phase[v], e_ctl[v], g[v], pan[v],
-                       every, gs[v], lo[v], wts[v], frac[v], n_bands, ctl_start, step, a, b0, b1, buses, sends,
-                       peaks[v], bus, w_start, w_step, sbus, s_start, s_step, v_, dv, xs)
+        m = min(block, n - b0)
+        far_mix(bufs, buf_start, buf_len, period, offset, origin, pitch, phase, e_ctl, g, pan, every, gs, lo, wts, frac,
+                n_bands, ctl_start, step, a + b0, buses[:, :m], sends[:, :m, 0], used, peaks)
+        for b in range(2 * n_bands):
+            band = b % n_bands
+            if used[b] or _rings(bus_state[b]) or _rings(bus_held[b]):
+                add_filtered(buses[b, :m], air[band] if filtered[band] else air[band, :0], low if b >= n_bands else 1.0,
+                             bus_state[b], bus_held[b], out[b0: b0 + m])
+            if used[b]:
+                buses[b] = 0.0
+        for band in range(n_bands):
+            if used[2 * n_bands + band] or _rings(send_state[band]):
+                add_filtered(sends[band, :m], air[band] if filtered[band] else air[band, :0], 1.0, send_state[band],
+                             none, send[b0: b0 + m])
+            if used[2 * n_bands + band]:
+                sends[band] = 0.0
+        used[:] = False
 
 
 @_jit
@@ -582,10 +659,11 @@ def warmup() -> None:
     """Compile (or load from cache) every kernel in the calling thread, before threads use them."""
     buf, pos, one = np.zeros(16), np.full(2, 8.0), np.ones(2)
     read_optimal2x(buf, pos, np.empty(2))
-    far_mix(buf, np.zeros(1, np.int64), np.full(1, 16, np.int64), np.full(1, 8.0), np.full(1, 4.0), np.zeros(1),
-            np.ones(1), np.zeros(1), np.zeros((1, 2)), np.ones((1, 2)), np.ones((1, 2, 2)), 1, np.ones((1, 2)),
-            np.zeros((1, 2), np.int64), np.ones((1, 2, 4)), np.zeros((1, 2)), 2, 0, 48, 0, 1024,
-            np.zeros((4, 2, 2)), np.zeros((2, 2)), np.zeros((1, 2)))
+    far_field(buf, np.zeros(1, np.int64), np.full(1, 16, np.int64), np.full(1, 8.0), np.full(1, 4.0), np.zeros(1),
+              np.ones(1), np.zeros(1), np.zeros((1, 2)), np.ones((1, 2)), np.ones((1, 2, 2)), 1, np.ones((1, 2)),
+              np.zeros((1, 2), np.int64), np.ones((1, 2, 4)), np.zeros((1, 2)), 0, 48, 0, 2, np.ones((2, 1, 4)),
+              np.ones(2, np.bool_), 0.5, np.zeros((4, 1, 2, 2)), np.zeros((4, 2)), np.zeros((2, 1, 2, 1)),
+              np.zeros((2, 2)), np.zeros((2, 1)), np.zeros((1, 2)))
     read_hermite4(buf, pos, np.empty(2))
     read_sinc(buf, pos, one, sinc_table(2, 4), 2, 4, SINC_CUTOFF, np.empty(2))
     onepole_cascade(buf[:2], np.ones((2, 1)), np.zeros(1), np.empty(2))

@@ -864,7 +864,7 @@ same lateral sine as the full chain (screen mode included), or for ambisonics th
 points from the baked positions, linear between baked samples, with Newton steps for the retarded
 delay, and interpolated (the delay with Catmull-Rom). The buses are a distance band (none, then 25 m
 to 12.8 km, √2 apart: 20 bands) × open / occluded: a voice's weight goes to the two bands around its
-distance (linear in log distance) times a share for each of open and occluded. Each bus is filtered once per chunk by the air
+distance (linear in log distance) times a share for each of open and occluded. Each bus is filtered by the air
 absorption of its band distance; the occluded buses also by a low-pass, common to all. With `src_detour` that is
 a one-pole at 500 Hz, and a voice has the shares `√(B/X)` (open) and `√A − √(B/X)` (occluded) of the shelf with
 this pole that has its [gains](#occlusion) at 62.5 Hz and 4 kHz; without it, the transmission's at `occlusion_cutoff_hz`, and the shares are its visibility
